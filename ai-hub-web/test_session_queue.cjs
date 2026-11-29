@@ -337,6 +337,7 @@ assert.ok(html.includes('id="queueEditingBanner"'), 'index.html must include que
 assert.ok(html.includes('openQueueItemActionCard('), 'Queue rows must open floating action card on click');
 assert.ok(html.includes('runServerQueuedPromptNow('), 'Floating card must support stopping current and running queued item immediately');
 assert.ok(html.includes('startEditServerQueuedPrompt('), 'Floating card must support filling queued prompt into chat input for editing');
+assert.ok(html.includes('const shouldDisableQueue = isFull || isEmptyInput;'), 'Queue button must be disabled when input is empty or queue is full');
 assert.ok(html.includes('queueWhenBusy: true'), 'sendMessage must send queueWhenBusy: true when isGenerating');
 assert.ok(html.includes("hubSource.addEventListener('session_queue_updated'"), 'Hub SSE must sync session_queue_updated');
 

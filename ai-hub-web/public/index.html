@@ -8762,6 +8762,9 @@
       if (persistDraft !== false && typeof saveCurrentSessionDraft === 'function') {
         saveCurrentSessionDraft();
       }
+      if (typeof syncSendButtonQueueMode === 'function') {
+        syncSendButtonQueueMode();
+      }
     }
 
     // Bind input auto-resize listener
@@ -10047,32 +10050,42 @@
       if (!sendBtn) return;
       const sendLabel = sendBtn.querySelector('span');
       const qCount = Array.isArray(currentServerQueuedPrompts) ? currentServerQueuedPrompts.length : 0;
+      const hasText = Boolean(promptInput && typeof promptInput.value === 'string' && promptInput.value.trim().length > 0);
+      const hasAttachment = Boolean(typeof window !== 'undefined' && window.zaloComposer && typeof window.zaloComposer.snapshot === 'function' && window.zaloComposer.snapshot().length > 0);
+      const isEmptyInput = !hasText && !hasAttachment;
       sendBtn.classList.remove('hidden');
       if (editingServerQueueId) {
         const editIdx = currentServerQueuedPrompts.findIndex(x => x && x.id === editingServerQueueId);
         const posLabel = editIdx >= 0 ? `#${editIdx + 1}` : '';
         const isPausedOnThis = editIdx === 0 && (!isGenerating || currentQueuePausedForEdit);
-        sendBtn.disabled = false;
-        sendBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        const shouldDisableEditSave = !hasText;
+        sendBtn.disabled = shouldDisableEditSave;
+        sendBtn.classList.toggle('opacity-50', shouldDisableEditSave);
+        sendBtn.classList.toggle('cursor-not-allowed', shouldDisableEditSave);
         if (sendLabel) {
           sendLabel.textContent = isPausedOnThis ? `Lưu & Chạy ${posLabel}`.trim() : `Lưu hàng đợi ${posLabel}`.trim();
         }
-        sendBtn.title = isPausedOnThis
-          ? `Lưu chỉnh sửa và tiếp tục chạy ngay hàng đợi ${posLabel} (Enter)`
-          : `Lưu nội dung đã chỉnh sửa vào hàng đợi ${posLabel} (Enter)`;
+        sendBtn.title = shouldDisableEditSave
+          ? 'Vui lòng nhập nội dung câu hỏi để lưu vào hàng đợi'
+          : (isPausedOnThis
+            ? `Lưu chỉnh sửa và tiếp tục chạy ngay hàng đợi ${posLabel} (Enter)`
+            : `Lưu nội dung đã chỉnh sửa vào hàng đợi ${posLabel} (Enter)`);
         return;
       }
       if (isGenerating) {
         const isFull = qCount >= MAX_SERVER_PROMPT_QUEUE;
-        sendBtn.disabled = isFull;
-        sendBtn.classList.toggle('opacity-50', isFull);
-        sendBtn.classList.toggle('cursor-not-allowed', isFull);
+        const shouldDisableQueue = isFull || isEmptyInput;
+        sendBtn.disabled = shouldDisableQueue;
+        sendBtn.classList.toggle('opacity-50', shouldDisableQueue);
+        sendBtn.classList.toggle('cursor-not-allowed', shouldDisableQueue);
         if (sendLabel) {
           sendLabel.textContent = qCount > 0 ? `Hàng đợi (${qCount}/${MAX_SERVER_PROMPT_QUEUE})` : 'Hàng đợi';
         }
         sendBtn.title = isFull
           ? `Hàng đợi trên server đã đầy (${MAX_SERVER_PROMPT_QUEUE}/${MAX_SERVER_PROMPT_QUEUE} câu hỏi)`
-          : `Thêm câu hỏi vào hàng đợi trên server (${qCount}/${MAX_SERVER_PROMPT_QUEUE})`;
+          : (isEmptyInput
+            ? `Nhập câu hỏi để thêm vào hàng đợi trên server (${qCount}/${MAX_SERVER_PROMPT_QUEUE})`
+            : `Thêm câu hỏi vào hàng đợi trên server (${qCount}/${MAX_SERVER_PROMPT_QUEUE})`);
       } else {
         sendBtn.disabled = false;
         sendBtn.classList.remove('opacity-50', 'cursor-not-allowed');
@@ -10080,6 +10093,7 @@
         sendBtn.title = 'Gửi câu hỏi';
       }
     }
+    window.syncSendButtonQueueMode = syncSendButtonQueueMode;
 
     function syncQueueEditingUI() {
       const banner = document.getElementById('queueEditingBanner');

@@ -188,6 +188,9 @@
       }
       chips.appendChild(chip);
     }
+    if (typeof window.syncSendButtonQueueMode === 'function') {
+      try { window.syncSendButtonQueueMode(); } catch (_) {}
+    }
   }
 
   window.zaloComposer = {

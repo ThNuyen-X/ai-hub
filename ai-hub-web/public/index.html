@@ -2687,9 +2687,100 @@
         </button>
       </div>
 
+      <!-- Floating Action Card cho mục hàng đợi khi click vào dòng trong hàng đợi -->
+      <div id="queueItemActionCard" class="hidden fixed z-50 w-[min(92vw,420px)] rounded-2xl border p-3 shadow-2xl transition-all duration-150 pointer-events-auto select-none"
+           style="background: var(--bg-card); border-color: var(--border); box-shadow: 0 18px 40px -10px rgba(0,0,0,0.45); color: var(--text-main);"
+           onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b" style="border-color: var(--border-subtle);">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span id="queueActionCardBadge" class="px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-blue-600/20 text-blue-400 shrink-0">#1</span>
+            <span id="queueActionCardTitle" class="text-xs font-bold truncate">Tùy chọn hàng đợi</span>
+            <span id="queueActionCardStatusBadge" class="hidden px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/20 text-amber-400 shrink-0">Đang sửa</span>
+          </div>
+          <button type="button" onclick="closeQueueItemActionCard()"
+                  class="w-6 h-6 rounded-lg flex items-center justify-center text-xs hover:bg-[var(--bg-hover)] transition-colors shrink-0"
+                  style="color: var(--text-sub);" title="Đóng (Esc)">✕</button>
+        </div>
+
+        <div id="queueActionCardPromptPreview"
+             class="mt-2 mb-2.5 px-2.5 py-2 rounded-xl border text-xs leading-relaxed max-h-28 overflow-y-auto whitespace-pre-wrap break-words select-text"
+             style="background: var(--bg-surface); border-color: var(--border-subtle); color: var(--text-main);"></div>
+
+        <div class="grid grid-cols-1 gap-1.5">
+          <button id="queueActionCardRunNowBtn" type="button" onclick="runServerQueuedPromptNow(activeQueueActionCardId)"
+                  class="w-full px-3 py-2 rounded-xl border text-left flex items-center gap-2.5 transition-all hover:border-emerald-500/50 hover:bg-emerald-500/10 active:scale-[0.99]"
+                  style="background: var(--bg-surface); border-color: var(--border-subtle);">
+            <span class="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-sm shrink-0">⚡</span>
+            <div class="min-w-0 flex-1">
+              <div id="queueActionCardRunNowTitle" class="text-xs font-bold text-emerald-400 truncate">Dừng hiện tại &amp; Chạy luôn</div>
+              <div id="queueActionCardRunNowDesc" class="text-[10.5px] truncate" style="color: var(--text-sub);">Dừng lượt đang chạy hiện tại và thực thi ngay hàng đợi này</div>
+            </div>
+          </button>
+
+          <button id="queueActionCardEditBtn" type="button" onclick="startEditServerQueuedPrompt(activeQueueActionCardId)"
+                  class="w-full px-3 py-2 rounded-xl border text-left flex items-center gap-2.5 transition-all hover:border-blue-500/50 hover:bg-blue-500/10 active:scale-[0.99]"
+                  style="background: var(--bg-surface); border-color: var(--border-subtle);">
+            <span class="w-7 h-7 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center text-sm shrink-0">✏️</span>
+            <div class="min-w-0 flex-1">
+              <div id="queueActionCardEditTitle" class="text-xs font-bold text-blue-400 truncate">Chỉnh sửa hàng đợi này</div>
+              <div id="queueActionCardEditDesc" class="text-[10.5px] truncate" style="color: var(--text-sub);">Đưa vào khung nhập chat để sửa (tạm dừng nếu đoạn chat chạy tới)</div>
+            </div>
+          </button>
+
+          <div class="flex items-center justify-end pt-1">
+            <button type="button" onclick="if (activeQueueActionCardId) { removeServerQueuedPrompt(activeQueueActionCardId); closeQueueItemActionCard(); }"
+                    class="px-2.5 py-1 rounded-lg text-[10.5px] font-medium hover:bg-rose-500/15 hover:text-rose-400 transition-colors"
+                    style="color: var(--text-sub);">
+              🗑️ Xóa khỏi hàng đợi
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- Main Dock Box (Khung chat chính, ẩn hoàn toàn cùng nền khi thu gọn) -->
       <div id="mainDockBox" class="rounded-2xl border transition-all duration-200 focus-within:ring-2 focus-within:ring-blue-500/30 overflow-hidden pointer-events-auto"
            style="background-color: var(--bg-card); border-color: var(--border); box-shadow: var(--shadow-dock);">
+
+        <!-- Server-backed Prompt Queue Banner (tối đa 5 câu hỏi chờ chạy trên server) -->
+        <div id="sessionPromptQueueBar" class="hidden px-2.5 sm:px-3.5 py-2 border-b text-[11px] select-none space-y-1.5"
+             style="background: var(--bg-surface); border-color: var(--border-subtle); color: var(--text-main);">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold bg-blue-600/20 text-blue-400 shrink-0">⏳</span>
+              <span id="sessionPromptQueueTitle" class="font-semibold truncate text-[11px]">Hàng đợi câu hỏi trên Server (0/5)</span>
+              <span id="sessionPromptQueueSubtitle" class="text-[10px] hidden sm:inline truncate" style="color: var(--text-sub);">• Nhấn vào dòng để chạy luôn hoặc chỉnh sửa</span>
+            </div>
+            <button type="button" onclick="clearServerQueuedPrompts()"
+                    class="px-2 py-0.5 rounded-md border text-[10px] font-medium hover:bg-rose-500/15 hover:text-rose-400 hover:border-rose-500/30 transition-colors shrink-0"
+                    style="border-color: var(--border-subtle); color: var(--text-sub);"
+                    title="Xóa toàn bộ câu hỏi trong hàng đợi trên server">
+              Xóa hàng đợi
+            </button>
+          </div>
+          <div id="sessionPromptQueueList" class="space-y-1 max-h-32 overflow-y-auto pr-0.5"></div>
+        </div>
+
+        <!-- Banner chế độ chỉnh sửa câu hỏi trong hàng đợi trực tiếp trên khung nhập chat -->
+        <div id="queueEditingBanner" class="hidden px-2.5 sm:px-3.5 py-1.5 border-b flex flex-wrap items-center justify-between gap-2 text-[11px] select-none"
+             style="background: rgba(59, 130, 246, 0.10); border-color: rgba(59, 130, 246, 0.30); color: var(--text-main);">
+          <div class="flex items-center gap-1.5 min-w-0 flex-1">
+            <span id="queueEditingBannerIcon" class="shrink-0">✏️</span>
+            <span id="queueEditingBannerText" class="font-medium truncate sm:whitespace-normal">Đang chỉnh sửa hàng đợi #1 (Tự tạm dừng nếu đoạn chat chạy đến mục này)</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="cancelEditServerQueuedPrompt()"
+                    class="px-2 py-0.5 rounded-md border text-[10.5px] font-medium hover:bg-rose-500/15 hover:text-rose-400 transition-colors"
+                    style="background: var(--bg-card); border-color: var(--border-subtle); color: var(--text-sub);"
+                    title="Hủy chỉnh sửa và khôi phục nội dung cũ (Esc)">
+              Hủy sửa
+            </button>
+            <button type="button" onclick="saveEditedServerQueuedPrompt()"
+                    class="px-2.5 py-0.5 rounded-md text-[10.5px] font-semibold bg-blue-600 hover:bg-blue-500 text-white transition-colors shadow-2xs"
+                    title="Lưu nội dung chỉnh sửa vào hàng đợi và tiếp tục chạy nếu đang tạm dừng (Enter)">
+              <span id="queueEditingSaveBtnLabel">Lưu hàng đợi</span>
+            </button>
+          </div>
+        </div>
 
         <!-- Smart Kiro Heavy-Session Advisory Banner (ẩn mặc định, chỉ hiện khi phiên Kiro >= 80K tokens) -->
         <div id="kiroContextBanner" class="hidden px-2.5 sm:px-3.5 py-1.5 border-b flex flex-wrap items-center justify-between gap-1.5 text-[11px] select-none"
@@ -3960,6 +4051,14 @@
     let currentSessionId = null;
     let currentSelectedModel = 'cx/gpt-6.1-sol';
     let isGenerating = false;
+    const MAX_SERVER_PROMPT_QUEUE = 5;
+    let currentServerQueuedPrompts = [];
+    let currentQueuePausedForEdit = false;
+    let activeQueueActionCardId = null;
+    let editingServerQueueId = null;
+    let editingServerQueueSessionId = null;
+    let editingServerQueueSavedDraft = '';
+    const queueSubmissions = new Set();
     let allSessionsCache = [];
     let allWorkspacesCache = [];
     let expandedWorkspaces = new Set();
@@ -8929,6 +9028,7 @@
 
     function saveCurrentSessionDraft(ws) {
       if (!promptInput) return;
+      if (typeof editingServerQueueId !== 'undefined' && editingServerQueueId) return;
       if (typeof sessionDraftHydrated !== 'undefined' && !sessionDraftHydrated && !promptInput.value) return;
       const activeWs = (typeof currentDraftWorkspace !== 'undefined' ? currentDraftWorkspace : '') || (typeof currentWorkspace !== 'undefined' ? currentWorkspace : '');
       const targetWs = (ws !== undefined && ws !== null) ? ws : activeWs;
@@ -9943,6 +10043,512 @@
 
     window.addEventListener('popstate', () => { restoreSessionFromUrl(); });
 
+    function syncSendButtonQueueMode() {
+      if (!sendBtn) return;
+      const sendLabel = sendBtn.querySelector('span');
+      const qCount = Array.isArray(currentServerQueuedPrompts) ? currentServerQueuedPrompts.length : 0;
+      sendBtn.classList.remove('hidden');
+      if (editingServerQueueId) {
+        const editIdx = currentServerQueuedPrompts.findIndex(x => x && x.id === editingServerQueueId);
+        const posLabel = editIdx >= 0 ? `#${editIdx + 1}` : '';
+        const isPausedOnThis = editIdx === 0 && (!isGenerating || currentQueuePausedForEdit);
+        sendBtn.disabled = false;
+        sendBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        if (sendLabel) {
+          sendLabel.textContent = isPausedOnThis ? `Lưu & Chạy ${posLabel}`.trim() : `Lưu hàng đợi ${posLabel}`.trim();
+        }
+        sendBtn.title = isPausedOnThis
+          ? `Lưu chỉnh sửa và tiếp tục chạy ngay hàng đợi ${posLabel} (Enter)`
+          : `Lưu nội dung đã chỉnh sửa vào hàng đợi ${posLabel} (Enter)`;
+        return;
+      }
+      if (isGenerating) {
+        const isFull = qCount >= MAX_SERVER_PROMPT_QUEUE;
+        sendBtn.disabled = isFull;
+        sendBtn.classList.toggle('opacity-50', isFull);
+        sendBtn.classList.toggle('cursor-not-allowed', isFull);
+        if (sendLabel) {
+          sendLabel.textContent = qCount > 0 ? `Hàng đợi (${qCount}/${MAX_SERVER_PROMPT_QUEUE})` : 'Hàng đợi';
+        }
+        sendBtn.title = isFull
+          ? `Hàng đợi trên server đã đầy (${MAX_SERVER_PROMPT_QUEUE}/${MAX_SERVER_PROMPT_QUEUE} câu hỏi)`
+          : `Thêm câu hỏi vào hàng đợi trên server (${qCount}/${MAX_SERVER_PROMPT_QUEUE})`;
+      } else {
+        sendBtn.disabled = false;
+        sendBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        if (sendLabel) sendLabel.textContent = 'Gửi';
+        sendBtn.title = 'Gửi câu hỏi';
+      }
+    }
+
+    function syncQueueEditingUI() {
+      const banner = document.getElementById('queueEditingBanner');
+      const bannerIcon = document.getElementById('queueEditingBannerIcon');
+      const bannerText = document.getElementById('queueEditingBannerText');
+      const saveBtnLabel = document.getElementById('queueEditingSaveBtnLabel');
+      if (!banner) return;
+      if (!editingServerQueueId) {
+        banner.classList.add('hidden');
+        syncSendButtonQueueMode();
+        if (typeof syncComposerOverlaySpace === 'function') syncComposerOverlaySpace();
+        return;
+      }
+      const editIdx = currentServerQueuedPrompts.findIndex(x => x && x.id === editingServerQueueId);
+      if (editIdx === -1) {
+        exitQueueEditingLocalState(true);
+        return;
+      }
+      const pos = editIdx + 1;
+      const isPausedOnThis = editIdx === 0 && (!isGenerating || currentQueuePausedForEdit);
+      banner.classList.remove('hidden');
+      if (isPausedOnThis) {
+        banner.style.background = 'rgba(245, 158, 11, 0.12)';
+        banner.style.borderColor = 'rgba(245, 158, 11, 0.35)';
+        if (bannerIcon) bannerIcon.textContent = '⏸️';
+        if (bannerText) {
+          bannerText.textContent = `Đoạn chat đã chạy đến hàng đợi #${pos} và đang tạm dừng chờ bạn chỉnh sửa xong!`;
+        }
+        if (saveBtnLabel) saveBtnLabel.textContent = `Lưu & Chạy tiếp #${pos}`;
+      } else {
+        banner.style.background = 'rgba(59, 130, 246, 0.10)';
+        banner.style.borderColor = 'rgba(59, 130, 246, 0.30)';
+        if (bannerIcon) bannerIcon.textContent = '✏️';
+        if (bannerText) {
+          bannerText.textContent = `Đang chỉnh sửa hàng đợi #${pos} (Sẽ tự tạm dừng nếu đoạn chat chạy đến mục này)`;
+        }
+        if (saveBtnLabel) saveBtnLabel.textContent = `Lưu hàng đợi #${pos}`;
+      }
+      syncSendButtonQueueMode();
+      if (typeof syncComposerOverlaySpace === 'function') syncComposerOverlaySpace();
+    }
+
+    function exitQueueEditingLocalState(restoreDraft = true) {
+      const hadEditing = !!editingServerQueueId;
+      const savedDraft = editingServerQueueSavedDraft;
+      editingServerQueueId = null;
+      editingServerQueueSessionId = null;
+      editingServerQueueSavedDraft = '';
+      const banner = document.getElementById('queueEditingBanner');
+      if (banner) banner.classList.add('hidden');
+      if (hadEditing && restoreDraft && promptInput) {
+        promptInput.value = savedDraft || '';
+        autoResizeTextarea(false);
+        if (charCount) charCount.innerText = promptInput.value.length + ' ký tự';
+      }
+      syncSendButtonQueueMode();
+      if (typeof syncComposerOverlaySpace === 'function') syncComposerOverlaySpace();
+    }
+
+    window.closeQueueItemActionCard = function() {
+      activeQueueActionCardId = null;
+      const card = document.getElementById('queueItemActionCard');
+      if (card) card.classList.add('hidden');
+    };
+
+    window.openQueueItemActionCard = function(queueId, event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      const card = document.getElementById('queueItemActionCard');
+      if (!card || !queueId) return;
+      const idx = currentServerQueuedPrompts.findIndex(x => x && x.id === queueId);
+      if (idx === -1) {
+        closeQueueItemActionCard();
+        return;
+      }
+      if (activeQueueActionCardId === queueId && !card.classList.contains('hidden')) {
+        closeQueueItemActionCard();
+        return;
+      }
+      const item = currentServerQueuedPrompts[idx];
+      activeQueueActionCardId = queueId;
+
+      const badgeEl = document.getElementById('queueActionCardBadge');
+      const titleEl = document.getElementById('queueActionCardTitle');
+      const statusBadgeEl = document.getElementById('queueActionCardStatusBadge');
+      const previewEl = document.getElementById('queueActionCardPromptPreview');
+      const runNowTitleEl = document.getElementById('queueActionCardRunNowTitle');
+      const runNowDescEl = document.getElementById('queueActionCardRunNowDesc');
+      const editTitleEl = document.getElementById('queueActionCardEditTitle');
+      const editDescEl = document.getElementById('queueActionCardEditDesc');
+
+      const pos = idx + 1;
+      const isEditingThis = !!(item.editing || editingServerQueueId === queueId);
+      const isPausedAtHead = idx === 0 && isEditingThis && (!isGenerating || currentQueuePausedForEdit);
+
+      if (badgeEl) badgeEl.textContent = `#${pos}`;
+      if (titleEl) titleEl.textContent = `Hàng đợi câu hỏi #${pos}`;
+      if (statusBadgeEl) {
+        if (isPausedAtHead) {
+          statusBadgeEl.classList.remove('hidden');
+          statusBadgeEl.textContent = '⏸ Đang tạm dừng chờ sửa';
+          statusBadgeEl.className = 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/20 text-amber-400 shrink-0';
+        } else if (isEditingThis) {
+          statusBadgeEl.classList.remove('hidden');
+          statusBadgeEl.textContent = '✏️ Đang chỉnh sửa';
+          statusBadgeEl.className = 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-500/20 text-blue-400 shrink-0';
+        } else {
+          statusBadgeEl.classList.add('hidden');
+        }
+      }
+      if (previewEl) {
+        previewEl.textContent = (editingServerQueueId === queueId && promptInput && promptInput.value.trim())
+          ? promptInput.value
+          : String(item.prompt || '');
+      }
+      if (runNowTitleEl) {
+        runNowTitleEl.textContent = isGenerating
+          ? 'Dừng hiện tại & Chạy luôn'
+          : 'Chạy luôn hàng đợi này';
+      }
+      if (runNowDescEl) {
+        runNowDescEl.textContent = isGenerating
+          ? `Dừng tác vụ đang chạy hiện tại và thực thi ngay hàng đợi #${pos}`
+          : `Thực thi ngay câu hỏi #${pos} trong hàng đợi`;
+      }
+      if (editTitleEl) {
+        editTitleEl.textContent = (editingServerQueueId === queueId)
+          ? 'Tiếp tục chỉnh sửa ở khung chat'
+          : 'Chỉnh sửa hàng đợi này';
+      }
+      if (editDescEl) {
+        editDescEl.textContent = 'Đưa vào khung nhập chat để sửa (tạm dừng nếu đoạn chat chạy tới)';
+      }
+
+      card.classList.remove('hidden');
+      const anchorEl = (event && event.currentTarget) || document.getElementById('sessionPromptQueueBar') || document.getElementById('mainDockBox');
+      if (anchorEl && typeof anchorEl.getBoundingClientRect === 'function') {
+        const rect = anchorEl.getBoundingClientRect();
+        const cardRect = card.getBoundingClientRect();
+        const cardW = cardRect.width || 380;
+        const cardH = cardRect.height || 230;
+        let left = rect.left;
+        if (left + cardW > window.innerWidth - 12) {
+          left = Math.max(12, window.innerWidth - cardW - 12);
+        }
+        left = Math.max(12, left);
+        let top = rect.top - cardH - 8;
+        if (top < 12) {
+          const dockBox = document.getElementById('mainDockBox');
+          const dockRect = dockBox ? dockBox.getBoundingClientRect() : rect;
+          top = Math.max(12, dockRect.top - cardH - 8);
+          if (top < 12) top = Math.min(window.innerHeight - cardH - 12, rect.bottom + 8);
+        }
+        card.style.left = `${Math.round(left)}px`;
+        card.style.top = `${Math.round(top)}px`;
+      }
+    };
+
+    document.addEventListener('click', (e) => {
+      const card = document.getElementById('queueItemActionCard');
+      if (!card || card.classList.contains('hidden')) return;
+      if (card.contains(e.target)) return;
+      if (e.target && e.target.closest && e.target.closest('[data-queue-row-id]')) return;
+      closeQueueItemActionCard();
+    });
+
+    function renderServerPromptQueue(items, meta = null) {
+      currentServerQueuedPrompts = Array.isArray(items) ? items.slice(0, MAX_SERVER_PROMPT_QUEUE) : [];
+      if (meta && typeof meta.queuePausedForEdit === 'boolean') {
+        currentQueuePausedForEdit = meta.queuePausedForEdit;
+      } else {
+        currentQueuePausedForEdit = !isGenerating && currentServerQueuedPrompts.length > 0 && !!currentServerQueuedPrompts[0].editing;
+      }
+      const bar = document.getElementById('sessionPromptQueueBar');
+      const titleEl = document.getElementById('sessionPromptQueueTitle');
+      const subtitleEl = document.getElementById('sessionPromptQueueSubtitle');
+      const listEl = document.getElementById('sessionPromptQueueList');
+
+      if (editingServerQueueId && !currentServerQueuedPrompts.some(x => x && x.id === editingServerQueueId)) {
+        exitQueueEditingLocalState(true);
+      } else {
+        syncQueueEditingUI();
+      }
+      if (activeQueueActionCardId && !currentServerQueuedPrompts.some(x => x && x.id === activeQueueActionCardId)) {
+        closeQueueItemActionCard();
+      }
+
+      syncSendButtonQueueMode();
+      if (!bar || !listEl) return;
+      if (currentServerQueuedPrompts.length === 0) {
+        bar.classList.add('hidden');
+        listEl.innerHTML = '';
+        closeQueueItemActionCard();
+        if (typeof syncComposerOverlaySpace === 'function') syncComposerOverlaySpace();
+        return;
+      }
+      bar.classList.remove('hidden');
+      if (titleEl) {
+        titleEl.textContent = `Hàng đợi câu hỏi trên Server (${currentServerQueuedPrompts.length}/${MAX_SERVER_PROMPT_QUEUE})`;
+      }
+      if (subtitleEl) {
+        if (currentQueuePausedForEdit || (!isGenerating && currentServerQueuedPrompts[0]?.editing)) {
+          subtitleEl.textContent = '• ⏸ Đang tạm dừng chờ chỉnh sửa xong #1';
+          subtitleEl.style.color = '#fbbf24';
+        } else {
+          subtitleEl.textContent = '• Nhấn vào dòng để chạy luôn hoặc chỉnh sửa';
+          subtitleEl.style.color = 'var(--text-sub)';
+        }
+      }
+      listEl.innerHTML = currentServerQueuedPrompts.map((item, idx) => {
+        const safeId = escapeJs(item.id || '');
+        const safeText = escapeHtml(String(item.prompt || '').replace(/\s+/g, ' ').trim());
+        const isEditingThis = !!(item.editing || editingServerQueueId === item.id);
+        const isPausedOnThis = idx === 0 && isEditingThis && (!isGenerating || currentQueuePausedForEdit);
+        const isSelectedCard = activeQueueActionCardId === item.id;
+        const borderStyle = isPausedOnThis
+          ? 'border-color: rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.08);'
+          : (isEditingThis || isSelectedCard
+            ? 'border-color: rgba(59, 130, 246, 0.55); background: rgba(59, 130, 246, 0.08);'
+            : 'background: var(--bg-card); border-color: var(--border-subtle);');
+        const statusChip = isPausedOnThis
+          ? `<span class="px-1.5 py-0.2 rounded text-[9.5px] font-semibold bg-amber-500/20 text-amber-400 shrink-0">⏸ Đang chờ sửa xong</span>`
+          : (isEditingThis
+            ? `<span class="px-1.5 py-0.2 rounded text-[9.5px] font-semibold bg-blue-500/20 text-blue-400 shrink-0">✏️ Đang sửa</span>`
+            : '');
+        return `
+          <div data-queue-row-id="${safeId}" onclick="openQueueItemActionCard('${safeId}', event)"
+               class="flex items-center justify-between gap-2 px-2 py-1 rounded-lg border text-[11px] cursor-pointer hover:border-blue-500/50 transition-all"
+               style="${borderStyle}"
+               title="Nhấn để chọn: Dừng hiện tại & chạy luôn hoặc Chỉnh sửa câu hỏi này">
+            <div class="flex items-center gap-1.5 min-w-0 flex-1">
+              <span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-blue-600/15 text-blue-400 shrink-0">#${idx + 1}</span>
+              ${statusChip}
+              <span class="truncate font-medium" style="color: var(--text-main);">${safeText}</span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" onclick="event.stopPropagation(); removeServerQueuedPrompt('${safeId}')"
+                      class="px-1.5 py-0.5 rounded text-[10px] hover:bg-rose-500/15 hover:text-rose-400 transition-colors shrink-0"
+                      style="color: var(--text-sub);" title="Xóa câu hỏi này khỏi hàng đợi server">✕</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      if (typeof syncComposerOverlaySpace === 'function') syncComposerOverlaySpace();
+    }
+
+    window.startEditServerQueuedPrompt = async function(queueId) {
+      closeQueueItemActionCard();
+      if (!currentSessionId || !queueId) return;
+      const idx = currentServerQueuedPrompts.findIndex(x => x && x.id === queueId);
+      if (idx === -1) return;
+      const item = currentServerQueuedPrompts[idx];
+
+      if (!editingServerQueueId && promptInput) {
+        editingServerQueueSavedDraft = promptInput.value || '';
+      }
+      editingServerQueueId = queueId;
+      editingServerQueueSessionId = currentSessionId;
+
+      if (typeof isComposerCollapsed !== 'undefined' && isComposerCollapsed && typeof toggleComposerCollapse === 'function') {
+        toggleComposerCollapse(null, false);
+      }
+
+      if (promptInput) {
+        promptInput.value = String(item.prompt || '');
+        autoResizeTextarea(false);
+        if (charCount) charCount.innerText = promptInput.value.length + ' ký tự';
+        promptInput.focus();
+        try {
+          const len = promptInput.value.length;
+          promptInput.setSelectionRange(len, len);
+        } catch (_) {}
+      }
+
+      item.editing = true;
+      renderServerPromptQueue(currentServerQueuedPrompts, { queuePausedForEdit: currentQueuePausedForEdit });
+
+      try {
+        const res = await fetch('/api/session/queue/update', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId: currentSessionId,
+            queueId,
+            editing: true,
+            clientId: typeof clientTabId !== 'undefined' ? clientTabId : null
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (Array.isArray(data.queuedPrompts)) {
+          renderServerPromptQueue(data.queuedPrompts, data);
+        }
+      } catch (_) {}
+    };
+
+    let isQueueActionInFlight = false;
+
+    window.saveEditedServerQueuedPrompt = async function() {
+      if (!editingServerQueueId || !currentSessionId || isQueueActionInFlight) return;
+      const targetQueueId = editingServerQueueId;
+      const rawPrompt = (promptInput ? promptInput.value : '').trim();
+      if (!rawPrompt) {
+        showToast('Vui lòng nhập nội dung câu hỏi cho hàng đợi (hoặc xóa mục này).', 'warning');
+        if (promptInput) promptInput.focus();
+        return;
+      }
+      isQueueActionInFlight = true;
+      const formattedAgentPrompt = (currentAgentMode === 'chat'
+        ? '[Yêu cầu: Hãy tư vấn, giải thích và viết code minh họa chi tiết, không tự ý sửa đổi file trong dự án trừ khi được yêu cầu]\n\n' + rawPrompt
+        : (currentAgentMode === 'architect'
+          ? '[Yêu cầu: Đóng vai trò Kiến trúc sư phần mềm, đánh giá cấu trúc hệ thống, phân tích hiệu năng, bảo mật và khả năng mở rộng]\n\n' + rawPrompt
+          : rawPrompt));
+      try {
+        const res = await fetch('/api/session/queue/update', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId: currentSessionId,
+            queueId: targetQueueId,
+            prompt: formattedAgentPrompt,
+            titlePrompt: rawPrompt,
+            model: currentSelectedModel,
+            editing: false,
+            clientId: typeof clientTabId !== 'undefined' ? clientTabId : null
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          showToast(data.error || 'Không thể lưu chỉnh sửa hàng đợi', 'error');
+          if (Array.isArray(data.queuedPrompts)) renderServerPromptQueue(data.queuedPrompts, data);
+          return;
+        }
+        exitQueueEditingLocalState(true);
+        if (Array.isArray(data.queuedPrompts)) {
+          renderServerPromptQueue(data.queuedPrompts, data);
+        }
+        if (data.resumed) {
+          showToast('Đã lưu chỉnh sửa và tiếp tục chạy hàng đợi!', 'success');
+        } else {
+          showToast('Đã cập nhật câu hỏi trong hàng đợi.', 'success');
+        }
+      } catch (err) {
+        showToast('Lỗi lưu chỉnh sửa hàng đợi: ' + err.message, 'error');
+      } finally {
+        isQueueActionInFlight = false;
+      }
+    };
+
+    window.cancelEditServerQueuedPrompt = async function(silent = false) {
+      const targetQueueId = editingServerQueueId;
+      const targetSessionId = editingServerQueueSessionId || currentSessionId;
+      exitQueueEditingLocalState(true);
+      if (!targetQueueId || !targetSessionId) return;
+      try {
+        const res = await fetch('/api/session/queue/update', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId: targetSessionId,
+            queueId: targetQueueId,
+            editing: false,
+            clientId: typeof clientTabId !== 'undefined' ? clientTabId : null
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (targetSessionId === currentSessionId && Array.isArray(data.queuedPrompts)) {
+          renderServerPromptQueue(data.queuedPrompts, data);
+        }
+        if (!silent && data.resumed) {
+          showToast('Đã hủy sửa và tiếp tục chạy hàng đợi.', 'info');
+        }
+      } catch (_) {}
+    };
+
+    window.addEventListener('pagehide', () => {
+      if (editingServerQueueId && (editingServerQueueSessionId || currentSessionId)) {
+        try {
+          fetch('/api/session/queue/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            keepalive: true,
+            body: JSON.stringify({
+              sessionId: editingServerQueueSessionId || currentSessionId,
+              queueId: editingServerQueueId,
+              editing: false
+            })
+          }).catch(() => {});
+        } catch (_) {}
+      }
+    });
+
+    window.runServerQueuedPromptNow = async function(queueId) {
+      closeQueueItemActionCard();
+      if (!currentSessionId || !queueId || isQueueActionInFlight) return;
+      isQueueActionInFlight = true;
+      const payload = { sessionId: currentSessionId, queueId };
+      if (editingServerQueueId === queueId && promptInput && promptInput.value.trim()) {
+        const rawPrompt = promptInput.value.trim();
+        payload.titlePrompt = rawPrompt;
+        payload.prompt = (currentAgentMode === 'chat'
+          ? '[Yêu cầu: Hãy tư vấn, giải thích và viết code minh họa chi tiết, không tự ý sửa đổi file trong dự án trừ khi được yêu cầu]\n\n' + rawPrompt
+          : (currentAgentMode === 'architect'
+            ? '[Yêu cầu: Đóng vai trò Kiến trúc sư phần mềm, đánh giá cấu trúc hệ thống, phân tích hiệu năng, bảo mật và khả năng mở rộng]\n\n' + rawPrompt
+            : rawPrompt));
+      }
+      try {
+        const res = await fetch('/api/session/queue/run-now', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          showToast(data.error || 'Không thể chạy ngay hàng đợi này', 'error');
+          if (Array.isArray(data.queuedPrompts)) renderServerPromptQueue(data.queuedPrompts, data);
+          return;
+        }
+        if (editingServerQueueId === queueId) {
+          exitQueueEditingLocalState(true);
+        }
+        if (Array.isArray(data.queuedPrompts)) {
+          renderServerPromptQueue(data.queuedPrompts, data);
+        }
+        showToast('Đã dừng lượt hiện tại và chạy ngay câu hỏi trong hàng đợi!', 'success');
+      } catch (err) {
+        showToast('Lỗi chạy ngay hàng đợi: ' + err.message, 'error');
+      } finally {
+        isQueueActionInFlight = false;
+      }
+    };
+
+    window.removeServerQueuedPrompt = async function(queueId) {
+      if (!currentSessionId || !queueId) return;
+      if (activeQueueActionCardId === queueId) closeQueueItemActionCard();
+      if (editingServerQueueId === queueId) exitQueueEditingLocalState(true);
+      try {
+        const res = await fetch('/api/session/queue/remove', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId: currentSessionId, queueId })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (Array.isArray(data.queuedPrompts)) {
+          renderServerPromptQueue(data.queuedPrompts, data);
+        }
+      } catch (_) {}
+    };
+
+    window.clearServerQueuedPrompts = async function() {
+      if (!currentSessionId) return;
+      closeQueueItemActionCard();
+      if (editingServerQueueId) exitQueueEditingLocalState(true);
+      try {
+        const res = await fetch('/api/session/queue/remove', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId: currentSessionId, clearAll: true })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (Array.isArray(data.queuedPrompts)) {
+          renderServerPromptQueue(data.queuedPrompts, data);
+        } else {
+          renderServerPromptQueue([]);
+        }
+      } catch (_) {}
+    };
+
     function detachActiveStream() {
       if (window.activeChatEventSource) {
         const es = window.activeChatEventSource;
@@ -9957,6 +10563,7 @@
       runningWorkspace = null;
       sendBtn.classList.remove('hidden');
       stopBtn.classList.add('hidden');
+      syncSendButtonQueueMode();
       if (stopBtn.dataset.stopping === '1') {
         delete stopBtn.dataset.stopping;
         stopBtn.disabled = false;
@@ -9997,8 +10604,11 @@
           }
         } catch (_) {}
       }
+      closeQueueItemActionCard();
+      if (editingServerQueueId) cancelEditServerQueuedPrompt(true);
       saveCurrentSessionDraft();
       currentSessionId = null;
+      renderServerPromptQueue([]);
       updateKiroContextBanner();
       const nextNewSessionKey = 'new-' + safeRandomId();
       currentDraftSessionKey = nextNewSessionKey;
@@ -10931,18 +11541,34 @@
           console.log('[HubEvents] Global SSE connected');
         };
 
-        hubSource.addEventListener('session_turn_started', (e) => {
+        hubSource.addEventListener('session_turn_started', async (e) => {
           try {
             const data = JSON.parse(e.data);
-            if (data.clientId && data.clientId === clientTabId) {
-              return; // Do not duplicate if this tab sent the prompt
+            if (!data.fromServerQueue && data.clientId && data.clientId === clientTabId) {
+              return; // Do not duplicate if this tab sent the immediate prompt
             }
 
             const isCurrentSession = currentSessionId && (currentSessionId === data.sessionId || currentSessionId === data.tempName);
 
             if (isCurrentSession) {
+              if (data.sessionId && currentSessionId !== data.sessionId) {
+                currentSessionId = data.sessionId;
+                updateSessionUrl(currentSessionId, true);
+              }
+              if (isGenerating && data.fromServerQueue) {
+                const activeStream = window.activeChatEventSource;
+                if (typeof activeStream?._closeAndDone === 'function') {
+                  try { activeStream._closeAndDone(); } catch (_) {}
+                }
+                const viewVersion = sessionViewVersion;
+                // Let the previous stream's cleanup finish before creating a new one.
+                await Promise.resolve();
+                if (viewVersion !== sessionViewVersion) return;
+              }
               if (!isGenerating) {
-                const { hasPrompt, promptText } = prepareRunningSessionHistoryItems(currentSessionHistoryItems, data);
+                const { hasPrompt, promptText } = data.fromServerQueue
+                  ? { hasPrompt: false, promptText: data.prompt }
+                  : prepareRunningSessionHistoryItems(currentSessionHistoryItems, data);
                 if (!hasPrompt && promptText) {
                   appendUserMessage(promptText);
                 }
@@ -10954,6 +11580,17 @@
           } catch (err) {
             console.error('[HubEvents] Error processing session_turn_started:', err);
           }
+        });
+
+        hubSource.addEventListener('session_queue_updated', (e) => {
+          try {
+            const data = JSON.parse(e.data || '{}');
+            const isCurrentSession = currentSessionId && (currentSessionId === data.sessionId || (data.tempName && currentSessionId === data.tempName));
+            if (isCurrentSession && Array.isArray(data.queuedPrompts)) {
+              renderServerPromptQueue(data.queuedPrompts, data);
+            }
+            loadWorkspaceTree();
+          } catch (_) {}
         });
 
         hubSource.addEventListener('session_turn_completed', (e) => {
@@ -12224,6 +12861,7 @@
         `;
         row.dataset.questionText = item.text || '';
         item.domRow = row;
+        renderUserAttachments(row.querySelector('.user-bubble'));
         enhanceChatElement(row);
         addMessageTiming(row, item);
         if (prepend && container.firstChild) {
@@ -12499,8 +13137,11 @@
       currentSessionHistoryItems = [];
       currentHistoryRenderIndex = 0;
       closeFullConversationModal();
+      closeQueueItemActionCard();
+      if (editingServerQueueId) cancelEditServerQueuedPrompt(true);
       saveCurrentSessionDraft();
       currentSessionId = sessionId;
+      renderServerPromptQueue([]);
       currentDraftSessionKey = String(sessionId || '__new__').trim();
       if (wsPath) {
         currentWorkspace = wsPath;
@@ -12535,6 +13176,7 @@
         if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
         sessionHistoryPage = data.historyPage || null;
         sessionHistoryConversation = data.conversation || [];
+        renderServerPromptQueue(Array.isArray(data.queuedPrompts) ? data.queuedPrompts : [], data);
         markSessionRead(sessionId, data.id);
 
         const resolvedSessionModel = (data?.isRunning && data?.activeSessionInfo?.model)
@@ -12867,7 +13509,39 @@
       }
     }
 
-        // MESSAGE BUBBLE BUILDERS
+    function createAttachmentLink(path, isFolder = false, name = '') {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'inline-block max-w-full truncate align-middle rounded-md border px-2 py-0.5 text-xs font-medium text-[var(--accent-text)] hover:bg-[var(--bg-hover)] hover:underline';
+      button.style.borderColor = 'var(--border-subtle)';
+      button.textContent = name || path.split(/[\\/]/).filter(Boolean).pop() || path;
+      button.title = path;
+      button.onclick = () => isFolder ? window.openLocalPath(path) : window.previewLocalFile(path);
+      return button;
+    }
+
+    function renderUserAttachments(bubble) {
+      const text = bubble.textContent;
+      const blocks = /^\[Đính kèm \([^\r\n]*\)\]:[ \t]*\r?\n((?:- (?:Tệp|Thư mục): "[^\r\n]+"[ \t]*(?:\r?\n|$))+)/gm;
+      const matches = [...text.matchAll(blocks)];
+      if (!matches.length) return;
+      const content = document.createDocumentFragment();
+      let offset = 0;
+      for (const block of matches) {
+        content.append(text.slice(offset, block.index));
+        const files = document.createElement('span');
+        files.className = 'flex flex-wrap gap-1.5';
+        for (const [, kind, path] of block[1].matchAll(/^- (Tệp|Thư mục): "([^\r\n]+)"[ \t]*\r?$/gm)) {
+          files.appendChild(createAttachmentLink(path, kind === 'Thư mục'));
+        }
+        content.append(files);
+        offset = block.index + block[0].length;
+      }
+      content.append(text.slice(offset));
+      bubble.replaceChildren(content);
+    }
+
+    // MESSAGE BUBBLE BUILDERS
     function appendUserMessage(text) {
       const banner = document.getElementById('welcomeBanner');
       if (banner) banner.remove();
@@ -12915,6 +13589,7 @@
         </div>
       `;
       row.dataset.questionText = text;
+      renderUserAttachments(row.querySelector('.user-bubble'));
       enhanceChatElement(row);
       const item = { role: 'user', text, startedAt: Date.now(), domRow: row };
       currentSessionHistoryItems.push(item);
@@ -14232,6 +14907,10 @@
         if (Array.isArray(data.files)) {
           applySessionFileChangesBatch(data.files);
         }
+      } else if (type === 'session_queue_updated') {
+        if (Array.isArray(data.queuedPrompts)) {
+          renderServerPromptQueue(data.queuedPrompts, data);
+        }
       } else if (type === 'stderr' && data.text) {
         appendTerminalLog('cmd', data.text);
       } else if (type === 'raw_log' && data.line) {
@@ -14339,7 +15018,7 @@
 
         const eventNames = [
           'message', 'text', 'thinking', 'stdout', 'status', 'tool_call', 'tool_result', 'auxiliary_progress',
-          'stderr', 'raw_log', 'session_info', 'session_title', 'session_file_diffs', 'complete', 'finish', 'done', 'error'
+          'stderr', 'raw_log', 'session_info', 'session_title', 'session_file_diffs', 'session_queue_updated', 'complete', 'finish', 'done', 'error'
         ];
         function scheduleRecovery() {
           if (isCompleted || errorTimer) return;
@@ -14486,8 +15165,8 @@
       updateSessionUrl(sessionId, true);
       currentSessionTitle.innerText = friendlyTitle || sessionId;
 
-      sendBtn.classList.add('hidden');
       stopBtn.classList.remove('hidden');
+      syncSendButtonQueueMode();
       setSessionStatus('Đang tiếp tục...', true);
       const taskStartTime = sessionInfo?.startTime || Date.now();
       startLiveExecutionTimer(taskStartTime);
@@ -14550,8 +15229,8 @@
           }
           isGenerating = false;
           runningWorkspace = null;
-          sendBtn.classList.remove('hidden');
           stopBtn.classList.add('hidden');
+          syncSendButtonQueueMode();
           setSessionStatus('Sẵn sàng', false);
           stopLiveExecutionTimer(true);
           loadWorkspaceTree(false);
@@ -14563,10 +15242,14 @@
     async function sendMessage(options = {}) {
       const opts = (options && !(options instanceof Event) && typeof options === 'object') ? options : {};
       const hasOverride = typeof opts.promptOverride === 'string';
+      if (editingServerQueueId && !hasOverride && !opts.rewindLastTurn) {
+        await saveEditedServerQueuedPrompt();
+        return;
+      }
       const zaloAttachments = !hasOverride && window.zaloComposer ? window.zaloComposer.snapshot() : [];
       const rawPrompt = (hasOverride ? opts.promptOverride : promptInput.value).trim();
       const prompt = rawPrompt || (zaloAttachments.length ? 'Hãy kiểm tra tệp đính kèm.' : '');
-      if (!prompt || isGenerating) return;
+      if (!prompt) return;
       if (!currentWorkspace) {
         showToast('Vui lòng chọn workspace trước khi gửi tin nhắn.', 'info');
         openWorkspaceModal();
@@ -14575,12 +15258,92 @@
 
       const zaloContext = zaloAttachments.length ? window.zaloComposer.context(zaloAttachments) : '';
       const requestPrompt = prompt + (zaloContext ? '\n\n' + zaloContext : '');
+      const formattedAgentPrompt = (currentAgentMode === 'chat'
+        ? '[Yêu cầu: Hãy tư vấn, giải thích và viết code minh họa chi tiết, không tự ý sửa đổi file trong dự án trừ khi được yêu cầu]\n\n' + requestPrompt
+        : (currentAgentMode === 'architect'
+          ? '[Yêu cầu: Đóng vai trò Kiến trúc sư phần mềm, đánh giá cấu trúc hệ thống, phân tích hiệu năng, bảo mật và khả năng mở rộng]\n\n' + requestPrompt
+          : requestPrompt));
+
+      if (isGenerating && !opts.rewindLastTurn) {
+        if (!currentSessionId) {
+          showToast('Phiên đang khởi tạo. Vui lòng đợi rồi gửi lại.', 'warning');
+          return;
+        }
+        if (currentServerQueuedPrompts.length >= MAX_SERVER_PROMPT_QUEUE) {
+          showToast(`Hàng đợi trên server đã đầy (${MAX_SERVER_PROMPT_QUEUE}/${MAX_SERVER_PROMPT_QUEUE} câu hỏi).`, 'warning');
+          return;
+        }
+        const viewVersion = sessionViewVersion;
+        if (queueSubmissions.has(viewVersion)) return;
+        const targetSession = currentSessionId;
+        const workspace = currentWorkspace;
+        const model = currentSelectedModel;
+        const inputAtSend = promptInput.value;
+        queueSubmissions.add(viewVersion);
+        try {
+          getAuxiliaryModel(targetSession);
+          await auxiliarySettingsLoads.get(targetSession);
+          if (viewVersion !== sessionViewVersion) return;
+          const queuedAuxiliaryModel = getAuxiliaryModel(targetSession);
+          const qRes = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              prompt: formattedAgentPrompt,
+              clientId: clientTabId,
+              titlePrompt: prompt,
+              workspace,
+              sessionId: targetSession,
+              resume: true,
+              queueWhenBusy: true,
+              model,
+              auxiliaryModel: queuedAuxiliaryModel,
+              streamMode: 'eventsource'
+            })
+          });
+          const qData = await qRes.json().catch(() => ({}));
+          if (viewVersion !== sessionViewVersion) return;
+          if (!qRes.ok) {
+            if (Array.isArray(qData.queuedPrompts)) renderServerPromptQueue(qData.queuedPrompts);
+            showToast(qData.error || ('Không thể thêm vào hàng đợi (HTTP ' + qRes.status + ')'), 'warning');
+            return;
+          }
+          if (qData.queued) {
+            soundEffects.playBop();
+            promptHistory.push(prompt);
+            promptHistoryIndex = promptHistory.length;
+            if (zaloAttachments.length && window.zaloComposer) window.zaloComposer.consume(zaloAttachments);
+            if (!hasOverride && promptInput.value === inputAtSend) {
+              const draftKeyToClear = currentSessionId || currentDraftSessionKey;
+              const draftWsToClear = currentDraftWorkspace || currentWorkspace;
+              promptInput.value = '';
+              setSessionDraft(draftKeyToClear, '', draftWsToClear);
+              autoResizeTextarea(false);
+              if (isMobileChatInput() && typeof promptInput.blur === 'function') {
+                promptInput.blur();
+              }
+            }
+            if (Array.isArray(qData.queuedPrompts)) {
+              renderServerPromptQueue(qData.queuedPrompts);
+            }
+            appendTerminalLog('info', `[QUEUE #${qData.queuedItem?.position || currentServerQueuedPrompts.length}/${MAX_SERVER_PROMPT_QUEUE}] Đã xếp hàng đợi trên server: ${prompt}`);
+            return;
+          }
+          showToast('Máy chủ chưa xác nhận xếp hàng. Nếu vừa cập nhật AI Hub, cần khởi động lại máy chủ.', 'warning');
+        } catch (err) {
+          if (viewVersion === sessionViewVersion) showToast('Lỗi thêm vào hàng đợi server: ' + err.message, 'error');
+        } finally {
+          queueSubmissions.delete(viewVersion);
+        }
+        return;
+      }
+
       soundEffects.playBop();
       promptHistory.push(prompt);
       promptHistoryIndex = promptHistory.length;
 
       isChatUserScrolledUp = false;
-      appendUserMessage(prompt);
+      appendUserMessage(requestPrompt);
       scrollToBottom(true);
       if (!hasOverride) {
         const draftKeyToClear = currentSessionId || currentDraftSessionKey;
@@ -14595,8 +15358,8 @@
 
       isGenerating = true;
       runningWorkspace = currentWorkspace;
-      sendBtn.classList.add('hidden');
       stopBtn.classList.remove('hidden');
+      syncSendButtonQueueMode();
       setSessionStatus('Đang thực thi...', true);
       startLiveExecutionTimer();
 
@@ -14631,11 +15394,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            prompt: (currentAgentMode === 'chat' 
-              ? '[Yêu cầu: Hãy tư vấn, giải thích và viết code minh họa chi tiết, không tự ý sửa đổi file trong dự án trừ khi được yêu cầu]\n\n' + requestPrompt 
-              : (currentAgentMode === 'architect' 
-                ? '[Yêu cầu: Đóng vai trò Kiến trúc sư phần mềm, đánh giá cấu trúc hệ thống, phân tích hiệu năng, bảo mật và khả năng mở rộng]\n\n' + requestPrompt 
-                : requestPrompt)),
+            prompt: formattedAgentPrompt,
             clientId: clientTabId,
             titlePrompt: prompt,
             workspace: currentWorkspace,
@@ -14716,8 +15475,8 @@
           }
           isGenerating = false;
           runningWorkspace = null;
-          sendBtn.classList.remove('hidden');
           stopBtn.classList.add('hidden');
+          syncSendButtonQueueMode();
           setSessionStatus('Sẵn sàng', false);
           stopLiveExecutionTimer(true);
           loadWorkspaceTree(false);
@@ -14760,11 +15519,25 @@
 
     function handlePromptInputKeydown(e) {
       if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === 'Escape' && isGenerating) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!e.repeat && !stopBtn.disabled) stopBtn.click();
-        return;
+      if (e.key === 'Escape') {
+        if (activeQueueActionCardId) {
+          e.preventDefault();
+          e.stopPropagation();
+          closeQueueItemActionCard();
+          return;
+        }
+        if (editingServerQueueId) {
+          e.preventDefault();
+          e.stopPropagation();
+          cancelEditServerQueuedPrompt();
+          return;
+        }
+        if (isGenerating) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat && !stopBtn.disabled) stopBtn.click();
+          return;
+        }
       }
       if (e.key === 'ArrowUp' && promptInput.value === '') {
         e.preventDefault();

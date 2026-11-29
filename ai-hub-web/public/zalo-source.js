@@ -105,6 +105,7 @@
   const workspace = () => typeof currentWorkspace === 'undefined' ? '' : (currentWorkspace || '');
   const draftKey = () => JSON.stringify([workspace(), session() || (typeof currentDraftSessionKey === 'undefined' ? '' : currentDraftSessionKey)]);
   const attachments = new Map();
+  const pendingPastes = new Map();
 
   const chips = document.createElement('div');
   chips.id = 'zaloAttachmentChips';
@@ -114,15 +115,14 @@
   promptInput.before(chips);
   let renderedKey = '';
 
-  function addChipGroup(group) {
-    const key = draftKey();
+  function addChipGroup(group, key = draftKey()) {
     const pending = attachments.get(key) || [];
     pending.push(group);
     attachments.set(key, pending);
     renderChips();
   }
 
-  function addLocalPathsChip(fileList, sourceLabel = 'File') {
+  function addLocalPathsChip(fileList, sourceLabel = 'File', key = draftKey()) {
     if (!Array.isArray(fileList) || !fileList.length) return;
     const ref = 'local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
     const itemsList = fileList.map(f => ({
@@ -132,15 +132,29 @@
     }));
     const lines = itemsList.map(x => `- ${x.kind === 'folder' ? 'Thư mục' : 'Tệp'}: "${x.path}"`).join('\n');
     const reference = `\n[Đính kèm (${sourceLabel})]:\n${lines}\n`;
-    addChipGroup({ ref, sourceLabel, items: itemsList, reference });
+    addChipGroup({ ref, sourceLabel, items: itemsList, reference }, key);
   }
 
   function renderChips() {
     renderedKey = draftKey();
     chips.replaceChildren();
     const pending = attachments.get(renderedKey) || [];
-    chips.hidden = !pending.length;
-    chips.style.display = pending.length ? 'flex' : 'none';
+    const pasteCount = pendingPastes.get(renderedKey) || 0;
+    chips.hidden = !pending.length && !pasteCount;
+    chips.style.display = chips.hidden ? 'none' : 'flex';
+    if (pasteCount) {
+      const loading = document.createElement('span');
+      loading.className = 'inline-flex items-center gap-2 rounded-lg border px-2.5 py-1 text-xs';
+      loading.style.cssText = 'border-color:var(--border);color:var(--text-sub)';
+      loading.setAttribute('role', 'status');
+      const spinner = document.createElement('span');
+      spinner.className = 'hub-inline-spinner shrink-0';
+      spinner.setAttribute('aria-hidden', 'true');
+      const label = document.createElement('span');
+      label.textContent = 'Đang đính kèm từ clipboard…';
+      loading.append(spinner, label);
+      chips.appendChild(loading);
+    }
     for (const group of pending) {
       const chip = document.createElement('span');
       chip.className = 'inline-flex items-center gap-2 max-w-full rounded-lg border px-2.5 py-1 text-xs';
@@ -163,7 +177,15 @@
         else attachments.delete(draftKey());
         renderChips();
       };
-      chip.append(label, remove);
+      if (group.items.every(item => item.path)) {
+        chip.className += ' min-w-0';
+        const files = document.createElement('span');
+        files.className = 'flex min-w-0 flex-wrap gap-1';
+        for (const item of group.items) files.appendChild(createAttachmentLink(item.path, item.kind === 'folder', item.name));
+        chip.append(files, remove);
+      } else {
+        chip.append(label, remove);
+      }
       chips.appendChild(chip);
     }
   }
@@ -193,7 +215,7 @@
     return data;
   }
 
-  async function uploadBrowserFiles(fileObjects, sourceLabel = 'Tải lên') {
+  async function uploadBrowserFiles(fileObjects, sourceLabel = 'Tải lên', key = draftKey()) {
     const listFiles = Array.from(fileObjects || []).filter(Boolean);
     if (!listFiles.length) return [];
     const uploaded = [];
@@ -208,7 +230,7 @@
       if (!res.ok || data.error) throw new Error(data.error || 'Tải tệp lên thất bại');
       uploaded.push({ path: data.file.path, name: data.file.name, isDirectory: false });
     }
-    if (uploaded.length) addLocalPathsChip(uploaded, sourceLabel);
+    if (uploaded.length) addLocalPathsChip(uploaded, sourceLabel, key);
     return uploaded;
   }
 
@@ -472,22 +494,26 @@
     const browserFiles = cd && cd.files ? Array.from(cd.files) : [];
     if (text && !browserFiles.length) return;
     e.preventDefault();
+    const key = draftKey();
+    pendingPastes.set(key, (pendingPastes.get(key) || 0) + 1);
+    renderChips();
     try {
-      const res = await fetch('/api/clipboard-files', { method: 'POST', signal: AbortSignal.timeout(4000) });
-      const data = await res.json();
-      if (res.ok && Array.isArray(data.files) && data.files.length > 0) {
-        addLocalPathsChip(data.files, 'Clipboard PC');
-        if (typeof showToast === 'function') showToast(`Đã đính kèm ${data.files.length} mục từ Clipboard máy tính`, 'success', 2000);
-        return;
-      }
-    } catch {}
-    if (browserFiles.length > 0) {
       try {
-        const up = await uploadBrowserFiles(browserFiles, 'Clipboard');
-        if (up.length && typeof showToast === 'function') showToast(`Đã đính kèm ${up.length} tệp/ảnh từ Clipboard`, 'success', 2000);
-      } catch (err) {
-        if (typeof showToast === 'function') showToast('Lỗi dán tệp: ' + err.message, 'error');
-      }
+        const res = await fetch('/api/clipboard-files', { method: 'POST', signal: AbortSignal.timeout(4000) });
+        const data = await res.json();
+        if (res.ok && Array.isArray(data.files) && data.files.length > 0) {
+          addLocalPathsChip(data.files, 'Clipboard PC', key);
+          return;
+        }
+      } catch {}
+      if (browserFiles.length) await uploadBrowserFiles(browserFiles, 'Clipboard', key);
+    } catch (err) {
+      if (draftKey() === key && typeof showToast === 'function') showToast('Lỗi dán tệp: ' + err.message, 'error');
+    } finally {
+      const remaining = pendingPastes.get(key) - 1;
+      if (remaining) pendingPastes.set(key, remaining);
+      else pendingPastes.delete(key);
+      if (draftKey() === key) renderChips();
     }
   });
 

@@ -2,6 +2,12 @@
 // AI AGENT HUB - PRO SERVER (MINIMALIST & FAST)
 // ========================================================
 const http = require("node:http");
+const { MAX_SESSION_QUEUE, createSessionQueue } = require("./session-queue.cjs");
+const sessionQueue = createSessionQueue({
+  persistPath: (process.env.LOCALAPPDATA || process.env.USERPROFILE)
+    ? require("node:path").join(process.env.LOCALAPPDATA || process.env.USERPROFILE, "ai-hub", "session-queues.json")
+    : null
+});
 const { createRuntime: createTerminalRuntime, available: terminalAvailable, TERMINAL_INSTRUCTION } = require("./terminal-runtime.cjs");
 const terminalRuntime = createTerminalRuntime({ resolveSession: id => getRunningSession(id, true) });
 const { findLogPaths, readCommandLog } = require('./terminal-log.cjs');
@@ -225,6 +231,49 @@ function getRunningSession(sessionId, skipDbLookup = false) {
 function isSessionRunning(sessionId) {
   const ctx = getRunningSession(sessionId);
   return !!(ctx && !ctx.isFinished);
+}
+
+function getSessionQueueAliases(sessionId, ctx = null, extraAliases = []) {
+  const targetCtx = ctx || (sessionId ? getRunningSession(sessionId, true) : null);
+  const aliases = [];
+  const push = (val) => {
+    if (val && typeof val === "string" && val.trim() && !aliases.includes(val.trim())) {
+      aliases.push(val.trim());
+    }
+  };
+  push(targetCtx?.resolvedDbId);
+  push(targetCtx?.info?.sessionId);
+  push(targetCtx?.sessionId);
+  push(targetCtx?.tempName);
+  push(sessionId);
+  if (Array.isArray(extraAliases)) extraAliases.forEach(push);
+  return aliases;
+}
+
+function getCanonicalQueueSessionId(sessionId, ctx = null) {
+  const targetCtx = ctx || (sessionId ? getRunningSession(sessionId, true) : null);
+  return targetCtx?.resolvedDbId || targetCtx?.info?.sessionId || targetCtx?.sessionId || sessionId || "";
+}
+
+function broadcastSessionQueueUpdated(sessionId, ctx = null, extraAliases = []) {
+  const targetCtx = ctx || (sessionId ? getRunningSession(sessionId, true) : null);
+  const liveCtx = (ctx && !ctx.isFinished) ? ctx : (sessionId ? getRunningSession(sessionId, false) : null);
+  const canonicalId = getCanonicalQueueSessionId(sessionId, targetCtx);
+  const aliases = getSessionQueueAliases(sessionId, targetCtx, extraAliases);
+  const items = sessionQueue.list(aliases, canonicalId);
+  const queuePausedForEdit = !liveCtx && items.length > 0 && !!items[0].editing;
+  const payload = {
+    sessionId: canonicalId,
+    tempName: targetCtx?.tempName || null,
+    maxQueue: MAX_SESSION_QUEUE,
+    queuePausedForEdit,
+    queuedPrompts: items
+  };
+  if (targetCtx) {
+    broadcastToSession(targetCtx, "session_queue_updated", payload);
+  }
+  broadcastHubEvent("session_queue_updated", payload);
+  return items;
 }
 
 function coalesceSessionEventsForReplay(events) {
@@ -1380,11 +1429,13 @@ const server = http.createServer((req, res) => {
       const isRunning = !!(runningCtx && !runningCtx.isFinished);
       const model = runningCtx?.info?.model || s.model || extractSessionModel(null, s.id, s.name);
       const tempName = runningCtx?.tempName || s.tempName || (runningCtx?.sessionId && runningCtx.sessionId !== s.id ? runningCtx.sessionId : null);
+      const queuedCount = sessionQueue.count(getSessionQueueAliases(s.id, runningCtx, [s.tempName, s.name]), s.id);
       return {
         ...s,
         name: (isRunning && (isTechnicalSessionName(s.name) || !s.name || s.name === 'Cuộc trò chuyện mới') && runningCtx.info?.title) ? runningCtx.info.title : s.name,
         ...(tempName ? { tempName } : {}),
         ...(model ? { model } : {}),
+        ...(queuedCount > 0 ? { queuedCount } : {}),
         isRunning
       };
     });
@@ -1397,13 +1448,16 @@ const server = http.createServer((req, res) => {
         (ctx.info?.sessionId && (s.id === ctx.info.sessionId || s.name === ctx.info.sessionId || s.tempName === ctx.info.sessionId))
       );
       if (!alreadyInList) {
+        const canonicalId = ctx.resolvedDbId || ctx.info?.sessionId || ctx.sessionId;
+        const queuedCount = sessionQueue.count(getSessionQueueAliases(canonicalId, ctx), canonicalId);
         list.unshift({
-          id: ctx.resolvedDbId || ctx.info?.sessionId || ctx.sessionId,
+          id: canonicalId,
           ...(ctx.tempName ? { tempName: ctx.tempName } : {}),
           name: ctx.info?.title || ctx.sessionId,
           cwd: cleanWorkspacePath(ctx.info?.cwd || ""),
           date: new Date(ctx.info?.startTime || Date.now()).toISOString(),
           ...(ctx.info?.model ? { model: ctx.info.model } : {}),
+          ...(queuedCount > 0 ? { queuedCount } : {}),
           isRunning: true
         });
       }
@@ -1540,8 +1594,162 @@ const server = http.createServer((req, res) => {
       sessionChanges = getSessionFileChangesSummary(id);
     }
     detail.sessionFileChanges = sessionChanges || [];
+    detail.maxQueue = MAX_SESSION_QUEUE;
+    detail.queuedPrompts = sessionQueue.list(getSessionQueueAliases(resolvedDetailId, runningCtx, [id, detail.name]), resolvedDetailId);
+    detail.queuePausedForEdit = !detail.isRunning && detail.queuedPrompts.length > 0 && !!detail.queuedPrompts[0].editing;
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify(detail));
+    return;
+  }
+
+  // API: Quan ly hang doi cau hoi cua phien tren server (toi da 5 cau hoi)
+  if (req.method === "GET" && pathname === "/api/session/queue") {
+    const id = urlObj.searchParams.get("sessionId") || urlObj.searchParams.get("id");
+    if (!id) {
+      res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: "Thiếu mã phiên" }));
+      return;
+    }
+    const runningCtx = getRunningSession(id);
+    const canonicalId = getCanonicalQueueSessionId(id, runningCtx);
+    const aliases = getSessionQueueAliases(id, runningCtx);
+    const items = sessionQueue.list(aliases, canonicalId);
+    const queuePausedForEdit = (!runningCtx || runningCtx.isFinished) && items.length > 0 && !!items[0].editing;
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ ok: true, sessionId: canonicalId, maxQueue: MAX_SESSION_QUEUE, queuePausedForEdit, queuedPrompts: items }));
+    return;
+  }
+
+  if (req.method === "POST" && pathname === "/api/session/queue/remove") {
+    let body = "";
+    req.on("data", chunk => { body += chunk; if (body.length > 16384) req.destroy(); });
+    req.on("end", () => {
+      try {
+        const payload = JSON.parse(body || "{}");
+        const id = payload.sessionId || payload.id;
+        if (!id) {
+          res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({ ok: false, error: "Thiếu mã phiên" }));
+          return;
+        }
+        const runningCtx = getRunningSession(id);
+        const canonicalId = getCanonicalQueueSessionId(id, runningCtx);
+        const aliases = getSessionQueueAliases(id, runningCtx);
+        const prevHead = sessionQueue.peek(aliases, canonicalId);
+        const wasPausedAtHead = (!runningCtx || runningCtx.isFinished) && !!(prevHead && prevHead.editing && prevHead.id === payload.queueId);
+        if (payload.clearAll) {
+          sessionQueue.clear(aliases, canonicalId);
+        } else {
+          sessionQueue.remove(aliases, payload.queueId, canonicalId);
+        }
+        let resumed = false;
+        if (!payload.clearAll && wasPausedAtHead) {
+          const nextHead = sessionQueue.peek(aliases, canonicalId);
+          if (nextHead && !nextHead.editing) {
+            resumed = triggerNextQueuedPrompt(runningCtx, canonicalId);
+          }
+        }
+        const activeAfter = getRunningSession(canonicalId) || runningCtx;
+        const items = broadcastSessionQueueUpdated(canonicalId, activeAfter, aliases);
+        const queuePausedForEdit = (!activeAfter || activeAfter.isFinished) && items.length > 0 && !!items[0].editing;
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: true, sessionId: canonicalId, maxQueue: MAX_SESSION_QUEUE, resumed, queuePausedForEdit, queuedPrompts: items }));
+      } catch (err) {
+        res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+    });
+    return;
+  }
+
+  if (req.method === "POST" && pathname === "/api/session/queue/update") {
+    let body = "";
+    req.on("data", chunk => { body += chunk; if (body.length > 65536) req.destroy(); });
+    req.on("end", () => {
+      try {
+        const payload = JSON.parse(body || "{}");
+        const id = payload.sessionId || payload.id;
+        const queueId = payload.queueId;
+        if (!id || !queueId) {
+          res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({ ok: false, error: "Thiếu mã phiên hoặc mã hàng đợi" }));
+          return;
+        }
+        const runningCtx = getRunningSession(id);
+        const canonicalId = getCanonicalQueueSessionId(id, runningCtx);
+        const aliases = getSessionQueueAliases(id, runningCtx);
+        const hasPromptUpdate = typeof payload.prompt === "string" || typeof payload.titlePrompt === "string";
+        let result;
+        if (hasPromptUpdate) {
+          result = sessionQueue.update(aliases, queueId, {
+            prompt: payload.prompt,
+            titlePrompt: payload.titlePrompt,
+            model: payload.model,
+            auxiliaryModel: payload.auxiliaryModel,
+            editing: payload.editing !== undefined ? !!payload.editing : false,
+            editingBy: payload.clientId || null
+          }, canonicalId);
+        } else {
+          result = sessionQueue.setEditing(aliases, queueId, !!payload.editing, canonicalId, payload.clientId || null);
+        }
+        if (!result.ok) {
+          res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({ ok: false, error: result.error, queuedPrompts: result.items || [] }));
+          return;
+        }
+        let resumed = false;
+        const isIdle = !runningCtx || runningCtx.isFinished;
+        const headItem = sessionQueue.peek(aliases, canonicalId);
+        if (isIdle && headItem && !headItem.editing) {
+          resumed = triggerNextQueuedPrompt(runningCtx, canonicalId);
+        }
+        const activeAfter = getRunningSession(canonicalId) || runningCtx;
+        const items = broadcastSessionQueueUpdated(canonicalId, activeAfter, aliases);
+        const queuePausedForEdit = (!activeAfter || activeAfter.isFinished) && items.length > 0 && !!items[0].editing;
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({
+          ok: true,
+          sessionId: canonicalId,
+          maxQueue: MAX_SESSION_QUEUE,
+          item: result.item || null,
+          resumed,
+          queuePausedForEdit,
+          queuedPrompts: items
+        }));
+      } catch (err) {
+        res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+    });
+    return;
+  }
+
+  if (req.method === "POST" && pathname === "/api/session/queue/run-now") {
+    let body = "";
+    req.on("data", chunk => { body += chunk; if (body.length > 65536) req.destroy(); });
+    req.on("end", () => {
+      try {
+        const payload = JSON.parse(body || "{}");
+        const id = payload.sessionId || payload.id;
+        const queueId = payload.queueId;
+        if (!id || !queueId) {
+          res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({ ok: false, error: "Thiếu mã phiên hoặc mã hàng đợi" }));
+          return;
+        }
+        const runRes = runQueuedPromptImmediately(id, queueId, payload);
+        if (!runRes.ok) {
+          res.writeHead(runRes.status || 400, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({ ok: false, error: runRes.error, queuedPrompts: runRes.queuedPrompts || [] }));
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify(runRes));
+      } catch (err) {
+        res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+    });
     return;
   }
 
@@ -2202,6 +2410,7 @@ const server = http.createServer((req, res) => {
         const result = deleteSession(id);
         if (result && result.ok) {
           deleteSessionDiffStore(id);
+          sessionQueue.clear([id], id);
           try { hubPrefs.removeSessions([id]); } catch { /* Pin cleanup is best-effort. */ }
           unreadSessionCompletions.delete(id);
           broadcastHubEvent("sessions_updated", { type: "session_deleted", sessionId: id });
@@ -2255,51 +2464,7 @@ const server = http.createServer((req, res) => {
       const targetCtx = targetId ? getRunningSession(targetId) : (activeSessions.values().next().value || null);
       if (targetCtx) {
         console.log(`[STOP] User explicitly stopped task for session ${targetCtx.sessionId} (PID: ${targetCtx.process?.pid})`);
-        if (targetCtx.retryTimer) { clearTimeout(targetCtx.retryTimer); targetCtx.retryTimer = null; }
-        try {
-          if (targetCtx.process?.pid) {
-            if (process.platform === 'win32') {
-              try { execSync(`taskkill /pid ${targetCtx.process.pid} /f /t`, { windowsHide: true }); } catch {}
-            } else {
-              process.kill(targetCtx.process.pid);
-            }
-          }
-        } catch {}
-        let stoppedFileChanges = [];
-        try {
-          const stopSid = targetCtx.info?.sessionId || targetCtx.sessionId;
-          if (targetCtx.turnDiffTracker && stopSid) {
-            stoppedFileChanges = syncTurnChanges(targetCtx.turnDiffTracker, stopSid, { explicitOnly: false, allowWorkspaceScan: true });
-            targetCtx.turnDiffTracker.finalized = true;
-          }
-        } catch {}
-        targetCtx.isFinished = true;
-        recentlyCompletedSessions.set(targetCtx.sessionId, targetCtx);
-        if (targetCtx.tempName) recentlyCompletedSessions.set(targetCtx.tempName, targetCtx);
-        if (targetCtx.info?.sessionId) recentlyCompletedSessions.set(targetCtx.info.sessionId, targetCtx);
-        setTimeout(() => {
-          recentlyCompletedSessions.delete(targetCtx.sessionId);
-          if (targetCtx.tempName) recentlyCompletedSessions.delete(targetCtx.tempName);
-          if (targetCtx.info?.sessionId) recentlyCompletedSessions.delete(targetCtx.info.sessionId);
-        }, 15000);
-        if (stoppedFileChanges.length > 0) {
-          broadcastToSession(targetCtx, "session_file_diffs", { sessionId: targetCtx.info?.sessionId || targetCtx.sessionId, files: stoppedFileChanges });
-        }
-        broadcastToSession(targetCtx, "stderr", { text: "Tiến trình đã được dừng bởi người dùng." });
-        broadcastToSession(targetCtx, "finish", { exitCode: -1, sessionId: targetCtx.sessionId, session_id: targetCtx.sessionId, sessionFileChanges: stoppedFileChanges });
-        for (const c of targetCtx.clients) {
-          try { c.end(); } catch {}
-        }
-        targetCtx.clients.clear();
-        activeSessions.delete(targetCtx.sessionId);
-        if (targetCtx.tempName) activeSessions.delete(targetCtx.tempName);
-        if (targetCtx.info?.sessionId) activeSessions.delete(targetCtx.info.sessionId);
-        if (activeProcess === targetCtx.process) {
-          activeProcess = null;
-          activeSessionId = null;
-          activeSessionInfo = null;
-          activeSessionEvents = [];
-        }
+        stopRunningSessionContext(targetCtx, "Tiến trình đã được dừng bởi người dùng.");
       }
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
       broadcastHubEvent("session_stopped", { sessionId: targetId || targetCtx?.sessionId || null });
@@ -2383,7 +2548,212 @@ const server = http.createServer((req, res) => {
     req.on("end", () => {
       let data = {};
       try { data = JSON.parse(body); } catch {}
+      executeChatRequest(data, res, req);
+    });
+    return;
+  }
 
+  function createNullResponse() {
+    return {
+      writeHead() {},
+      setHeader() {},
+      write() {},
+      end() {},
+      on() {},
+      flushHeaders() {},
+      flush() {},
+      destroyed: false
+    };
+  }
+
+  function stopRunningSessionContext(targetCtx, reasonText = "Tiến trình đã được dừng bởi người dùng.") {
+    if (!targetCtx) return null;
+    targetCtx.stoppedByUser = true;
+    if (targetCtx.retryTimer) { clearTimeout(targetCtx.retryTimer); targetCtx.retryTimer = null; }
+    try {
+      if (targetCtx.process?.pid) {
+        if (process.platform === 'win32') {
+          try { execSync(`taskkill /pid ${targetCtx.process.pid} /f /t`, { windowsHide: true }); } catch {}
+        } else {
+          process.kill(targetCtx.process.pid);
+        }
+      }
+    } catch {}
+    try {
+      const stored = findStoredSession(targetCtx.info?.sessionId || targetCtx.sessionId);
+      if (stored) {
+        targetCtx.resolvedDbId = stored.id;
+        if (targetCtx.info) targetCtx.info.sessionId = stored.id;
+        sessionQueue.rekey(getSessionQueueAliases(stored.id, targetCtx), stored.id);
+      }
+    } catch {}
+    let stoppedFileChanges = [];
+    try {
+      const stopSid = targetCtx.resolvedDbId || targetCtx.info?.sessionId || targetCtx.sessionId;
+      if (targetCtx.turnDiffTracker && stopSid) {
+        stoppedFileChanges = syncTurnChanges(targetCtx.turnDiffTracker, stopSid, { explicitOnly: false, allowWorkspaceScan: true });
+        targetCtx.turnDiffTracker.finalized = true;
+      }
+    } catch {}
+    targetCtx.isFinished = true;
+    recentlyCompletedSessions.set(targetCtx.sessionId, targetCtx);
+    if (targetCtx.tempName) recentlyCompletedSessions.set(targetCtx.tempName, targetCtx);
+    if (targetCtx.info?.sessionId) recentlyCompletedSessions.set(targetCtx.info.sessionId, targetCtx);
+    if (targetCtx.resolvedDbId) recentlyCompletedSessions.set(targetCtx.resolvedDbId, targetCtx);
+    setTimeout(() => {
+      recentlyCompletedSessions.delete(targetCtx.sessionId);
+      if (targetCtx.tempName) recentlyCompletedSessions.delete(targetCtx.tempName);
+      if (targetCtx.info?.sessionId) recentlyCompletedSessions.delete(targetCtx.info.sessionId);
+      if (targetCtx.resolvedDbId) recentlyCompletedSessions.delete(targetCtx.resolvedDbId);
+    }, 15000);
+    if (stoppedFileChanges.length > 0) {
+      broadcastToSession(targetCtx, "session_file_diffs", { sessionId: targetCtx.resolvedDbId || targetCtx.info?.sessionId || targetCtx.sessionId, files: stoppedFileChanges });
+    }
+    if (reasonText) {
+      broadcastToSession(targetCtx, "stderr", { text: reasonText });
+    }
+    const finalSid = targetCtx.resolvedDbId || targetCtx.info?.sessionId || targetCtx.sessionId;
+    broadcastToSession(targetCtx, "finish", { exitCode: -1, sessionId: finalSid, session_id: finalSid, sessionFileChanges: stoppedFileChanges });
+    for (const c of targetCtx.clients) {
+      try { c.end(); } catch {}
+    }
+    targetCtx.clients.clear();
+    activeSessions.delete(targetCtx.sessionId);
+    if (targetCtx.tempName) activeSessions.delete(targetCtx.tempName);
+    if (targetCtx.info?.sessionId) activeSessions.delete(targetCtx.info.sessionId);
+    if (targetCtx.resolvedDbId) activeSessions.delete(targetCtx.resolvedDbId);
+    if (activeProcess === targetCtx.process) {
+      activeProcess = null;
+      activeSessionId = null;
+      activeSessionInfo = null;
+      activeSessionEvents = [];
+    }
+    return finalSid;
+  }
+
+  function triggerNextQueuedPrompt(sessionCtx, resolvedSessionId) {
+    const canonicalId = resolvedSessionId || sessionCtx?.resolvedDbId || sessionCtx?.info?.sessionId || sessionCtx?.sessionId;
+    if (!canonicalId) return false;
+    const aliases = getSessionQueueAliases(canonicalId, sessionCtx);
+    if (Date.now() < restartScheduledUntil) return false;
+    const nextItem = sessionQueue.peek(aliases, canonicalId);
+    if (!nextItem) return false;
+    if (nextItem.editing) {
+      console.log(`[QUEUE PAUSED] Head queued prompt ${nextItem.id} is being edited for session ${canonicalId}; waiting for edit completion.`);
+      broadcastSessionQueueUpdated(canonicalId, null, aliases);
+      return false;
+    }
+    console.log(`[QUEUE NEXT] Starting queued prompt for session ${canonicalId}`);
+    let fallbackCwd = nextItem.cwd || sessionCtx?.info?.cwd;
+    if (!fallbackCwd) {
+      try {
+        const stored = findStoredSession(canonicalId);
+        if (stored && stored.cwd) fallbackCwd = stored.cwd;
+      } catch {}
+    }
+    const nextPayload = {
+      prompt: nextItem.prompt,
+      titlePrompt: nextItem.titlePrompt || nextItem.prompt,
+      model: nextItem.model || sessionCtx?.info?.model || "cx/gpt-6.1-sol",
+      auxiliaryModel: nextItem.auxiliaryModel !== undefined ? nextItem.auxiliaryModel : (sessionCtx?.info?.auxiliaryModel ?? auxiliarySettings.get(canonicalId)),
+      cwd: fallbackCwd,
+      workspace: fallbackCwd,
+      sessionId: canonicalId,
+      resume: true,
+      streamMode: "eventsource",
+    };
+    try {
+      const started = executeChatRequest(nextPayload, createNullResponse(), null, { item: nextItem, tempName: sessionCtx?.tempName });
+      if (!started) return false;
+      sessionQueue.remove(aliases, nextItem.id, canonicalId);
+      broadcastSessionQueueUpdated(canonicalId, started, aliases);
+      return true;
+    } catch (error) {
+      console.error('[QUEUE NEXT] ' + error.message);
+      return false;
+    }
+  }
+
+  function runQueuedPromptImmediately(sessionId, queueId, overridePayload = {}) {
+    const runningCtx = getRunningSession(sessionId);
+    let canonicalId = getCanonicalQueueSessionId(sessionId, runningCtx);
+    let aliases = getSessionQueueAliases(sessionId, runningCtx);
+    if (typeof overridePayload.prompt === "string" && overridePayload.prompt.trim()) {
+      sessionQueue.update(aliases, queueId, {
+        prompt: overridePayload.prompt,
+        titlePrompt: overridePayload.titlePrompt || overridePayload.prompt,
+        model: overridePayload.model,
+        auxiliaryModel: overridePayload.auxiliaryModel,
+        editing: false
+      }, canonicalId);
+    }
+    const existingItem = sessionQueue.get(aliases, queueId, canonicalId);
+    if (!existingItem) {
+      return {
+        ok: false,
+        status: 404,
+        error: "Không tìm thấy câu hỏi này trong hàng đợi (có thể đã chạy hoặc bị xóa).",
+        queuedPrompts: sessionQueue.list(aliases, canonicalId)
+      };
+    }
+    const prevCwd = runningCtx?.info?.cwd;
+    const prevModel = runningCtx?.info?.model;
+    const prevAux = runningCtx?.info?.auxiliaryModel;
+    const prevTempName = runningCtx?.tempName || null;
+    if (runningCtx && !runningCtx.isFinished) {
+      console.log(`[QUEUE RUN NOW] Stopping active session ${runningCtx.sessionId} to run queued item ${queueId} immediately`);
+      const stoppedSid = stopRunningSessionContext(runningCtx, "Tiến trình hiện tại đã được dừng để chạy ngay câu hỏi từ hàng đợi.");
+      if (stoppedSid) canonicalId = stoppedSid;
+      aliases = getSessionQueueAliases(canonicalId, runningCtx, aliases);
+    }
+    const picked = sessionQueue.take(aliases, queueId, canonicalId);
+    if (!picked) {
+      return {
+        ok: false,
+        status: 404,
+        error: "Không thể lấy câu hỏi từ hàng đợi.",
+        queuedPrompts: sessionQueue.list(aliases, canonicalId)
+      };
+    }
+    picked.editing = false;
+    let fallbackCwd = picked.cwd || prevCwd;
+    if (!fallbackCwd) {
+      try {
+        const stored = findStoredSession(canonicalId);
+        if (stored && stored.cwd) fallbackCwd = stored.cwd;
+      } catch {}
+    }
+    const nextPayload = {
+      prompt: picked.prompt,
+      titlePrompt: picked.titlePrompt || picked.prompt,
+      model: picked.model || prevModel || "cx/gpt-6.1-sol",
+      auxiliaryModel: picked.auxiliaryModel !== undefined ? picked.auxiliaryModel : (prevAux ?? auxiliarySettings.get(canonicalId)),
+      cwd: fallbackCwd,
+      workspace: fallbackCwd,
+      sessionId: canonicalId,
+      resume: true,
+      streamMode: "eventsource"
+    };
+    const started = executeChatRequest(nextPayload, createNullResponse(), null, { item: picked, tempName: prevTempName });
+    const items = broadcastSessionQueueUpdated(canonicalId, started, aliases);
+    const queuePausedForEdit = (!started || started.isFinished) && items.length > 0 && !!items[0].editing;
+    return {
+      ok: true,
+      sessionId: started?.sessionId || canonicalId,
+      tempName: started?.tempName || prevTempName,
+      maxQueue: MAX_SESSION_QUEUE,
+      started: !!started,
+      startedItem: {
+        id: picked.id,
+        prompt: picked.titlePrompt || picked.prompt || "",
+        model: nextPayload.model
+      },
+      queuePausedForEdit,
+      queuedPrompts: items
+    };
+  }
+
+  function executeChatRequest(data, res = createNullResponse(), req = null, queued = null) {
       const prompt = data.prompt || "";
       const model = normalizeModelId(data.model) || "cx/gpt-6.1-sol";
       if (model === "ag/claude-sonnet-4-6") {
@@ -2424,15 +2794,52 @@ const server = http.createServer((req, res) => {
       if (storedSession) sessionId = storedSession.id;
 
       // Never silently start a blank conversation when a previous session is missing.
-      if (data.sessionId && !resume && !isSessionRunning(sessionId) && !data.rewindLastTurn) {
+      if (data.sessionId && !resume && !isSessionRunning(sessionId) && !data.rewindLastTurn && !queued) {
         res.writeHead(404, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "Conversation not found. Please select an existing session or start a new chat." }));
         return;
       }
 
-      // Neu phien nay dang chay san -> gan client vao nghe tiep thay vi chay de
+      // Neu phien nay dang chay san -> neu co queueWhenBusy hoac prompt moi thi dua vao hang doi server (toi da 5 cau), nguoc lai gan client nghe tiep
       const existingSession = getRunningSession(sessionId);
       if (existingSession && !existingSession.isFinished) {
+        if (data.queueWhenBusy && prompt.trim()) {
+          const canonicalId = getCanonicalQueueSessionId(sessionId, existingSession);
+          const aliases = getSessionQueueAliases(sessionId, existingSession, [data.sessionId]);
+          const qResult = sessionQueue.enqueue(aliases, canonicalId, {
+            prompt,
+            titlePrompt: (typeof data.titlePrompt === "string" && data.titlePrompt.trim()) ? data.titlePrompt.trim() : prompt,
+            model,
+            auxiliaryModel,
+            cwd: existingSession.info?.cwd || cwd,
+            clientId: data.clientId || null
+          });
+          if (!qResult.ok) {
+            res.writeHead(qResult.full ? 429 : 400, { "Content-Type": "application/json; charset=utf-8" });
+            res.end(JSON.stringify({
+              ok: false,
+              queued: false,
+              full: !!qResult.full,
+              maxQueue: MAX_SESSION_QUEUE,
+              error: qResult.error,
+              queuedPrompts: qResult.items
+            }));
+            return;
+          }
+          broadcastSessionQueueUpdated(canonicalId, existingSession, aliases);
+          console.log(`[QUEUE ENQUEUE] Added prompt #${qResult.item.position}/${MAX_SESSION_QUEUE} for running session ${canonicalId}`);
+          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({
+            ok: true,
+            queued: true,
+            maxQueue: MAX_SESSION_QUEUE,
+            sessionId: canonicalId,
+            tempName: existingSession.tempName || null,
+            queuedItem: qResult.item,
+            queuedPrompts: qResult.items
+          }));
+          return;
+        }
         console.log(`[ATTACH] Client re-attached to existing running session ${sessionId}`);
         if (data.streamMode === "eventsource") {
           res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
@@ -2440,6 +2847,12 @@ const server = http.createServer((req, res) => {
           return;
         }
         attachClientToSession(res, existingSession, req);
+        return;
+      }
+
+      if (data.queueWhenBusy && !queued) {
+        res.writeHead(409, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ error: "Luot truoc da ket thuc. Vui long gui lai." }));
         return;
       }
 
@@ -2506,7 +2919,7 @@ const server = http.createServer((req, res) => {
         scratch,
         process: null,
         sessionId,
-        tempName: (!resume && sessionId.startsWith('session_')) ? sessionId : null,
+        tempName: queued?.tempName || ((!resume && sessionId.startsWith('session_')) ? sessionId : null),
         info: { model, auxiliaryModel, cwd, sessionId, prompt: rawPrompt, title, startTime: Date.now() },
         turnDiffTracker: startTurnSnapshot(cwd),
         events: [],
@@ -2658,7 +3071,9 @@ const server = http.createServer((req, res) => {
           sessionId,
           tempName: sessionCtx.tempName || null,
           title,
-          clientId: data.clientId || null,
+          clientId: queued ? null : (data.clientId || null),
+          fromServerQueue: !!queued,
+          queueItemId: queued?.item.id || null,
           prompt: rawPrompt,
           model,
           cwd,
@@ -2936,7 +3351,9 @@ const server = http.createServer((req, res) => {
           stored = findStoredSession(sessionId);
           if (stored) {
             sessionId = stored.id;
+            sessionCtx.resolvedDbId = stored.id;
             sessionCtx.info.sessionId = stored.id;
+            sessionQueue.rekey(getSessionQueueAliases(stored.id, sessionCtx), stored.id);
             try { auxiliarySettings.set(stored.id, sessionCtx.info.auxiliaryModel || ""); } catch (error) { console.warn('[AUX SETTINGS] ' + error.message); }
             if (!resume && isTechnicalSessionName(stored.name)) {
               const renamed = renameSession(sessionId, title);
@@ -3028,6 +3445,7 @@ const server = http.createServer((req, res) => {
           heldTransientErrors.length = 0;
         }
 
+        if (sessionCtx.isFinished) return;
         try { restartRecovery.complete(sessionCtx.info?.sessionId || sessionId); }
         catch (error) { console.error("[RESTART CHECKPOINT] " + error.message); }
         console.log(`[GOOSE CLOSE] Exit code: ${code} for session ${sessionId}`);
@@ -3037,7 +3455,6 @@ const server = http.createServer((req, res) => {
         } catch (err) {
           console.error("[SESSION DIFF] " + err.message);
         }
-        if (sessionCtx.isFinished) return;
         if (finalFileChanges.length > 0) {
           broadcastToSession(sessionCtx, "session_file_diffs", { sessionId, files: finalFileChanges });
         }
@@ -3078,6 +3495,7 @@ const server = http.createServer((req, res) => {
         if (sessionId) unreadSessionCompletions.add(sessionId);
         if (sessionCtx.tempName) unreadSessionCompletions.add(sessionCtx.tempName);
         broadcastHubEvent("session_turn_completed", { sessionId, tempName: sessionCtx.tempName || null, exitCode: code });
+        if (!sessionCtx.stoppedByUser && (stored || resume)) triggerNextQueuedPrompt(sessionCtx, sessionId);
       };
       // Wait for stdio closure before removing scratch, including stop/error paths.
       child.once('close', () => { if (sessionCtx.isFinished) cleanupTurnScratch(scratch).catch(error => console.warn('[SCRATCH CLEANUP] ' + error.message)); });
@@ -3120,8 +3538,7 @@ const server = http.createServer((req, res) => {
       };
 
       launchGooseTurn(prompt, false);
-    });
-    return;
+      return sessionCtx;
   }
 
   // Phuc vu static files (HTML, CSS, JS)

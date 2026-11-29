@@ -18,6 +18,7 @@
   - **Hiển thị Tiến trình Trực quan**: Thanh trạng thái hoạt động (`.live-progress-container`) phải luôn nằm **dưới cùng** của nội dung phản hồi (`.ai-content-body`) và phản ánh đúng giai đoạn (`Đang suy luận...`, `Đang thực thi: ...`, `Đang xử lý kết quả & tiếp tục...`, `Đang phản hồi...`), không báo `Đã xong tác vụ` khi lượt trả lời của Agent chưa kết thúc.
 
 ## 2. 
+- **[AI Hub queue rollout]** Verify the live API content type after route changes: the HTML fallback can return HTTP 200 when the running backend has not loaded the route.
 - **[Entity / Story Merge & Database Schema]**: Khi gop cac ban ghi lon (nhu gop truyen), luon doi chieu schema thuc te cua cac bang lien ket (reading_progress, reading_history, comments, crawler) de tranh goi sai ten cot va sai UNIQUE constraint trong UPSERT; luon re-map khoa ngoai cap con (chapter_id trong comments) truoc khi xoa ban ghi nguon de tranh kich hoat ON DELETE CASCADE lam mat binh luan cua ban doc.
 - **[Story Chapter Matching & Deduplication]**: Khong dung do dai ky tu de xac dinh chuong trung lap (cac chuong truyen co do dai tuong tu nhau gay false-positive); crawler thuong lam lech so chuong do chuong thong bao (offset); phai trich xuat so chuong tu tieu de va so khop theo thu tu uu tien toan cuc (Multi-pass: Hash SHA-256 -> Title Number + Content Sample -> Clean Title -> Fallback DB Number); luon phan bo assignedNumber an toan chong vi pham UNIQUE constraint khi chuyen giao chuong moi sang truyen dich.
 ## Bài Học Thực Chiến (Lessons Learned)

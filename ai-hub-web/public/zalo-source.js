@@ -109,7 +109,7 @@
 
   const chips = document.createElement('div');
   chips.id = 'zaloAttachmentChips';
-  chips.className = 'flex flex-wrap gap-1.5 px-3 pt-2';
+  chips.className = 'attachment-list';
   chips.hidden = true;
   chips.style.display = 'none';
   promptInput.before(chips);
@@ -130,9 +130,12 @@
       path: f.path,
       kind: f.isDirectory ? 'folder' : 'file'
     }));
-    const lines = itemsList.map(x => `- ${x.kind === 'folder' ? 'Thư mục' : 'Tệp'}: "${x.path}"`).join('\n');
-    const reference = `\n[Đính kèm (${sourceLabel})]:\n${lines}\n`;
-    addChipGroup({ ref, sourceLabel, items: itemsList, reference }, key);
+    addChipGroup({ ref, sourceLabel, items: itemsList, reference: localPathsReference(itemsList, sourceLabel) }, key);
+  }
+
+  function localPathsReference(files, sourceLabel) {
+    const lines = files.map(x => `- ${x.kind === 'folder' ? 'Thư mục' : 'Tệp'}: "${x.path}"`).join('\n');
+    return `\n[Đính kèm (${sourceLabel})]:\n${lines}\n`;
   }
 
   function renderChips() {
@@ -156,37 +159,29 @@
       chips.appendChild(loading);
     }
     for (const group of pending) {
-      const chip = document.createElement('span');
-      chip.className = 'inline-flex items-center gap-2 max-w-full rounded-lg border px-2.5 py-1 text-xs';
-      chip.style.cssText = 'border-color:var(--border);background:var(--bg-card);color:var(--text-main)';
-      const label = document.createElement('span');
-      label.className = 'truncate max-w-[260px]';
-      const prefix = group.sourceLabel || 'Zalo';
-      label.textContent = prefix + ' · ' + (group.items.length === 1 ? group.items[0].name : group.items.length + ' mục');
-      chip.title = group.items.map(x => x.path || x.name).join('\n');
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.textContent = '×';
-      remove.setAttribute('aria-label', 'Bỏ mục đính kèm');
-      remove.onclick = () => {
-        selected.clear();
-        localSelected.clear();
-        render();
-        const next = (attachments.get(draftKey()) || []).filter(x => x.ref !== group.ref);
-        if (next.length) attachments.set(draftKey(), next);
-        else attachments.delete(draftKey());
-        renderChips();
-      };
-      if (group.items.every(item => item.path)) {
-        chip.className += ' min-w-0';
-        const files = document.createElement('span');
-        files.className = 'flex min-w-0 flex-wrap gap-1';
-        for (const item of group.items) files.appendChild(createAttachmentLink(item.path, item.kind === 'folder', item.name));
-        chip.append(files, remove);
-      } else {
-        chip.append(label, remove);
+      const hasPaths = group.items.every(item => item.path);
+      const visibleItems = hasPaths || group.items.length === 1 ? group.items : [{ name: group.items.length + ' mục' }];
+      const key = renderedKey;
+      for (const item of visibleItems) {
+        const card = createAttachmentLink(item.path || '', item.kind === 'folder', item.name, group.sourceLabel);
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'attachment-remove';
+        remove.textContent = '\u00d7';
+        remove.setAttribute('aria-label', 'Bỏ đính kèm: ' + item.name);
+        remove.onclick = () => {
+          const next = (attachments.get(key) || []).flatMap(entry => {
+            if (entry !== group) return [entry];
+            const rest = hasPaths ? group.items.filter(x => x !== item) : [];
+            return rest.length ? [{ ...group, items: rest, reference: localPathsReference(rest, group.sourceLabel) }] : [];
+          });
+          if (next.length) attachments.set(key, next);
+          else attachments.delete(key);
+          renderChips();
+        };
+        card.appendChild(remove);
+        chips.appendChild(card);
       }
-      chips.appendChild(chip);
     }
     if (typeof window.syncSendButtonQueueMode === 'function') {
       try { window.syncSendButtonQueueMode(); } catch (_) {}
@@ -218,14 +213,25 @@
     return data;
   }
 
-  async function uploadBrowserFiles(fileObjects, sourceLabel = 'Tải lên', key = draftKey()) {
+  function clipboardFilename(file) {
+    const generic = /^(?:image|clipboard)(?:\.[a-z0-9]+)?$/i.test(file.name || '');
+    const type = /^image\/(png|jpeg|webp|gif|bmp|avif)$/i.exec(file.type || '');
+    const extension = /\.(png|jpe?g|webp|gif|bmp|avif)$/i.exec(file.name || '')?.[1];
+    if ((!generic && file.name) || !(type || extension)) return file.name || 'clipboard.bin';
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    const suffix = crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8, '0');
+    const ext = type ? type[1].toLowerCase().replace('jpeg', 'jpg') : extension.toLowerCase();
+    return `anh-dan-${stamp}-${suffix}.${ext}`;
+  }
+
+  async function uploadBrowserFiles(fileObjects, sourceLabel = 'Tải lên', key = draftKey(), fromClipboard = false) {
     const listFiles = Array.from(fileObjects || []).filter(Boolean);
     if (!listFiles.length) return [];
     const uploaded = [];
     for (const f of listFiles) {
       const res = await fetch('/api/attach-upload', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(f.name || 'clipboard.png') },
+        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(fromClipboard ? clipboardFilename(f) : (f.name || 'upload.bin')) },
         body: f,
         signal: AbortSignal.timeout(30000)
       });
@@ -509,7 +515,7 @@
           return;
         }
       } catch {}
-      if (browserFiles.length) await uploadBrowserFiles(browserFiles, 'Clipboard', key);
+      if (browserFiles.length) await uploadBrowserFiles(browserFiles, 'Clipboard', key, true);
     } catch (err) {
       if (draftKey() === key && typeof showToast === 'function') showToast('Lỗi dán tệp: ' + err.message, 'error');
     } finally {

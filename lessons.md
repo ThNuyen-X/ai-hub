@@ -373,3 +373,5 @@
 - [Model verification] Router /v1/models is discovery only: validate SSE tool arguments and tool-result round-trip; HTTP 200 may contain retirement text or empty image output. Retry 429 serially; a short [1m] probe does not verify full context capacity.
 
 - [Embedded PTY / Windows] Use raw cmd /d /s /c quoting and ConPTY DLL for node-pty; test live output before exit, reconnect without rerun, cancellation and per-session capabilities.
+- [xterm rendering] Exclude xterm descendants from global font rules so rendered glyphs inherit the same monospace font used to measure terminal cells.
+- [Goose vision catalog] Goose name_builder only strips -(low|medium|high|xhigh) for o* and gpt-5/6; sync variant aliases (gemini-*-low/medium/high/xhigh, claude-*-low/medium/high, [1m], thinking/agentic) into %APPDATA%/Block/goose/data/model_catalog/models_dev_api.json with image modality so read_image is not omitted.

@@ -8,7 +8,7 @@ const source = fs.readFileSync(__dirname + '/public/sound-settings.js', 'utf8');
   const saved = new Map();
   let chimes = 0, stops = 0, notes = 0, warnings = 0;
   let revoked = 0, closed = 0;
-  const elements = { soundChoice: {}, soundFileLabel: {}, soundFileInput: { click() {} },
+  const elements = { soundChoice: {}, soundVolume: {}, soundVolumeLabel: {}, soundFileLabel: {}, soundFileInput: { click() {} },
     soundTrimPanel: { classList: { add() {}, remove() {} } }, soundTrimName: {},
     soundTrimStart: {}, soundTrimEnd: {}, soundTrimInfo: {}, soundTrimSave: {} };
   const decoded = { duration: 60, sampleRate: 16000, numberOfChannels: 1, getChannelData: () => new Float32Array(60 * 16000).fill(0.5) };
@@ -33,6 +33,10 @@ const source = fs.readFileSync(__dirname + '/public/sound-settings.js', 'utf8');
   vm.runInContext(source, ctx);
   const prefs = ctx.window.soundPreferences;
   assert.equal(prefs.choice, 'chime');
+  assert.equal(prefs.volumePercent, 180, 'default notification volume is boosted to 180%');
+  prefs.setVolume(250);
+  assert.equal(prefs.volumePercent, 250);
+  assert.equal(elements.soundVolumeLabel.textContent, '250%');
   assert.equal(prefs.play({}), false);
   prefs.select('bell'); await Promise.resolve();
   assert.equal(prefs.choice, 'bell');

@@ -294,8 +294,10 @@
     }
 
 
-    * {
-      box-sizing: border-box;
+    * { box-sizing: border-box; }
+
+    /* xterm measures fixed-width cells and its glyph spans must inherit that font. */
+    :where(:not(#embeddedTerminal .xterm, #embeddedTerminal .xterm *)) {
       font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
     }
 
@@ -356,6 +358,74 @@
         border-radius: 18px;
         padding: 12px 18px;
       }
+    }
+
+    .attachment-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-width: 0;
+      white-space: normal;
+    }
+    .user-bubble .attachment-list { margin-block: 6px; }
+    .attachment-gallery:not(:last-child) { margin-block-end: 10px; }
+    .attachment-gallery .attachment-card { width: 160px; }
+    .attachment-gallery .attachment-card-main { display: grid; width: 100%; padding: 5px; gap: 5px; }
+    .attachment-gallery .attachment-art { width: 100%; height: 96px; }
+    .attachment-gallery .attachment-art img { object-fit: contain; }
+    .attachment-gallery .attachment-label { padding: 1px 4px 3px; }
+    #zaloAttachmentChips { padding: 8px 12px 2px; }
+    .attachment-card {
+      display: flex;
+      align-items: center;
+      max-width: 100%;
+      min-width: 0;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: var(--bg-surface);
+      color: var(--text-main);
+    }
+    .attachment-card-main {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      padding: 5px 9px 5px 5px;
+      border-radius: 10px;
+      text-align: left;
+      line-height: 1.25;
+    }
+    button.attachment-card-main:hover, .attachment-remove:hover { background: var(--bg-hover); }
+    .attachment-card-main:focus-visible, .attachment-remove:focus-visible {
+      outline: 2px solid var(--accent-text);
+      outline-offset: 1px;
+    }
+    .attachment-art {
+      position: relative;
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 36px;
+      height: 36px;
+      overflow: hidden;
+      border-radius: 7px;
+      background: var(--bg-card);
+      color: var(--accent-text);
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .attachment-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .attachment-label { display: grid; gap: 2px; min-width: 0; }
+    .attachment-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 600; }
+    .attachment-kind { color: var(--text-sub); font-size: 10px; }
+    .attachment-remove {
+      flex: none;
+      width: 34px;
+      height: 40px;
+      margin-inline-end: 2px;
+      border-radius: 8px;
+      color: var(--text-sub);
+      font-size: 18px;
     }
 
     /* Markdown Styling */
@@ -2031,6 +2101,11 @@
             <option value="soft">Hai nốt dịu nhẹ</option>
             <option value="custom">File nhạc riêng</option>
           </select>
+          <div class="flex items-center justify-between gap-2">
+            <label for="soundVolume">Độ lớn âm báo</label>
+            <span id="soundVolumeLabel" class="font-semibold" style="color: var(--text-main);">180%</span>
+          </div>
+          <input id="soundVolume" type="range" min="50" max="300" step="10" value="180" oninput="soundPreferences.setVolume(this.value)" onchange="soundPreferences.preview()" class="w-full accent-blue-500 cursor-pointer">
           <div class="flex gap-2">
             <button type="button" onclick="document.getElementById('soundFileInput').click()" class="flex-1 rounded border p-1" style="border-color: var(--border);">Chọn file nhạc</button>
             <button type="button" onclick="soundPreferences.preview()" class="rounded border px-2" style="border-color: var(--border);">Nghe thử</button>
@@ -4271,6 +4346,30 @@
           osc.stop(ctx.currentTime + 0.08);
         } catch (_) {}
       },
+      getOutputBus(ctx) {
+        if (!ctx) return null;
+        if (this.compressor && this.compressorCtx === ctx) return this.compressor;
+        if (typeof ctx.createDynamicsCompressor === 'function') {
+          try {
+            const comp = ctx.createDynamicsCompressor();
+            comp.threshold?.setValueAtTime?.(-12, ctx.currentTime || 0);
+            comp.knee?.setValueAtTime?.(10, ctx.currentTime || 0);
+            comp.ratio?.setValueAtTime?.(6, ctx.currentTime || 0);
+            comp.attack?.setValueAtTime?.(0.002, ctx.currentTime || 0);
+            comp.release?.setValueAtTime?.(0.15, ctx.currentTime || 0);
+            comp.connect(ctx.destination);
+            this.compressor = comp;
+            this.compressorCtx = ctx;
+            return comp;
+          } catch (_) {}
+        }
+        return ctx.destination;
+      },
+      getVolumeScale() {
+        const pct = Number(window.soundPreferences?.volumePercent ?? localStorage.getItem('ai_hub_sound_volume') ?? 180);
+        const clamped = Number.isFinite(pct) ? Math.max(50, Math.min(300, pct)) : 180;
+        return clamped / 100;
+      },
       playChime() {
         if (!this.enabled) return;
         try {
@@ -4278,22 +4377,49 @@
           if (!ctx) return;
           if (window.soundPreferences?.play(ctx)) return;
           const now = ctx.currentTime;
+          const out = this.getOutputBus(ctx) || ctx.destination;
+          const peakGain = Math.min(0.95, 0.28 * this.getVolumeScale());
           [523.25, 659.25, 783.99, 1046.50].forEach((freq, i) => {
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
             osc.type = 'triangle';
             const start = now + i * 0.10;
             osc.frequency.setValueAtTime(freq, start);
-            // A short attack avoids clicks; the louder, longer chime stands out from UI sounds.
+            // A short attack avoids clicks; boosted chime gain + compressor cuts through clearly without raising OS volume.
             gain.gain.setValueAtTime(0, start);
-            gain.gain.linearRampToValueAtTime(0.18, start + 0.015);
-            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.45);
+            gain.gain.linearRampToValueAtTime(peakGain, start + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.55);
             osc.connect(gain);
-            gain.connect(ctx.destination);
+            gain.connect(out);
             osc.start(start);
-            osc.stop(start + 0.45);
+            osc.stop(start + 0.55);
           });
         } catch (_) {}
+      },
+      playCompletionChime(sessionKey = '') {
+        if (!this.enabled) return false;
+        const keys = (Array.isArray(sessionKey) ? sessionKey : [sessionKey])
+          .map(k => String(k || '').trim())
+          .filter(Boolean);
+        const now = Date.now();
+        const lockKey = 'ai_hub_last_completion_chime';
+        const dedupWindowMs = 2500;
+        if (keys.length && typeof localStorage !== 'undefined' && localStorage) {
+          try {
+            const raw = JSON.parse(localStorage.getItem(lockKey) || '{}');
+            const store = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+            for (const [k, ts] of Object.entries(store)) {
+              if (!(Number(ts) > 0) || (now - Number(ts)) >= dedupWindowMs) delete store[k];
+            }
+            if (keys.some(k => Number(store[k]) > 0 && (now - Number(store[k])) < dedupWindowMs)) {
+              return false;
+            }
+            for (const k of keys) store[k] = now;
+            localStorage.setItem(lockKey, JSON.stringify(store));
+          } catch (_) {}
+        }
+        this.playChime();
+        return true;
       },
       playClick() {
         if (!this.enabled) return;
@@ -11614,7 +11740,14 @@
             // The selected chat already chimes when its stream finishes; background work has no chat stream.
             const isSelectedCompletion = currentSessionId &&
               (currentSessionId === data.sessionId || currentSessionId === data.tempName);
-            if (!isSelectedCompletion) soundEffects.playChime();
+            if (!isSelectedCompletion) {
+              const chimeKeys = [data.sessionId, data.tempName];
+              if (typeof soundEffects.playCompletionChime === 'function') {
+                soundEffects.playCompletionChime(chimeKeys);
+              } else {
+                soundEffects.playChime();
+              }
+            }
             if (data.tempName && currentSessionId === data.tempName && data.sessionId) {
               currentSessionId = data.sessionId;
               updateSessionUrl(currentSessionId, true);
@@ -13523,15 +13656,48 @@
       }
     }
 
-    function createAttachmentLink(path, isFolder = false, name = '') {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'inline-block max-w-full truncate align-middle rounded-md border px-2 py-0.5 text-xs font-medium text-[var(--accent-text)] hover:bg-[var(--bg-hover)] hover:underline';
-      button.style.borderColor = 'var(--border-subtle)';
-      button.textContent = name || path.split(/[\\/]/).filter(Boolean).pop() || path;
-      button.title = path;
-      button.onclick = () => isFolder ? window.openLocalPath(path) : window.previewLocalFile(path);
-      return button;
+    function isAttachmentImage(name) {
+      return /\.(?:png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(name);
+    }
+
+    function createAttachmentLink(path, isFolder = false, name = '', source = '') {
+      const card = document.createElement('span');
+      card.className = 'attachment-card';
+      const main = document.createElement(path ? 'button' : 'span');
+      main.className = 'attachment-card-main';
+      const filename = name || path.split(/[\\/]/).filter(Boolean).pop() || path;
+      const ext = (/\.([a-z0-9]{1,8})$/i.exec(filename)?.[1] || '').toUpperCase();
+      const isImage = !isFolder && isAttachmentImage(filename);
+      if (path) {
+        main.type = 'button';
+        main.title = filename;
+        main.onclick = () => isFolder ? window.openLocalPath(path) : window.previewLocalFile(path);
+      }
+      const art = document.createElement('span');
+      art.className = 'attachment-art';
+      art.setAttribute('aria-hidden', 'true');
+      art.textContent = isFolder ? '\uD83D\uDCC1' : ext.slice(0, 4) || 'FILE';
+      if (isImage && path) {
+        const thumbnail = document.createElement('img');
+        thumbnail.alt = '';
+        thumbnail.loading = 'lazy';
+        thumbnail.decoding = 'async';
+        thumbnail.onerror = () => thumbnail.remove();
+        thumbnail.src = '/api/file-raw?path=' + encodeURIComponent(path);
+        art.appendChild(thumbnail);
+      }
+      const label = document.createElement('span');
+      label.className = 'attachment-label';
+      const title = document.createElement('span');
+      title.className = 'attachment-name';
+      title.textContent = filename;
+      const kind = document.createElement('span');
+      kind.className = 'attachment-kind';
+      kind.textContent = source || (isFolder ? 'Thư mục' : isImage ? 'Ảnh' : ext ? 'Tệp ' + ext : 'Tệp');
+      label.append(title, kind);
+      main.append(art, label);
+      card.appendChild(main);
+      return card;
     }
 
     function renderUserAttachments(bubble) {
@@ -13540,19 +13706,26 @@
       const matches = [...text.matchAll(blocks)];
       if (!matches.length) return;
       const content = document.createDocumentFragment();
+      const gallery = document.createElement('span');
+      gallery.className = 'attachment-list attachment-gallery';
       let offset = 0;
       for (const block of matches) {
-        content.append(text.slice(offset, block.index));
+        const preceding = text.slice(offset, block.index).trimEnd();
+        if (preceding) content.append(preceding);
         const files = document.createElement('span');
-        files.className = 'flex flex-wrap gap-1.5';
+        files.className = 'attachment-list';
         for (const [, kind, path] of block[1].matchAll(/^- (Tệp|Thư mục): "([^\r\n]+)"[ \t]*\r?$/gm)) {
-          files.appendChild(createAttachmentLink(path, kind === 'Thư mục'));
+          const isFolder = kind === 'Thư mục';
+          const target = !isFolder && isAttachmentImage(path) ? gallery : files;
+          target.appendChild(createAttachmentLink(path, isFolder));
         }
-        content.append(files);
+        if (files.childElementCount) content.append(files);
         offset = block.index + block[0].length;
       }
-      content.append(text.slice(offset));
-      bubble.replaceChildren(content);
+      const remaining = text.slice(offset).replace(/^(?:[ \t]*\r?\n)+/, '');
+      if (remaining) content.append(remaining);
+      if (gallery.childElementCount) bubble.replaceChildren(gallery, content);
+      else bubble.replaceChildren(content);
     }
 
     // MESSAGE BUBBLE BUILDERS
@@ -14957,7 +15130,15 @@
         }
         if (!aiContainer.completedAt) aiContainer.completedAt = Date.now();
         aiContainer.finishProgress('Tác vụ đã hoàn thành');
-        if (!aiContainer._chimePlayed) { aiContainer._chimePlayed = true; soundEffects.playChime(); }
+        if (!aiContainer._chimePlayed) {
+          aiContainer._chimePlayed = true;
+          const chimeKeys = [resolvedSessionId, currentSessionId];
+          if (typeof soundEffects.playCompletionChime === 'function') {
+            soundEffects.playCompletionChime(chimeKeys);
+          } else {
+            soundEffects.playChime();
+          }
+        }
         if (termStatus) termStatus.innerText = 'Done';
       }
     }

@@ -471,6 +471,152 @@ const AVAILABLE_MODELS = [
       {"id":"kr/claude-opus-4.5-agentic","name":"Kiro Claude Opus 4.5 / Agentic","full":"kr/claude-opus-4.5-agentic","group":"kiro","provider":"Kiro","tag":"Live checked 2026-11-28: streaming + tool round-trip","iconType":"kiro"}
     ].flatMap(modelLevelVariants);
 
+const GOOSE_MODEL_CATALOG_PATH = path.join(
+  process.env.APPDATA || path.join(process.env.USERPROFILE || process.cwd(), "AppData", "Roaming"),
+  "Block",
+  "goose",
+  "data",
+  "model_catalog",
+  "models_dev_api.json"
+);
+let syncedGooseCatalogMtimeMs = -1;
+
+function deriveGooseCatalogAliasSpec(modelId) {
+  const raw = String(modelId || "").trim();
+  if (!raw) return null;
+  const slash = raw.indexOf("/");
+  const afterSlash = slash !== -1 ? raw.slice(slash + 1) : raw;
+  if (!afterSlash) return null;
+
+  let provider = "openai";
+  if (/^(?:gemini|gemma)-/i.test(afterSlash)) provider = "google";
+  else if (/^claude-/i.test(afterSlash)) provider = "anthropic";
+  else if (/^(?:gpt-|o\d+(?:-|$)|chatgpt-|codex-)/i.test(afterSlash)) provider = "openai";
+  else if (/^deepseek-/i.test(afterSlash)) provider = "deepseek";
+  else if (/^qwen/i.test(afterSlash)) provider = "alibaba";
+  else if (/^glm-/i.test(afterSlash)) provider = "zhipuai";
+  else if (/^minimax-/i.test(afterSlash)) provider = "minimax";
+
+  let gooseModelKey = afterSlash;
+  if (/^(?:o\d+(?:$|-)|gpt-(?:5|6)(?:$|[-.]))/i.test(gooseModelKey)) {
+    gooseModelKey = gooseModelKey.replace(/-(none|low|medium|high|xhigh)$/i, "");
+  }
+  gooseModelKey = gooseModelKey.replace(/-(\d)-(\d)(-|@|$)/, "-$1.$2$3");
+
+  const is1m = /\[1m\]$/i.test(afterSlash);
+  const baseName = afterSlash
+    .replace(/\[1m\]$/i, "")
+    .replace(/-(?:thinking-agentic|thinking|agentic)$/i, "")
+    .replace(/(?<!codex-auto)-review$/i, "")
+    .replace(/-(?:none|low|medium|high|xhigh)$/i, "");
+
+  const baseCandidates = [
+    baseName,
+    baseName.replace(/\.(\d)/g, "-$1"),
+    baseName.replace(/-(\d)-(\d)(?=-|$)/g, "-$1.$2")
+  ];
+  if (/^deepseek-3\.2$/i.test(baseName)) baseCandidates.push("deepseek-v3.2");
+  if (/^(?:gpt-reserve|codex-auto-review)$/i.test(baseName)) baseCandidates.push("gpt-5.6-sol", "gpt-6.1-sol");
+
+  const aliasKeys = [...new Set([
+    gooseModelKey,
+    afterSlash,
+    afterSlash.replace(/-(\d)-(\d)(-|@|$)/g, "-$1.$2$3"),
+    afterSlash.replace(/\.(\d)/g, "-$1")
+  ].filter(Boolean))];
+
+  return { provider, gooseModelKey, aliasKeys, baseCandidates, is1m };
+}
+
+function ensureGooseModelCatalogVisionAliases(models = AVAILABLE_MODELS, catalogPath = GOOSE_MODEL_CATALOG_PATH) {
+  try {
+    if (!catalogPath || !fs.existsSync(catalogPath)) return { synced: false, added: 0 };
+    const stat = fs.statSync(catalogPath);
+    if (catalogPath === GOOSE_MODEL_CATALOG_PATH && stat.mtimeMs === syncedGooseCatalogMtimeMs) {
+      return { synced: true, added: 0, cached: true };
+    }
+    const catalog = JSON.parse(fs.readFileSync(catalogPath, "utf8"));
+    if (!catalog || typeof catalog !== "object" || Array.isArray(catalog)) {
+      return { synced: false, added: 0 };
+    }
+
+    const findBaseEntry = (provider, candidates) => {
+      const provModels = catalog[provider]?.models;
+      if (provModels && typeof provModels === "object") {
+        for (const cand of candidates) {
+          if (provModels[cand]) return provModels[cand];
+        }
+      }
+      for (const cand of candidates) {
+        const canonicalTarget = `${provider}/${cand}`;
+        for (const pv of Object.values(catalog)) {
+          const modelsMap = pv?.models;
+          if (!modelsMap || typeof modelsMap !== "object") continue;
+          for (const mv of Object.values(modelsMap)) {
+            if (mv && mv.canonical_model_id === canonicalTarget) return mv;
+          }
+        }
+      }
+      return null;
+    };
+
+    let added = 0;
+    const list = Array.isArray(models) ? models : [];
+    for (const item of list) {
+      const modelId = typeof item === "string" ? item : item?.id;
+      const spec = deriveGooseCatalogAliasSpec(modelId);
+      if (!spec) continue;
+      const providerObj = catalog[spec.provider];
+      if (!providerObj || typeof providerObj.models !== "object" || !providerObj.models) continue;
+      const baseEntry = findBaseEntry(spec.provider, spec.baseCandidates);
+      if (!baseEntry || typeof baseEntry !== "object") continue;
+
+      const baseInput = Array.isArray(baseEntry.modalities?.input) ? baseEntry.modalities.input : ["text"];
+      const inputModalities = baseInput.includes("image") ? baseInput : [...baseInput, "image"];
+      const outputModalities = Array.isArray(baseEntry.modalities?.output) ? baseEntry.modalities.output : ["text"];
+
+      for (const aliasKey of spec.aliasKeys) {
+        const existing = providerObj.models[aliasKey];
+        const existingHasImage = Array.isArray(existing?.modalities?.input) && existing.modalities.input.includes("image");
+        if (existing && existingHasImage) continue;
+
+        const cloned = existing ? { ...existing } : { ...baseEntry };
+        cloned.id = aliasKey;
+        cloned.attachment = true;
+        cloned.modalities = {
+          ...(cloned.modalities || {}),
+          input: inputModalities.slice(),
+          output: outputModalities.slice()
+        };
+        if (spec.is1m && cloned.limit && typeof cloned.limit === "object") {
+          cloned.limit = {
+            ...cloned.limit,
+            context: Math.max(Number(cloned.limit.context) || 0, 1000000)
+          };
+        }
+        cloned.canonical_model_id = `${spec.provider}/${aliasKey}`;
+        providerObj.models[aliasKey] = cloned;
+        added++;
+      }
+    }
+
+    if (added > 0) {
+      const tmpPath = `${catalogPath}.tmp-${process.pid}`;
+      fs.writeFileSync(tmpPath, JSON.stringify(catalog), "utf8");
+      fs.renameSync(tmpPath, catalogPath);
+    }
+    if (catalogPath === GOOSE_MODEL_CATALOG_PATH && fs.existsSync(catalogPath)) {
+      syncedGooseCatalogMtimeMs = fs.statSync(catalogPath).mtimeMs;
+    }
+    return { synced: true, added };
+  } catch (err) {
+    console.warn("[MODEL-CATALOG] Khong the dong bo vision aliases cho Goose:", err.message);
+    return { synced: false, added: 0, error: err.message };
+  }
+}
+
+ensureGooseModelCatalogVisionAliases();
+
 // Quan ly danh sach Workspaces
 function getSavedWorkspaces() {
   const defaults = process.env.AI_HUB_DEFAULT_WORKSPACE ? [process.env.AI_HUB_DEFAULT_WORKSPACE] : [];
@@ -3060,6 +3206,7 @@ const server = http.createServer((req, res) => {
       }
 
       const retryCountLog = (sessionCtx.transientRetryCount || 0) + (sessionCtx.thinkingOnlyRetryCount || 0);
+      ensureGooseModelCatalogVisionAliases([...AVAILABLE_MODELS, model]);
       console.log(`[SPAWN] goose model=${model} session=${sessionId} resume=${resume}${isAutoRetry ? " autoRetry=" + retryCountLog : ""}`);
       const child = spawn(GOOSE_PATH, args, { cwd, env, windowsHide: true });
       sessionCtx.process = child;

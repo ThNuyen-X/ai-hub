@@ -51,3 +51,84 @@ assert.ok(html.includes('normalizedSavedModel) ? normalizedSavedModel : MODELS[0
 const neon = models.find(m => m.id === 'ag/gemini-4-neon-high');
 assert.deepEqual(ModelLevels.variants(neon).map(m => m.id), ['ag/gemini-4-neon-low', 'ag/gemini-4-neon-medium', 'ag/gemini-4-neon-high', 'ag/gemini-4-neon-xhigh']);
 assert.deepEqual(ModelLevels.variants({id: 'ag/gemini-4-neon-xhigh'}).map(m => m.id), ['ag/gemini-4-neon-xhigh']);
+
+const os = require('node:os');
+const path = require('node:path');
+const catalogSection = source.slice(
+  source.indexOf('const GOOSE_MODEL_CATALOG_PATH ='),
+  source.indexOf('ensureGooseModelCatalogVisionAliases();')
+);
+const catalogCtx = vm.createContext({
+  fs,
+  path,
+  process,
+  console,
+  AVAILABLE_MODELS: backendContext.models
+});
+vm.runInContext(
+  catalogSection + '\nthis.deriveGooseCatalogAliasSpec = deriveGooseCatalogAliasSpec; this.ensureGooseModelCatalogVisionAliases = ensureGooseModelCatalogVisionAliases;',
+  catalogCtx
+);
+
+const tmpCatalogFile = path.join(os.tmpdir(), `goose_catalog_test_${process.pid}_${Date.now()}.json`);
+try {
+  const sampleCatalog = {
+    google: {
+      models: {
+        'gemini-4-neon': { id: 'gemini-4-neon', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 1048576, output: 65536 } },
+        'gemini-4-hydrogen': { id: 'gemini-4-hydrogen', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 1048576, output: 65536 } },
+        'gemini-4-argon': { id: 'gemini-4-argon', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 1048576, output: 65536 } },
+        'gemini-4-carbon': { id: 'gemini-4-carbon', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 1048576, output: 65536 } },
+        'gemini-3.8-flash': { id: 'gemini-3.8-flash', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 1048576, output: 65536 } },
+        'gemini-2.5-flash': { id: 'gemini-2.5-flash', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 1048576, output: 65536 } }
+      }
+    },
+    anthropic: {
+      models: {
+        'claude-sonnet-5-5': { id: 'claude-sonnet-5-5', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 1000000, output: 128000 } },
+        'claude-opus-5-5': { id: 'claude-opus-5-5', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 1000000, output: 128000 } },
+        'claude-sonnet-5': { id: 'claude-sonnet-5', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 1000000, output: 128000 } },
+        'claude-opus-5': { id: 'claude-opus-5', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 1000000, output: 128000 } },
+        'claude-opus-4-8': { id: 'claude-opus-4-8', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 200000, output: 64000 } },
+        'claude-opus-4-7': { id: 'claude-opus-4-7', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 200000, output: 64000 } },
+        'claude-opus-4-5': { id: 'claude-opus-4-5', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 200000, output: 64000 } },
+        'claude-sonnet-4-6': { id: 'claude-sonnet-4-6', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 200000, output: 64000 } },
+        'claude-sonnet-4-5': { id: 'claude-sonnet-4-5', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 200000, output: 64000 } },
+        'claude-haiku-4-5': { id: 'claude-haiku-4-5', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 200000, output: 64000 } }
+      }
+    },
+    openai: {
+      models: {
+        'gpt-6.1-sol': { id: 'gpt-6.1-sol', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 272000, output: 128000 } },
+        'gpt-6.1-terra': { id: 'gpt-6.1-terra', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 272000, output: 128000 } },
+        'gpt-6-astra': { id: 'gpt-6-astra', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 272000, output: 128000 } },
+        'gpt-6-sol': { id: 'gpt-6-sol', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 272000, output: 128000 } },
+        'gpt-6-luna': { id: 'gpt-6-luna', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 272000, output: 128000 } },
+        'gpt-6.2-sol': { id: 'gpt-6.2-sol', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 272000, output: 128000 } },
+        'gpt-6.2-astra': { id: 'gpt-6.2-astra', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 272000, output: 128000 } },
+        'gpt-5.6-sol': { id: 'gpt-5.6-sol', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 272000, output: 128000 } },
+        'gpt-5.6-terra': { id: 'gpt-5.6-terra', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 272000, output: 128000 } },
+        'gpt-5.6-luna': { id: 'gpt-5.6-luna', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 272000, output: 128000 } },
+        'gpt-oss-120b': { id: 'gpt-oss-120b', modalities: { input: ['text'], output: ['text'] }, limit: { context: 128000, output: 32768 } }
+      }
+    },
+    deepseek: { models: { 'deepseek-v3.2': { id: 'deepseek-v3.2', modalities: { input: ['text'], output: ['text'] } } } },
+    alibaba: { models: { 'qwen3-coder-next': { id: 'qwen3-coder-next', modalities: { input: ['text'], output: ['text'] } } } },
+    zhipuai: { models: { 'glm-5': { id: 'glm-5', modalities: { input: ['text'], output: ['text'] } } } },
+    minimax: { models: { 'MiniMax-M2.5': { id: 'MiniMax-M2.5', modalities: { input: ['text'], output: ['text'] } } } }
+  };
+  fs.writeFileSync(tmpCatalogFile, JSON.stringify(sampleCatalog), 'utf8');
+  const syncRes = catalogCtx.ensureGooseModelCatalogVisionAliases(backendContext.models, tmpCatalogFile);
+  assert.equal(syncRes.synced, true);
+  assert.ok(syncRes.added > 0);
+  const updated = JSON.parse(fs.readFileSync(tmpCatalogFile, 'utf8'));
+  for (const m of backendContext.models) {
+    const spec = catalogCtx.deriveGooseCatalogAliasSpec(m.id);
+    const entry = updated[spec.provider]?.models?.[spec.gooseModelKey];
+    assert.ok(entry, `Expected catalog entry for ${m.id} (${spec.provider}/${spec.gooseModelKey})`);
+    assert.ok(entry.modalities?.input?.includes('image'), `Expected image modality for ${m.id}`);
+  }
+  assert.equal(updated.openai.models['gpt-6.1-sol[1m]'].limit.context, 1000000);
+} finally {
+  try { fs.unlinkSync(tmpCatalogFile); } catch {}
+}

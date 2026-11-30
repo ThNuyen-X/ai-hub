@@ -6,6 +6,34 @@ window.soundPreferences = {
   revision: 0,
   saving: false,
   get choice() { return localStorage.getItem('ai_hub_sound_choice') || 'chime'; },
+  get volumePercent() {
+    const raw = Number(localStorage.getItem('ai_hub_sound_volume') || 180);
+    return Number.isFinite(raw) ? Math.max(50, Math.min(300, Math.round(raw))) : 180;
+  },
+  get volumeScale() { return this.volumePercent / 100; },
+  setVolume(value) {
+    const pct = Math.max(50, Math.min(300, Math.round(Number(value) || 180)));
+    localStorage.setItem('ai_hub_sound_volume', String(pct));
+    this.sync();
+  },
+  attachAudioBoost(audio, ctx) {
+    if (!audio) return;
+    const scale = this.volumeScale;
+    audio.volume = Math.min(1, scale);
+    if (scale > 1 && ctx && typeof ctx.createMediaElementSource === 'function' && typeof ctx.createGain === 'function') {
+      try {
+        const srcNode = ctx.createMediaElementSource(audio);
+        const gainNode = ctx.createGain();
+        gainNode.gain.setValueAtTime(scale, ctx.currentTime || 0);
+        const out = (typeof soundEffects !== 'undefined' && soundEffects.getOutputBus)
+          ? (soundEffects.getOutputBus(ctx) || ctx.destination)
+          : ctx.destination;
+        srcNode.connect(gainNode);
+        gainNode.connect(out);
+        audio.volume = 1;
+      } catch (_) {}
+    }
+  },
   stop() {
     clearTimeout(this.timer);
     if (this.audio) { this.audio.pause(); this.audio.src = ''; this.audio = null; }
@@ -19,7 +47,7 @@ window.soundPreferences = {
       if (!source || !/^data:audio\//.test(source)) return false;
       const audio = new Audio(source);
       this.audio = audio;
-      audio.volume = 0.7;
+      this.attachAudioBoost(audio, ctx);
       audio.onended = () => { if (this.audio === audio) this.stop(); };
       audio.play().catch(() => { if (this.audio === audio) { this.stop(); soundEffects.playBop(); } });
       this.timer = setTimeout(() => this.stop(), 8000);
@@ -27,24 +55,33 @@ window.soundPreferences = {
     }
     const notes = choice === 'bell' ? [880, 1320] : choice === 'soft' ? [392, 523.25] : null;
     if (!notes) return false;
+    const out = (typeof soundEffects !== 'undefined' && soundEffects.getOutputBus)
+      ? (soundEffects.getOutputBus(ctx) || ctx.destination)
+      : ctx.destination;
+    const baseGain = choice === 'bell' ? 0.28 : 0.25;
+    const peakGain = Math.min(0.95, baseGain * this.volumeScale);
     notes.forEach((frequency, index) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       const start = ctx.currentTime + index * 0.14;
-      osc.type = 'sine';
+      osc.type = choice === 'bell' ? 'triangle' : 'sine';
       osc.frequency.setValueAtTime(frequency, start);
       gain.gain.setValueAtTime(0, start);
-      gain.gain.linearRampToValueAtTime(0.16, start + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.5);
-      osc.connect(gain); gain.connect(ctx.destination);
+      gain.gain.linearRampToValueAtTime(peakGain, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.6);
+      osc.connect(gain); gain.connect(out);
       osc.onended = () => { osc.disconnect(); gain.disconnect(); };
-      osc.start(start); osc.stop(start + 0.5);
+      osc.start(start); osc.stop(start + 0.6);
     });
     return true;
   },
   sync() {
     const select = document.getElementById('soundChoice');
     if (select) select.value = this.choice;
+    const volInput = document.getElementById('soundVolume');
+    if (volInput) volInput.value = String(this.volumePercent);
+    const volLabel = document.getElementById('soundVolumeLabel');
+    if (volLabel) volLabel.textContent = this.volumePercent + '%';
     const label = document.getElementById('soundFileLabel');
     if (label) label.textContent = localStorage.getItem('ai_hub_sound_filename') || 'Chưa chọn file nhạc';
   },
@@ -142,7 +179,7 @@ window.soundPreferences = {
     if (!soundEffects.enabled) { showToast('Bật loa để nghe thử.', 'warning'); return; }
     const player = new Audio(this.pending.url);
     this.audio = player;
-    player.volume = 0.7;
+    this.attachAudioBoost(player, typeof soundEffects !== 'undefined' ? soundEffects.getCtx() : null);
     player.currentTime = range.start;
     player.ontimeupdate = () => { if (this.audio === player && player.currentTime >= range.end) this.stop(); };
     player.onended = () => { if (this.audio === player) this.stop(); };

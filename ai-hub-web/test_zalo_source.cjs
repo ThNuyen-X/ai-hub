@@ -44,6 +44,7 @@ async function testPasteLoading() {
   function element(tagName) {
     return {
       tagName, children: [], style: {}, attrs: {},
+      get childElementCount() { return this.children.filter(child => typeof child === 'object').length; },
       replaceChildren(...children) { this.children = children; },
       append(...children) { this.children.push(...children); },
       appendChild(child) { this.append(child); },
@@ -55,12 +56,12 @@ async function testPasteLoading() {
     window: { addEventListener() {}, previewLocalFile: path => opened.push(path) },
     document: { createElement: element, getElementById: element, createDocumentFragment: element },
     promptInput: { before(el) { chips = el; }, addEventListener(_, handler) { paste = handler; } },
-    MutationObserver: class { observe() {} }, AbortSignal,
+    MutationObserver: class { observe() {} }, AbortSignal, crypto: require('node:crypto').webcrypto,
     currentSessionId: 'first', currentWorkspace: 'workspace', showToast: message => errors.push(message),
-    fetch: url => new Promise(resolve => requests.push({ url, resolve }))
+    fetch: (url, options) => new Promise(resolve => requests.push({ url, options, resolve }))
   });
   const section = (begin, end) => ui.slice(ui.indexOf(begin), ui.indexOf(end));
-  vm.runInContext(html.slice(html.indexOf('    function createAttachmentLink('), html.indexOf('    // MESSAGE BUBBLE BUILDERS')), context);
+  vm.runInContext(html.slice(html.indexOf('    function isAttachmentImage('), html.indexOf('    // MESSAGE BUBBLE BUILDERS')), context);
   vm.runInContext(section('  const session =', '  async function loadLocal(')
     + section("  promptInput.addEventListener('paste'", '  window.openZaloSource'), context);
   const event = (files, text = '') => ({ clipboardData: { files, getData: () => text }, preventDefault() { this.prevented = true; } });
@@ -81,15 +82,19 @@ async function testPasteLoading() {
   await new Promise(setImmediate);
   assert.equal(requests[0].url, '/api/attach-upload');
   assert.equal(loading(), true, 'Keep loading through the upload fallback');
-  const imagePath = 'D:/uploads/image & #1.png';
-  reply(true, { file: { path: imagePath, name: 'image & #1.png' } });
+  const uploadedName = () => decodeURIComponent(requests[0].options.headers['X-File-Name']);
+  const imageName = uploadedName();
+  assert.match(imageName, /^anh-dan-[\d-]+-[a-f0-9]{8}\.png$/);
+  const imagePath = 'D:/uploads/test & #1/' + imageName;
+  reply(true, { file: { path: imagePath, name: imageName } });
   await attaching;
   assert.equal(loading(), false);
   assert.equal(context.window.zaloComposer.snapshot().length, 1);
-  const preview = chips.children[0].children[0].children[0];
+  const preview = chips.children[0].children[0];
+  const cardName = card => card.children[0].children[1].children[0].textContent;
   assert.equal(preview.tagName, 'button');
-  assert.equal(preview.textContent, 'image & #1.png');
-  assert.equal(preview.children.length, 0, 'No inline thumbnail');
+  assert.equal(cardName(chips.children[0]), imageName);
+  assert.equal(preview.children[0].children[0].src, '/api/file-raw?path=' + encodeURIComponent(imagePath));
   assert.deepEqual(opened, []);
   preview.onclick();
   assert.deepEqual(opened, [imagePath]);
@@ -98,16 +103,21 @@ async function testPasteLoading() {
   const pdf = 'E:\\Docs\\Report final.pdf';
   bubble.textContent = `Review these:\r\n[Đính kèm (Clipboard PC)]:\r\n- Tệp: "${imagePath}"\r\n- Tệp: "${pdf}"\r\nThanks`;
   context.renderUserAttachments(bubble);
-  const [before, links, after] = bubble.children[0].children;
-  assert.equal(before, 'Review these:\r\n');
+  const [gallery, content] = bubble.children;
+  const [before, links, after] = content.children;
+  assert.match(gallery.className, /attachment-gallery/);
+  assert.deepEqual(gallery.children.map(cardName), [imageName]);
+  assert.equal(before, 'Review these:');
   assert.equal(after, 'Thanks');
-  assert.deepEqual(links.children.map(link => link.textContent), ['image & #1.png', 'Report final.pdf']);
-  links.children[1].onclick();
+  assert.deepEqual(links.children.map(cardName), ['Report final.pdf']);
+  assert.equal(links.children[0].children[0].children[0].children.length, 0);
+  links.children[0].children[0].onclick();
   assert.deepEqual(opened, [imagePath, pdf]);
 
   const failed = paste(image);
   reply(true, { files: [] });
   await new Promise(setImmediate);
+  assert.notEqual(uploadedName(), imageName, 'Repeated generic clipboard names are unique');
   reply(false, { error: 'upload failed' });
   await failed;
   assert.equal(loading(), false);
@@ -121,6 +131,14 @@ async function testPasteLoading() {
   assert.equal(context.window.zaloComposer.snapshot().length, 0);
   context.currentSessionId = 'first';
   assert.equal(context.window.zaloComposer.snapshot().length, 2);
+
+  context.window.zaloComposer.addPaths([{ path: pdf }, { path: 'D:/notes.txt' }]);
+  chips.children.at(-2).children[1].onclick();
+  const remaining = context.window.zaloComposer.snapshot().at(-1);
+  assert.equal(remaining.items.length, 1);
+  assert.match(remaining.reference, /notes\.txt/);
+  assert.doesNotMatch(remaining.reference, /Report final\.pdf/);
+  assert.equal(context.clipboardFilename({ name: 'photo-from-camera.jpg', type: 'image/jpeg' }), 'photo-from-camera.jpg');
 }
 assert.ok(ui.includes('window.zaloComposer ='));
 assert.ok(html.includes('const requestPrompt = prompt +'));

@@ -900,4 +900,41 @@ assert.equal(mockStorage.get('ai_hub_session_model:20261102_4'), 'ag/gemini-3.8-
 modelCtx.applySessionModelSelection('ag/gemini-3.8-flash-high');
 assert.equal(modelCtx.currentSelectedModel, 'ag/gemini-3.8-flash-high');
 
-console.log('Chat UI: 177 regression checks passed');
+// Regression: human-readable display names must not pollute session model lookup across sessions, and user-picked model must win over stale server response
+modelCtx.allSessionsCache = [
+  { id: '20261125_9', name: 'shared-human-title', model: 'cx/gpt-6.2-sol' },
+  { id: '20261130_1', name: 'shared-human-title', model: 'cx/gpt-6.2-sol' }
+];
+modelCtx.setSessionModel('20261125_9', 'cx/gpt-6.2-sol', false);
+assert.equal(mockStorage.has('ai_hub_session_model:shared-human-title'), false, 'Human-readable display name must not be used as a session model storage key');
+modelCtx.setSessionModel('20261130_1', 'ag/gemini-4-argon-medium', true);
+assert.equal(modelCtx.getSessionModel('20261130_1', true), 'ag/gemini-4-argon-medium', 'User-picked model must be preserved for the session');
+assert.equal(vm.runInContext('userPickedSessionModelsMap.get("20261130_1")', modelCtx), 'ag/gemini-4-argon-medium');
+
+// --- Regression checks: Question context bar click must cancel bottom-follow, load real user bubble, and scroll smoothly without snapping back ---
+assert.ok(source.includes('function cancelInitialBottomFollow(markScrolledUp = false)'), 'cancelInitialBottomFollow helper must exist');
+assert.ok(source.includes("chatFeed.addEventListener('scroll', checkScrollDistance, { passive: true });"), 'chatFeed scroll listener must invoke checkScrollDistance');
+
+const loadMoreMatch = source.match(/async function loadMoreSessionHistory\(\) \{[\s\S]*?\n    \}/);
+assert.ok(loadMoreMatch, 'loadMoreSessionHistory must exist');
+assert.ok(!loadMoreMatch[0].includes('requestAnimationFrame'), 'loadMoreSessionHistory must adjust scrollTop synchronously so it does not clobber feed.scrollTo');
+assert.ok(loadMoreMatch[0].includes('chatFeed.scrollTop = prevScrollTop + heightDiff;'), 'loadMoreSessionHistory must synchronously preserve relative scrollTop');
+
+const boundaryConv = [
+  Object.assign(
+    { role: 'assistant', created: 1700002005, content: [{ type: 'text', text: 'Answer for page boundary' }] },
+    { historyQuestion: { role: 'user', created: 1700002000, content: [{ type: 'text', text: 'Boundary user question' }] } }
+  )
+];
+const boundaryBuilt = context.buildHistoryItemsFromConversation(boundaryConv);
+assert.equal(boundaryBuilt.length, 2);
+assert.equal(boundaryBuilt[0].role, 'user');
+assert.equal(boundaryBuilt[0].text, 'Boundary user question');
+assert.equal(boundaryBuilt[0].synthetic, true, 'Boundary historyQuestion user item must be marked synthetic until the real page is loaded');
+
+const initQuestionContextSrc = definition('initQuestionContext');
+assert.ok(initQuestionContextSrc.includes('cancelInitialBottomFollow(true)'), 'Clicking question context bar must cancel initialBottomFollow and lock user scroll');
+assert.ok(initQuestionContextSrc.includes("feed.querySelectorAll('.user-message-row[data-question-text]')"), 'initQuestionContext must target actual .user-message-row bubbles rather than internal/subagent cards');
+assert.ok(initQuestionContextSrc.includes('findQuestionBubble(false)'), 'Clicking question context bar must keep loading older history if only a synthetic boundary bubble is present while more history exists');
+
+console.log('Chat UI: 187 regression checks passed');

@@ -75,4 +75,82 @@ assert.equal(tooltip.hidden, false);
 listeners.touchstart();
 assert.ok(tooltip.hidden, 'touchstart must dismiss any active tooltip');
 
+// Ancestor native title stripping when hovering nested child element
+const outerBtn = new Element('Button');
+outerBtn.setAttribute('title', 'Outer button tooltip');
+const innerSpan = new Element('Nested label', 50);
+innerSpan.setAttribute('title', 'Inner span tooltip');
+innerSpan.parentElement = outerBtn;
+innerSpan.closest = () => innerSpan;
+hover(innerSpan);
+assert.ok(!innerSpan.hasAttribute('title'), 'Inner title must be stripped');
+assert.ok(!outerBtn.hasAttribute('title'), 'Ancestor title must also be stripped so native browser tooltip never fires');
+assert.equal(outerBtn.getAttribute('data-tooltip'), 'Outer button tooltip', 'Ancestor data-tooltip must be preserved');
+
+// Non-clipped inner .truncate child must fall back to ancestor's tooltip
+const parentWithTip = new Element('Parent row', 100);
+parentWithTip.setAttribute('title', 'Parent explicit tooltip');
+parentWithTip.closest = () => parentWithTip;
+const unclippedChild = new Element('Short child', 40);
+unclippedChild.parentElement = parentWithTip;
+unclippedChild.closest = () => unclippedChild;
+hover(unclippedChild);
+pending();
+assert.equal(tooltip.textContent, 'Parent explicit tooltip', 'Unclipped child .truncate must resolve to parent tooltip');
+
+// Pointer-anchored tooltip positioning (appears directly under mouse cursor with arrow pointing at clientX)
+const wideRow = new Element('Wide row tooltip');
+wideRow.setAttribute('title', 'Appears near cursor');
+wideRow.getBoundingClientRect = () => ({ left: 10, right: 390, top: 40, bottom: 80, width: 380, height: 40 });
+context.revealTruncatedText({ target: wideRow, type: 'pointerover', clientX: 45, clientY: 55 });
+pending();
+assert.equal(tooltip.style.left, '21px', 'Tooltip must span under pointer clientX (45 - 24 = 21px)');
+assert.equal(tooltip.style.top, '65px', 'Tooltip must appear 10px below pointer clientY');
+assert.equal(tooltip.dataset.placement, 'bottom', 'Tooltip below pointer must set data-placement=bottom for top-pointing arrow');
+assert.equal(tooltip.style['--tooltip-arrow-x'], '24px', 'Tooltip arrow horizontal offset must align directly with cursor clientX (21 + 24 = 45)');
+assert.equal(tooltip.style.overflow, 'visible', 'Tooltip overflow must be visible so the arrow beak is not clipped');
+
+// Moving mouse from anchor across an adjacent tooltip-capable row into #hubTooltip must NOT hide the active tooltip
+const neighborRow = new Element('Neighbor row');
+neighborRow.setAttribute('title', 'Neighbor tooltip');
+context.revealTruncatedText({ target: neighborRow, type: 'pointerover', clientX: 45, clientY: 61 });
+assert.equal(tooltip.hidden, false, 'Grazing a neighboring tooltip row on the way into #hubTooltip must not hide active tooltip immediately');
+assert.equal(tooltip.textContent, 'Appears near cursor', 'Active tooltip text must stay unchanged while crossing neighbor');
+context.revealTruncatedText({ target: tooltip, type: 'pointerover', clientX: 45, clientY: 67 });
+assert.equal(pending, null, 'Entering #hubTooltip cancels pending switch/hide timers');
+assert.equal(tooltip.hidden, false, 'Active tooltip remains open once cursor enters #hubTooltip');
+
+// Hovering into #hubTooltip itself must keep the tooltip open instead of hiding it
+listeners.pointerout({ target: wideRow, relatedTarget: null });
+assert.equal(tooltip.hidden, false, 'Tooltip must remain visible during hover bridge grace window');
+assert.equal(typeof pending, 'function', 'Leaving anchor schedules grace hide timer');
+context.revealTruncatedText({ target: tooltip, type: 'pointerover', clientX: 60, clientY: 75 });
+assert.equal(pending, null, 'Entering tooltip cancels grace hide timer');
+assert.equal(tooltip.hidden, false, 'Tooltip stays visible while cursor is inside tooltip');
+listeners.pointerdown({ target: tooltip });
+listeners.focusout({ target: wideRow, relatedTarget: tooltip });
+assert.equal(tooltip.hidden, false, 'Clicking/selecting text inside tooltip (even when focusout fires) must not dismiss it');
+listeners.pointerout({ target: tooltip, relatedTarget: null });
+assert.equal(tooltip.hidden, false, 'Dragging text selection outside tooltip border while mouse button is down must not hide tooltip');
+listeners.pointerup({ target: tooltip });
+listeners.contextmenu({ target: tooltip });
+listeners.pointerout({ target: tooltip, relatedTarget: null });
+assert.equal(tooltip.hidden, false, 'Opening right-click Copy context menu inside tooltip must keep tooltip open');
+listeners.copy();
+listeners.pointerout({ target: tooltip, relatedTarget: null });
+assert.equal(typeof pending, 'function', 'Leaving tooltip after copy schedules hide timer');
+pending();
+assert.equal(tooltip.hidden, true, 'Tooltip hides after cursor leaves both anchor and tooltip');
+
+// Bulk stripAllNativeTitles converts all [title] elements immediately
+const el1 = new Element('A');
+el1.setAttribute('title', 'Tip 1');
+const el2 = new Element('B');
+el2.setAttribute('title', 'Tip 2');
+context.stripAllNativeTitles({
+  querySelectorAll() { return [el1, el2]; }
+});
+assert.ok(!el1.hasAttribute('title') && el1.getAttribute('data-tooltip') === 'Tip 1');
+assert.ok(!el2.hasAttribute('title') && el2.getAttribute('data-tooltip') === 'Tip 2');
+
 console.log('Custom tooltips: delay, viewport position, Escape, touch suppression, native suppression, accessibility and cleanup passed');

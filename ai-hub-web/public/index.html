@@ -927,8 +927,14 @@
     .question-context:hover { background: var(--bg-hover); }
     .question-context-label { font-size: 10px; color: var(--text-sub); flex-shrink: 0; }
     .question-context-text { font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
-    .hub-tooltip { position: fixed; z-index: 2147483647; box-sizing: border-box; width: max-content; max-width: min(340px, calc(100vw - 24px)); padding: 10px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); color: var(--text-main); box-shadow: 0 8px 28px rgba(0,0,0,.18); font-size: 12px; line-height: 1.6; font-weight: 400; overflow-wrap: anywhere; white-space: pre-wrap; pointer-events: none; opacity: 0; transition: opacity 120ms ease; }
-    .hub-tooltip[data-visible="true"] { opacity: 1; }
+    .hub-tooltip { position: fixed; z-index: 2147483647; box-sizing: border-box; width: max-content; max-width: min(340px, calc(100vw - 24px)); padding: 10px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); color: var(--text-main); box-shadow: 0 8px 28px rgba(0,0,0,.18); font-size: 12px; line-height: 1.6; font-weight: 400; overflow-wrap: anywhere; white-space: pre-wrap; pointer-events: none; -webkit-user-select: text !important; user-select: text !important; overflow: visible !important; opacity: 0; transition: opacity 120ms ease; }
+    .hub-tooltip[data-visible="true"] { opacity: 1; pointer-events: auto; cursor: text; }
+    .hub-tooltip::before { content: ''; position: absolute; left: 0; right: 0; height: 11px; pointer-events: auto; }
+    .hub-tooltip[data-placement="bottom"]::before, .hub-tooltip:not([data-placement])::before { top: -11px; }
+    .hub-tooltip[data-placement="top"]::before { bottom: -11px; }
+    .hub-tooltip::after { content: ''; position: absolute; left: var(--tooltip-arrow-x, 20px); width: 9px; height: 9px; background: var(--bg-card); transform: translateX(-50%) rotate(45deg); pointer-events: none; }
+    .hub-tooltip[data-placement="bottom"]::after, .hub-tooltip:not([data-placement])::after { top: -5.5px; border-top: 1px solid var(--border); border-left: 1px solid var(--border); }
+    .hub-tooltip[data-placement="top"]::after { bottom: -5.5px; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); }
     .hub-tooltip[hidden] { display: none; }
     @media (prefers-reduced-motion: reduce) { .hub-tooltip { transition: none; } }
     @media (hover: none) and (pointer: coarse) {
@@ -4955,14 +4961,124 @@
     hubTooltip.id = 'hubTooltip';
     hubTooltip.className = 'hub-tooltip';
     hubTooltip.setAttribute('role', 'tooltip');
+    hubTooltip.tabIndex = -1;
     hubTooltip.hidden = true;
     document.body.appendChild(hubTooltip);
     let tooltipAnchor = null;
     let tooltipTimer = null;
+    let tooltipHideTimer = null;
     let tooltipDescription = null;
+    let tooltipPointerX = null;
+    let tooltipPointerY = null;
+    let tooltipPointerDownInside = false;
+    let tooltipContextMenuOpen = false;
+    let tooltipHovered = false;
 
-    function hideHubTooltip() {
-      clearTimeout(tooltipTimer);
+    function clearTooltipHideTimer() {
+      if (tooltipHideTimer) {
+        clearTimeout(tooltipHideTimer);
+        tooltipHideTimer = null;
+      }
+    }
+
+    function isInsideHubTooltip(node) {
+      if (!node) return false;
+      const el = node.nodeType === 3 ? node.parentElement : node;
+      return el === hubTooltip || (typeof hubTooltip.contains === 'function' && hubTooltip.contains(el));
+    }
+
+    function hasSelectionInsideHubTooltip() {
+      if (hubTooltip.hidden || typeof window === 'undefined' || typeof window.getSelection !== 'function') return false;
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || !String(sel.toString() || '').trim()) return false;
+      return isInsideHubTooltip(sel.anchorNode) || isInsideHubTooltip(sel.focusNode);
+    }
+
+    function isTooltipSelectionLocked() {
+      return !hubTooltip.hidden && (tooltipPointerDownInside || tooltipContextMenuOpen || hasSelectionInsideHubTooltip());
+    }
+
+    function updateTooltipPointer(event) {
+      if (!event || isTouchInteraction(event)) return;
+      if (Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+        tooltipPointerX = event.clientX;
+        tooltipPointerY = event.clientY;
+        if (!hubTooltip.hidden && !tooltipPointerDownInside && !tooltipContextMenuOpen && hasSelectionInsideHubTooltip()) {
+          const b = hubTooltip.getBoundingClientRect();
+          const farRadius = 110;
+          if (event.clientX < b.left - farRadius || event.clientX > b.right + farRadius ||
+              event.clientY < b.top - farRadius || event.clientY > b.bottom + farRadius) {
+            try { window.getSelection()?.removeAllRanges?.(); } catch (_) {}
+            hideHubTooltip();
+          }
+        }
+      }
+    }
+
+    function positionHubTooltip(anchor) {
+      const rect = anchor.getBoundingClientRect();
+      const bubble = hubTooltip.getBoundingClientRect();
+      const gap = 8;
+      const bubbleWidth = bubble.width || 120;
+      const cursorAnchorInset = Math.min(24, Math.max(14, Math.round(bubbleWidth / 2)));
+      const cursorOffsetY = 10;
+      const margin = 12;
+      const hasPointer = Number.isFinite(tooltipPointerX) && Number.isFinite(tooltipPointerY);
+      const pointerInsideAnchor = hasPointer &&
+        tooltipPointerX >= rect.left - 8 && tooltipPointerX <= rect.right + 8 &&
+        tooltipPointerY >= rect.top - 8 && tooltipPointerY <= rect.bottom + 8;
+
+      let left;
+      let top;
+      let placement = 'bottom';
+      let targetX;
+      if (pointerInsideAnchor) {
+        targetX = tooltipPointerX;
+        const preferredLeft = tooltipPointerX - cursorAnchorInset;
+        left = Math.max(margin, Math.min(preferredLeft, window.innerWidth - bubble.width - margin));
+        const belowPointer = tooltipPointerY + cursorOffsetY;
+        if (belowPointer + bubble.height <= window.innerHeight - margin) {
+          top = belowPointer;
+          placement = 'bottom';
+        } else {
+          top = Math.max(margin, tooltipPointerY - cursorOffsetY - bubble.height);
+          placement = 'top';
+        }
+      } else {
+        targetX = rect.left + rect.width / 2;
+        left = Math.max(margin, Math.min(rect.left + (rect.width - bubble.width) / 2,
+          window.innerWidth - bubble.width - margin));
+        const below = rect.bottom + gap;
+        if (below + bubble.height <= window.innerHeight - margin) {
+          top = below;
+          placement = 'bottom';
+        } else {
+          top = Math.max(margin, rect.top - gap - bubble.height);
+          placement = 'top';
+        }
+      }
+      const arrowX = Math.max(14, Math.min(bubbleWidth - 14, targetX - left));
+      hubTooltip.dataset.placement = placement;
+      if (typeof hubTooltip.style.setProperty === 'function') {
+        hubTooltip.style.setProperty('--tooltip-arrow-x', Math.round(arrowX) + 'px');
+      } else {
+        hubTooltip.style['--tooltip-arrow-x'] = Math.round(arrowX) + 'px';
+      }
+      hubTooltip.style.left = left + 'px';
+      hubTooltip.style.top = top + 'px';
+      hubTooltip.style.maxHeight = Math.max(0, window.innerHeight - top - margin) + 'px';
+      hubTooltip.style.overflow = 'visible';
+    }
+
+    function hideHubTooltip(preservePendingShow = false) {
+      if (!preservePendingShow) {
+        clearTimeout(tooltipTimer);
+        tooltipTimer = null;
+      }
+      clearTooltipHideTimer();
+      tooltipPointerDownInside = false;
+      tooltipContextMenuOpen = false;
+      tooltipHovered = false;
       if (tooltipAnchor) {
         if (tooltipDescription === null) tooltipAnchor.removeAttribute('aria-describedby');
         else tooltipAnchor.setAttribute('aria-describedby', tooltipDescription);
@@ -4971,6 +5087,34 @@
       tooltipDescription = null;
       hubTooltip.hidden = true;
       hubTooltip.dataset.visible = 'false';
+    }
+
+    function scheduleHideHubTooltip(delay = 60, preservePendingShow = false) {
+      if (isTooltipSelectionLocked()) {
+        clearTooltipHideTimer();
+        return;
+      }
+      if (!tooltipAnchor || hubTooltip.hidden) {
+        hideHubTooltip(preservePendingShow);
+        return;
+      }
+      clearTooltipHideTimer();
+      tooltipHideTimer = setTimeout(() => {
+        tooltipHideTimer = null;
+        if (isTooltipSelectionLocked()) return;
+        hideHubTooltip(preservePendingShow);
+      }, delay);
+    }
+
+    function isPointerNearHubTooltip() {
+      if (hubTooltip.hidden || !Number.isFinite(tooltipPointerX) || !Number.isFinite(tooltipPointerY)) return false;
+      const b = hubTooltip.getBoundingClientRect();
+      const left = Number.isFinite( parseFloat(hubTooltip.style.left) ) ? parseFloat(hubTooltip.style.left) : b.left;
+      const top = Number.isFinite( parseFloat(hubTooltip.style.top) ) ? parseFloat(hubTooltip.style.top) : b.top;
+      const width = b.width || 120;
+      const height = b.height || 40;
+      return tooltipPointerX >= left - 8 && tooltipPointerX <= left + width + 8 &&
+             tooltipPointerY >= top - 16 && tooltipPointerY <= top + height + 16;
     }
 
     function isTouchInteraction(event) {
@@ -4982,63 +5126,237 @@
       return false;
     }
 
+    function stripNativeTitleAttribute(el) {
+      if (!el || typeof el.hasAttribute !== 'function') return;
+      if (el.hasAttribute('title')) {
+        const val = el.getAttribute('title');
+        if (val) el.dataset.tooltip = val;
+        el.removeAttribute('title');
+      }
+    }
+
+    function stripAllNativeTitles(root = document) {
+      if (!root) return;
+      if (typeof root.hasAttribute === 'function' && root.hasAttribute('title')) {
+        stripNativeTitleAttribute(root);
+      }
+      if (typeof root.querySelectorAll === 'function') {
+        for (const el of root.querySelectorAll('[title]')) {
+          stripNativeTitleAttribute(el);
+        }
+      }
+    }
+
+    stripAllNativeTitles(document);
+    if (typeof MutationObserver === 'function' && document.body) {
+      new MutationObserver(mutations => {
+        for (const m of mutations) {
+          if (m.type === 'attributes' && m.attributeName === 'title') {
+            stripNativeTitleAttribute(m.target);
+          } else if (m.type === 'childList') {
+            for (const node of m.addedNodes) {
+              if (node && node.nodeType === 1) stripAllNativeTitles(node);
+            }
+          }
+        }
+      }).observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['title']
+      });
+    }
+
+    function resolveTooltipText(el) {
+      if (!el || typeof el.getAttribute !== 'function') return '';
+      stripNativeTitleAttribute(el);
+      const explicit = el.getAttribute('data-tooltip');
+      const clipped = el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight;
+      return explicit || el.getAttribute('data-session-name') ||
+        (clipped ? el.textContent?.replace(/\s+/g, ' ').trim() : '') || '';
+    }
+
     function revealTruncatedText(event) {
       if (isTouchInteraction(event)) { hideHubTooltip(); return; }
+      const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+      if (isInsideHubTooltip(target)) {
+        tooltipHovered = true;
+        clearTimeout(tooltipTimer);
+        tooltipTimer = null;
+        clearTooltipHideTimer();
+        return;
+      }
+      tooltipHovered = false;
+      if (isTooltipSelectionLocked()) {
+        clearTooltipHideTimer();
+        return;
+      }
       if (event.type === 'focusin') {
         const isFocusVisible = typeof event.target?.matches === 'function' ? event.target.matches(':focus-visible') : false;
         if (!isFocusVisible && event.pointerType !== 'mouse') { hideHubTooltip(); return; }
+        tooltipPointerX = null;
+        tooltipPointerY = null;
+      } else {
+        updateTooltipPointer(event);
       }
-      const target = event.target instanceof Element ? event.target : event.target?.parentElement;
-      const anchor = target?.closest('[title], [data-tooltip], .truncate, .question-context-text, [class*="line-clamp-"], [data-session-name]');
-      if (!anchor) { hideHubTooltip(); return; }
-      // Remove the browser tooltip before its delay elapses; keep the content for subsequent visits.
-      if (anchor.hasAttribute('title')) {
-        anchor.dataset.tooltip = anchor.getAttribute('title');
-        anchor.removeAttribute('title');
+      if (target && typeof target.closest === 'function') {
+        let cur = target;
+        while (cur && typeof cur.hasAttribute === 'function') {
+          if (cur.hasAttribute('title')) stripNativeTitleAttribute(cur);
+          cur = cur.parentElement;
+        }
       }
-      const explicit = anchor.getAttribute('data-tooltip');
-      const clipped = anchor.scrollWidth > anchor.clientWidth || anchor.scrollHeight > anchor.clientHeight;
-      const text = explicit || anchor.getAttribute('data-session-name') ||
-        (clipped ? anchor.textContent?.replace(/\s+/g, ' ').trim() : '');
-      if (!text) { hideHubTooltip(); return; }
-      if (tooltipAnchor === anchor) return;
-      hideHubTooltip();
-      tooltipAnchor = anchor;
-      tooltipDescription = anchor.getAttribute('aria-describedby');
+      const selector = '[title], [data-tooltip], .truncate, .question-context-text, [class*="line-clamp-"], [data-session-name]';
+      let candidate = target?.closest(selector);
+      let anchor = null;
+      let text = '';
+      while (candidate) {
+        const candidateText = resolveTooltipText(candidate);
+        if (candidateText) {
+          anchor = candidate;
+          text = candidateText;
+          break;
+        }
+        candidate = candidate.parentElement?.closest ? candidate.parentElement.closest(selector) : null;
+      }
+      if (!anchor || !text) {
+        clearTimeout(tooltipTimer);
+        tooltipTimer = null;
+        if (event.type === 'pointerover' && !hubTooltip.hidden && isPointerNearHubTooltip()) {
+          scheduleHideHubTooltip(60);
+        } else {
+          hideHubTooltip();
+        }
+        return;
+      }
+      clearTooltipHideTimer();
+      if (tooltipAnchor === anchor) {
+        if (!hubTooltip.hidden) {
+          clearTimeout(tooltipTimer);
+          tooltipTimer = null;
+        }
+        return;
+      }
+      const keepWhileCrossingToTooltip = !hubTooltip.hidden && event.type === 'pointerover' && isPointerNearHubTooltip();
+      if (keepWhileCrossingToTooltip) {
+        clearTimeout(tooltipTimer);
+        tooltipTimer = null;
+        scheduleHideHubTooltip(65, true);
+      } else {
+        hideHubTooltip();
+        tooltipAnchor = anchor;
+        tooltipDescription = anchor.getAttribute('aria-describedby');
+      }
       tooltipTimer = setTimeout(() => {
+        tooltipTimer = null;
+        if (tooltipHovered || isTooltipSelectionLocked()) return;
         if (!anchor.isConnected) { hideHubTooltip(); return; }
+        if (tooltipAnchor && tooltipAnchor !== anchor) {
+          hideHubTooltip(true);
+        }
+        tooltipAnchor = anchor;
+        tooltipDescription = anchor.getAttribute('aria-describedby');
         hubTooltip.textContent = text;
         hubTooltip.style.maxHeight = '';
         hubTooltip.hidden = false;
-        const rect = anchor.getBoundingClientRect();
-        const bubble = hubTooltip.getBoundingClientRect();
-        const gap = 8;
-        const margin = 12;
-        const left = Math.max(margin, Math.min(rect.left + (rect.width - bubble.width) / 2,
-          window.innerWidth - bubble.width - margin));
-        const below = rect.bottom + gap;
-        const top = below + bubble.height <= window.innerHeight - margin
-          ? below : Math.max(margin, rect.top - gap - bubble.height);
-        hubTooltip.style.left = left + 'px';
-        hubTooltip.style.top = top + 'px';
-        hubTooltip.style.maxHeight = Math.max(0, window.innerHeight - top - margin) + 'px';
-        hubTooltip.style.overflow = 'hidden';
+        positionHubTooltip(anchor);
         anchor.setAttribute('aria-describedby', [tooltipDescription, hubTooltip.id].filter(Boolean).join(' '));
         hubTooltip.dataset.visible = 'true';
       }, event.type === 'focusin' ? 100 : 400);
     }
+    document.addEventListener('pointermove', updateTooltipPointer, { passive: true });
     document.addEventListener('pointerover', revealTruncatedText);
     document.addEventListener('focusin', revealTruncatedText);
     document.addEventListener('pointerout', event => {
-      if (tooltipAnchor && !tooltipAnchor.contains(event.relatedTarget)) hideHubTooltip();
+      if (!tooltipAnchor) return;
+      const leavingTooltip = isInsideHubTooltip(event?.target) && !isInsideHubTooltip(event?.relatedTarget);
+      if (leavingTooltip) {
+        tooltipHovered = false;
+      }
+      if (isTooltipSelectionLocked()) {
+        clearTooltipHideTimer();
+        return;
+      }
+      const next = event.relatedTarget;
+      if (next && (tooltipAnchor.contains(next) || isInsideHubTooltip(next))) {
+        clearTooltipHideTimer();
+        return;
+      }
+      scheduleHideHubTooltip(leavingTooltip ? 35 : 60);
     });
-    document.addEventListener('focusout', hideHubTooltip);
-    document.addEventListener('pointerdown', hideHubTooltip);
-    document.addEventListener('touchstart', hideHubTooltip, { passive: true });
-    document.addEventListener('keydown', event => { if (event.key === 'Escape') hideHubTooltip(); });
+    document.addEventListener('focusout', event => {
+      if (isTooltipSelectionLocked() || isInsideHubTooltip(event?.relatedTarget) || isInsideHubTooltip(event?.target)) {
+        return;
+      }
+      hideHubTooltip();
+    });
+    document.addEventListener('pointerdown', event => {
+      if (event && isInsideHubTooltip(event.target)) {
+        tooltipPointerDownInside = true;
+        tooltipHovered = true;
+        clearTooltipHideTimer();
+        return;
+      }
+      tooltipPointerDownInside = false;
+      tooltipContextMenuOpen = false;
+      hideHubTooltip();
+    });
+    document.addEventListener('pointerup', event => {
+      if (!tooltipPointerDownInside) return;
+      tooltipPointerDownInside = false;
+      if (!isInsideHubTooltip(event?.target) && !hasSelectionInsideHubTooltip()) {
+        scheduleHideHubTooltip();
+      }
+    });
+    document.addEventListener('pointercancel', () => {
+      tooltipPointerDownInside = false;
+    });
+    document.addEventListener('contextmenu', event => {
+      if (event && isInsideHubTooltip(event.target)) {
+        tooltipContextMenuOpen = true;
+        clearTooltipHideTimer();
+      }
+    });
+    document.addEventListener('copy', () => {
+      tooltipContextMenuOpen = false;
+    });
+    document.addEventListener('touchstart', event => {
+      if (event && isInsideHubTooltip(event.target)) return;
+      hideHubTooltip();
+    }, { passive: true });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        hideHubTooltip();
+        return;
+      }
+      if (!hubTooltip.hidden && (tooltipHovered || isInsideHubTooltip(document.activeElement) || hasSelectionInsideHubTooltip())) {
+        const key = String(event.key || '').toLowerCase();
+        if ((event.ctrlKey || event.metaKey) && key === 'a' && typeof document.createRange === 'function' && typeof window.getSelection === 'function') {
+          event.preventDefault();
+          const range = document.createRange();
+          range.selectNodeContents(hubTooltip);
+          const sel = window.getSelection();
+          if (sel) {
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+        } else if ((event.ctrlKey || event.metaKey) && key === 'c' && !hasSelectionInsideHubTooltip()) {
+          const sel = typeof window.getSelection === 'function' ? window.getSelection() : null;
+          if (!sel || sel.isCollapsed) {
+            const textToCopy = hubTooltip.textContent || '';
+            if (textToCopy && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+              navigator.clipboard.writeText(textToCopy).catch(() => {});
+            }
+          }
+        }
+      }
+    });
     document.addEventListener('scroll', hideHubTooltip, true);
     window.addEventListener('resize', hideHubTooltip);
-    window.addEventListener('blur', hideHubTooltip);
+    window.addEventListener('blur', () => {
+      if (isTooltipSelectionLocked()) return;
+      hideHubTooltip();
+    });
 
     // UTILITIES
     function normPath(p) {
@@ -8898,6 +9216,16 @@
 
     let initialBottomFollow = false;
     let bottomFollowFrame = 0;
+    function cancelInitialBottomFollow(markScrolledUp = false) {
+      initialBottomFollow = false;
+      if (bottomFollowFrame) {
+        cancelAnimationFrame(bottomFollowFrame);
+        bottomFollowFrame = 0;
+      }
+      if (markScrolledUp) {
+        isChatUserScrolledUp = true;
+      }
+    }
     function settleSessionAtBottom() {
       isChatUserScrolledUp = false;
       initialBottomFollow = true;
@@ -8917,7 +9245,7 @@
       });
     }
     chatFeed.addEventListener('wheel', (e) => {
-      initialBottomFollow = false;
+      cancelInitialBottomFollow(false);
       if (e.deltaY < 0) {
         isChatUserScrolledUp = true;
       } else if (getChatDistanceToBottom() <= 18) {
@@ -8926,12 +9254,10 @@
     }, { passive: true });
     ['touchstart', 'touchmove', 'pointerdown', 'keydown'].forEach(type => {
       chatFeed.addEventListener(type, () => {
-        initialBottomFollow = false;
-        if (getChatDistanceToBottom() > 24) {
-          isChatUserScrolledUp = true;
-        }
+        cancelInitialBottomFollow(getChatDistanceToBottom() > 24);
       }, { passive: true });
     });
+    chatFeed.addEventListener('scroll', checkScrollDistance, { passive: true });
     const historyLayoutObserver = new ResizeObserver(scheduleBottomFollow);
     new MutationObserver(() => {
       historyLayoutObserver.disconnect();
@@ -8964,6 +9290,12 @@
 
     // PER-SESSION MODEL MEMORY & SPA FAVICON SYNC
     const sessionModelsMap = new Map();
+    const userPickedSessionModelsMap = new Map();
+
+    function isSafeSessionModelAlias(value) {
+      const s = String(value || '').trim();
+      return /^(?:\d{8}_\d+|ai-hub-web-[\w-]+|new-[\w-]+)$/.test(s);
+    }
 
     function normalizeModelId(modelId) {
       if (typeof ModelLevels?.normalize === 'function') return ModelLevels.normalize(modelId);
@@ -8988,24 +9320,33 @@
     }
 
     function setSessionModel(sessionId, modelId) {
+      const userPicked = !!arguments[2];
       modelId = normalizeModelId(modelId);
       if (!sessionId || !modelId) return;
       const key = String(sessionId).trim();
       if (!key) return;
       sessionModelsMap.set(key, modelId);
+      if (userPicked) userPickedSessionModelsMap.set(key, modelId);
       try {
         localStorage.setItem('ai_hub_session_model:' + key, modelId);
       } catch (_) {}
       if (Array.isArray(allSessionsCache)) {
-        const matched = allSessionsCache.find(s => s && (s.id === key || s.name === key));
+        const matched = allSessionsCache.find(s => s && (s.id === key || (s.tempName && s.tempName === key) || (isSafeSessionModelAlias(s.name) && s.name === key)));
         if (matched) {
           matched.model = modelId;
           if (matched.id && matched.id !== key) {
             sessionModelsMap.set(matched.id, modelId);
+            if (userPicked) userPickedSessionModelsMap.set(matched.id, modelId);
             try { localStorage.setItem('ai_hub_session_model:' + matched.id, modelId); } catch (_) {}
           }
-          if (matched.name && matched.name !== key) {
+          if (matched.tempName && matched.tempName !== key) {
+            sessionModelsMap.set(matched.tempName, modelId);
+            if (userPicked) userPickedSessionModelsMap.set(matched.tempName, modelId);
+            try { localStorage.setItem('ai_hub_session_model:' + matched.tempName, modelId); } catch (_) {}
+          }
+          if (isSafeSessionModelAlias(matched.name) && matched.name !== key) {
             sessionModelsMap.set(matched.name, modelId);
+            if (userPicked) userPickedSessionModelsMap.set(matched.name, modelId);
             try { localStorage.setItem('ai_hub_session_model:' + matched.name, modelId); } catch (_) {}
           }
         }
@@ -9016,6 +9357,7 @@
       if (!sessionId) return null;
       const key = String(sessionId).trim();
       if (!key) return null;
+      if (userPickedSessionModelsMap.has(key)) return normalizeModelId(userPickedSessionModelsMap.get(key));
       if (sessionModelsMap.has(key)) return normalizeModelId(sessionModelsMap.get(key));
       try {
         const saved = localStorage.getItem('ai_hub_session_model:' + key);
@@ -9030,14 +9372,18 @@
       } catch (_) {}
       if (explicitOnly) return null;
       if (Array.isArray(allSessionsCache)) {
-        const matched = allSessionsCache.find(s => s && (s.id === key || s.name === key));
+        const matched = allSessionsCache.find(s => s && (s.id === key || (s.tempName && s.tempName === key) || (isSafeSessionModelAlias(s.name) && s.name === key)));
         if (matched) {
+          if (matched.id && userPickedSessionModelsMap.has(matched.id)) return normalizeModelId(userPickedSessionModelsMap.get(matched.id));
           if (matched.id && sessionModelsMap.has(matched.id)) return normalizeModelId(sessionModelsMap.get(matched.id));
-          if (matched.name && sessionModelsMap.has(matched.name)) return normalizeModelId(sessionModelsMap.get(matched.name));
+          if (matched.tempName && sessionModelsMap.has(matched.tempName)) return normalizeModelId(sessionModelsMap.get(matched.tempName));
+          if (isSafeSessionModelAlias(matched.name) && sessionModelsMap.has(matched.name)) return normalizeModelId(sessionModelsMap.get(matched.name));
           try {
             const byId = matched.id ? localStorage.getItem('ai_hub_session_model:' + matched.id) : null;
             if (byId) return normalizeModelId(byId);
-            const byName = matched.name ? localStorage.getItem('ai_hub_session_model:' + matched.name) : null;
+            const byTemp = matched.tempName ? localStorage.getItem('ai_hub_session_model:' + matched.tempName) : null;
+            if (byTemp) return normalizeModelId(byTemp);
+            const byName = isSafeSessionModelAlias(matched.name) ? localStorage.getItem('ai_hub_session_model:' + matched.name) : null;
             if (byName) return normalizeModelId(byName);
           } catch (_) {}
           if (matched.model) return normalizeModelId(matched.model);
@@ -9706,7 +10052,9 @@
       currentSelectedModel = modelId;
       localStorage.setItem('ai_hub_model', modelId);
       if (currentSessionId) {
-        setSessionModel(currentSessionId, modelId);
+        setSessionModel(currentSessionId, modelId, true);
+      } else if (typeof currentDraftSessionKey !== 'undefined' && currentDraftSessionKey) {
+        setSessionModel(currentDraftSessionKey, modelId, true);
       }
       renderModelSelector();
       updateKiroContextBanner();
@@ -12730,7 +13078,7 @@
 
     function buildHistoryItemsFromConversation(conversation) {
       const boundaryQuestion = conversation?.[0]?.historyQuestion;
-      if (boundaryQuestion) conversation = [boundaryQuestion, ...conversation];
+      if (boundaryQuestion) conversation = [{ ...boundaryQuestion, __boundarySynthetic: true }, ...conversation];
       const items = [];
       const toolResponsesMap = new Map();
 
@@ -12783,14 +13131,14 @@
                 if (isInternalConversationMessage(msg, extracted.userText)) {
                   appendInternalHistoryEntry(items, msg, extracted.userText);
                 } else {
-                  items.push({ role: 'user', text: extracted.userText, startedAt: messageTime(msg) });
+                  items.push({ role: 'user', text: extracted.userText, startedAt: messageTime(msg), synthetic: !!msg.__boundarySynthetic });
                 }
               }
               items.push({ role: 'subagent', subagents: extracted.subagents, text: fullPrompt, startedAt: messageTime(msg) });
             } else if (isInternalConversationMessage(msg, fullPrompt)) {
               appendInternalHistoryEntry(items, msg, fullPrompt);
             } else {
-              items.push({ role: 'user', text: fullPrompt, startedAt: messageTime(msg) });
+              items.push({ role: 'user', text: fullPrompt, startedAt: messageTime(msg), synthetic: !!msg.__boundarySynthetic });
             }
           }
         } else if (msg.role === 'assistant') {
@@ -12877,7 +13225,7 @@
           const normQuestion = normalizePromptForCompare(it.questionText);
           const hasUserPrompt = finalItems.some(prev => prev.role === 'user' && normalizePromptForCompare(prev.text) === normQuestion);
           if (!hasUserPrompt && normQuestion) {
-            const userItem = { role: 'user', text: it.questionText, startedAt: it.startedAt };
+            const userItem = { role: 'user', text: it.questionText, startedAt: it.startedAt, synthetic: true };
             finalItems.push(userItem);
             it.questionItem = userItem;
           }
@@ -13006,6 +13354,7 @@
             <button type="button" class="user-question-toggle" aria-expanded="false" onclick="toggleUserQuestion(this)">Mở rộng</button>
           </div>
         `;
+        if (item.synthetic) row.dataset.syntheticQuestion = 'true';
         row.dataset.questionText = item.text || '';
         item.domRow = row;
         renderUserAttachments(row.querySelector('.user-bubble'));
@@ -13150,7 +13499,11 @@
         }
         const data = { conversation: olderConversation, historyPage: lastPage };
         const previousCount = currentSessionHistoryItems.length;
-        const boundaryCount = sessionHistoryConversation[0]?.historyQuestion ? Math.min(2, previousCount) : 1;
+        const hasBoundarySyntheticUser = Boolean(
+          sessionHistoryConversation[0]?.historyQuestion ||
+          currentSessionHistoryItems[0]?.synthetic
+        );
+        const boundaryCount = hasBoundarySyntheticUser ? Math.min(2, previousCount) : Math.min(1, previousCount);
         sessionHistoryPage = data.historyPage || null;
         sessionHistoryConversation = (data.conversation || []).concat(sessionHistoryConversation);
         const rebuilt = buildHistoryItemsFromConversation(sessionHistoryConversation);
@@ -13171,8 +13524,15 @@
             if (i % 4 === 0) await new Promise(resolve => setTimeout(resolve, 0));
             if (version !== sessionViewVersion) return false;
           }
-          chatFeed.insertBefore(fragment, chatFeed.firstChild);
+          const banner = document.getElementById('historyLazyBanner');
+          if (banner && banner.parentNode === chatFeed && banner.nextSibling) {
+            chatFeed.insertBefore(fragment, banner.nextSibling);
+          } else {
+            chatFeed.insertBefore(fragment, chatFeed.firstChild);
+          }
+          _programmaticScrollGuard = true;
           chatFeed.scrollTop = top + chatFeed.scrollHeight - height;
+          _programmaticScrollGuard = false;
         } else {
           currentSessionHistoryItems = rebuilt;
           currentHistoryRenderIndex += delta;
@@ -13232,10 +13592,10 @@
       renderHistoryLazyBanner();
       syncLatestUserQuestionEditButton();
 
-      requestAnimationFrame(() => {
-        const heightDiff = chatFeed.scrollHeight - prevScrollHeight;
-        chatFeed.scrollTop = prevScrollTop + heightDiff;
-      });
+      const heightDiff = chatFeed.scrollHeight - prevScrollHeight;
+      _programmaticScrollGuard = true;
+      chatFeed.scrollTop = prevScrollTop + heightDiff;
+      _programmaticScrollGuard = false;
     }
 
     // Lazy load scroll listener on chatFeed
@@ -13326,14 +13686,17 @@
         renderServerPromptQueue(Array.isArray(data.queuedPrompts) ? data.queuedPrompts : [], data);
         markSessionRead(sessionId, data.id);
 
+        const userPickedForSession = userPickedSessionModelsMap.get(sessionId)
+          || (data?.id ? userPickedSessionModelsMap.get(data.id) : null);
         const resolvedSessionModel = (data?.isRunning && data?.activeSessionInfo?.model)
+          || userPickedForSession
           || getSessionModel(sessionId, true)
           || data?.model
           || getSessionModel(sessionId, false);
         if (resolvedSessionModel) {
-          setSessionModel(sessionId, resolvedSessionModel);
-          if (data?.id && data.id !== sessionId) setSessionModel(data.id, resolvedSessionModel);
-          if (data?.name && data.name !== sessionId) setSessionModel(data.name, resolvedSessionModel);
+          setSessionModel(sessionId, resolvedSessionModel, !!userPickedForSession);
+          if (data?.id && data.id !== sessionId) setSessionModel(data.id, resolvedSessionModel, !!userPickedForSession);
+          if (isSafeSessionModelAlias(data?.name) && data.name !== sessionId) setSessionModel(data.name, resolvedSessionModel, !!userPickedForSession);
           applySessionModelSelection(resolvedSessionModel);
         }
         // Drafts are restored before the request; do not revive stale aliases after an async load.
@@ -15560,8 +15923,9 @@
 
       appendTerminalLog('cmd', '[PROMPT] ' + prompt);
 
-      if (currentSessionId) setSessionModel(currentSessionId, currentSelectedModel);
-      const aiContainer = createAiMessageContainer(currentSelectedModel, true);
+      const turnModel = currentSelectedModel;
+      if (currentSessionId) setSessionModel(currentSessionId, turnModel, true);
+      const aiContainer = createAiMessageContainer(turnModel, true);
       aiContainer.viewVersion = sessionViewVersion;
       const responseItem = { role: 'assistant', rawContent: [], startedAt: Date.now() };
       currentSessionHistoryItems.push(responseItem);
@@ -15596,7 +15960,7 @@
             sessionId: currentSessionId,
             resume: !!currentSessionId,
             rewindLastTurn: !!opts.rewindLastTurn,
-            model: currentSelectedModel,
+            model: turnModel,
             auxiliaryModel: turnAuxiliaryModel,
             streamMode: 'eventsource'
           })
@@ -15615,11 +15979,11 @@
         }
         const activeSId = chatMeta.sessionId || currentSessionId;
         if (activeSId) {
-          setSessionModel(activeSId, currentSelectedModel);
+          setSessionModel(activeSId, turnModel, true);
           rememberAuxiliaryModel(activeSId, turnAuxiliaryModel);
         }
         if (chatMeta.tempName) rememberAuxiliaryModel(chatMeta.tempName, turnAuxiliaryModel);
-        if (chatMeta.tempName) setSessionModel(chatMeta.tempName, currentSelectedModel);
+        if (chatMeta.tempName) setSessionModel(chatMeta.tempName, turnModel, true);
         if (chatMeta.sessionId && chatMeta.sessionId !== currentSessionId) {
           const prevDraftKey = currentDraftSessionKey;
           const prevDraftWs = currentDraftWorkspace || currentWorkspace;
@@ -16318,7 +16682,7 @@
         }
         const text = (anchor?.dataset.questionText || anchor?.dataset.turnQuestion || '').replace(/\s+/g, ' ').trim();
         activeQuestion = null;
-        for (const row of feed.querySelectorAll('[data-question-text]')) {
+        for (const row of feed.querySelectorAll('.user-message-row[data-question-text]')) {
           if (row.dataset.questionText.replace(/\s+/g, ' ').trim() === text) {
             activeQuestion = row;
             if (row.getBoundingClientRect().top > bounds.top) break;
@@ -16339,20 +16703,44 @@
       window.addEventListener('resize', schedule);
       new MutationObserver(schedule).observe(feed, { childList: true, subtree: true, characterData: true });
       bar.addEventListener('click', async () => {
-        const text = bar.dataset.question;
+        if (feedId === 'chatFeed') {
+          cancelInitialBottomFollow(true);
+        }
+        const text = (bar.dataset.question || '').replace(/\s+/g, ' ').trim();
+        const findQuestionBubble = (allowSynthetic = true) => {
+          let match = null;
+          for (const row of feed.querySelectorAll('.user-message-row[data-question-text]')) {
+            if (!allowSynthetic && row.dataset.syntheticQuestion === 'true') continue;
+            if (row.dataset.questionText.replace(/\s+/g, ' ').trim() === text) {
+              match = row;
+              if (row.getBoundingClientRect().top > feed.getBoundingClientRect().top) break;
+            }
+          }
+          return match;
+        };
+        let target = findQuestionBubble(false) || (! (feedId === 'chatFeed' && (currentHistoryRenderIndex > 0 || sessionHistoryPage?.hasMore)) ? findQuestionBubble(true) : null);
         let attempts = 0;
-        while (!activeQuestion?.isConnected && attempts++ < 100) {
-          if (feedId === 'chatFeed' && (currentHistoryRenderIndex > 0 || sessionHistoryPage?.hasMore)) await loadMoreSessionHistory();
-          else if (feedId === 'fullConvMessagesContainer' && fullConvStart > 0) {
+        while (!target?.isConnected && attempts++ < 100) {
+          if (feedId === 'chatFeed') {
+            cancelInitialBottomFollow(true);
+            if (currentHistoryRenderIndex > 0 || sessionHistoryPage?.hasMore) {
+              await loadMoreSessionHistory();
+            } else {
+              break;
+            }
+          } else if (feedId === 'fullConvMessagesContainer' && fullConvStart > 0) {
             if (fullConvLoading) break;
             await loadFullConvBatch('older');
           } else break;
-          update();
-          if (bar.dataset.question !== text) break;
+          target = findQuestionBubble(false) || (!(feedId === 'chatFeed' && (currentHistoryRenderIndex > 0 || sessionHistoryPage?.hasMore)) ? findQuestionBubble(true) : null);
         }
-        if (!activeQuestion?.isConnected) return;
-        const target = activeQuestion;
-        feed.scrollTo({ top: feed.scrollTop + target.getBoundingClientRect().top - feed.getBoundingClientRect().top - 12, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+        if (!target?.isConnected) target = findQuestionBubble(true) || activeQuestion;
+        if (!target?.isConnected) return;
+        activeQuestion = target;
+        if (feedId === 'chatFeed') {
+          cancelInitialBottomFollow(true);
+        }
+        feed.scrollTo({ top: Math.max(0, feed.scrollTop + target.getBoundingClientRect().top - feed.getBoundingClientRect().top - 12), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
         target.classList.add('question-context-highlight');
         setTimeout(() => target.classList.remove('question-context-highlight'), 1500);
       });

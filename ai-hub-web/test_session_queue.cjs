@@ -329,6 +329,44 @@ assert.equal(children.length, 9, 'Remaining queued item B runs after run-now tur
 children[children.length - 1].emit('close', 0);
 flushNextTurnTimers();
 
+// 2d. Regression test: two sessions with identical human-readable display names must NEVER steal each other's queue via GET /api/sessions
+insert.run('20261125_9', 'tôi đã mở sẵn các trang như này ở 1 chrome profile...', __dirname, '2026-11-25', '2026-11-25');
+insert.run('20261130_1', 'tôi đã mở sẵn các trang như này ở 1 chrome profile...', __dirname, '2026-11-30', '2026-11-30');
+const dupStart = requestJson('POST', '/api/chat', {
+  sessionId: '20261130_1',
+  prompt: 'Deploy SSO images',
+  workspace: __dirname,
+  streamMode: 'eventsource'
+});
+assert.equal(dupStart.status, 200);
+assert.equal(children.length, 10);
+
+const dupQueue = requestJson('POST', '/api/chat', {
+  sessionId: '20261130_1',
+  prompt: 'Auto-connect VPN if needed and deploy',
+  workspace: __dirname,
+  queueWhenBusy: true,
+  streamMode: 'eventsource'
+});
+assert.equal(dupQueue.status, 200);
+assert.equal(dupQueue.body.queued, true);
+
+// Polling GET /api/sessions must keep queuedCount=1 on 20261130_1 and 0 on 20261125_9
+const sessionsPoll = requestJson('GET', '/api/sessions');
+assert.equal(sessionsPoll.status, 200);
+const sNew = sessionsPoll.body.find(s => s.id === '20261130_1');
+const sOld = sessionsPoll.body.find(s => s.id === '20261125_9');
+assert.equal(sNew?.queuedCount, 1, 'Queue must stay attached to 20261130_1 after GET /api/sessions');
+assert.equal(sOld?.queuedCount, undefined, 'Older session with identical display name must not steal queue');
+
+// When 20261130_1 finishes, its queued prompt must auto-run immediately
+children[children.length - 1].emit('close', 0);
+flushNextTurnTimers();
+assert.equal(children.length, 11, '20261130_1 queued prompt must auto-run after GET /api/sessions poll');
+assert.equal(children[children.length - 1].args[children[children.length - 1].args.indexOf('--text') + 1], 'Auto-connect VPN if needed and deploy');
+children[children.length - 1].emit('close', 0);
+flushNextTurnTimers();
+
 // 3. Frontend guard checks
 const html = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
 assert.ok(html.includes('id="sessionPromptQueueBar"'), 'index.html must include server prompt queue banner');

@@ -1102,10 +1102,11 @@ function findMatchingFolder(targetName, sampleFile) {
 // Luu model gan nhat cua tung phien trong bo nho va trich xuat tu SQLite model_config_json
 const sessionModels = new Map();
 function extractSessionModel(modelConfigJson, sessionId, sessionName) {
-  const runningCtx = (sessionId && getRunningSession(sessionId, true)) || (sessionName && getRunningSession(sessionName, true));
+  const safeName = sessionName && isTechnicalSessionName(sessionName) ? sessionName : null;
+  const runningCtx = (sessionId && getRunningSession(sessionId, true)) || (safeName && getRunningSession(safeName, true));
   if (runningCtx && runningCtx.info && runningCtx.info.model) return normalizeModelId(runningCtx.info.model);
   if (sessionId && sessionModels.has(sessionId)) return normalizeModelId(sessionModels.get(sessionId));
-  if (sessionName && sessionModels.has(sessionName)) return normalizeModelId(sessionModels.get(sessionName));
+  if (safeName && sessionModels.has(safeName)) return normalizeModelId(sessionModels.get(safeName));
   if (modelConfigJson && typeof modelConfigJson === "string") {
     try {
       const parsed = JSON.parse(modelConfigJson);
@@ -1144,11 +1145,11 @@ function getSessionsList() {
       return rows.map(({ first_prompt, ...session }) => {
         const resolvedModel = extractSessionModel(modelConfigMap.get(session.id), session.id, session.name);
         const totalTokens = totalTokensMap.get(session.id) || 0;
-        const techName = isTechnicalSessionName(session.name) ? session.name : null;
+        const techName = session.name && isTechnicalSessionName(session.name) ? session.name : null;
         return {
           ...session,
           cwd: cleanWorkspacePath(session.cwd),
-          name: techName ? titleFromContent(first_prompt) : session.name,
+          name: isTechnicalSessionName(session.name) ? titleFromContent(first_prompt) : session.name,
           ...(techName ? { tempName: techName } : {}),
           date: session.updated_at,
           ...(resolvedModel ? { model: resolvedModel } : {}),
@@ -1568,14 +1569,17 @@ const server = http.createServer((req, res) => {
       }
     }
     const list = getSessionsList().map(s => {
-      const runningCtx = getRunningSession(s.id, true) || (s.tempName && getRunningSession(s.tempName, true)) || getRunningSession(s.name, true);
+      const runningCtx = getRunningSession(s.id, true)
+        || (s.tempName && getRunningSession(s.tempName, true))
+        || (s.name && isTechnicalSessionName(s.name) && getRunningSession(s.name, true));
       if (runningCtx && s.id && !runningCtx.resolvedDbId) {
         runningCtx.resolvedDbId = s.id;
       }
       const isRunning = !!(runningCtx && !runningCtx.isFinished);
       const model = runningCtx?.info?.model || s.model || extractSessionModel(null, s.id, s.name);
       const tempName = runningCtx?.tempName || s.tempName || (runningCtx?.sessionId && runningCtx.sessionId !== s.id ? runningCtx.sessionId : null);
-      const queuedCount = sessionQueue.count(getSessionQueueAliases(s.id, runningCtx, [s.tempName, s.name]), s.id);
+      const extraQueueAliases = [s.tempName, s.name && isTechnicalSessionName(s.name) ? s.name : null].filter(Boolean);
+      const queuedCount = sessionQueue.count(getSessionQueueAliases(s.id, runningCtx, extraQueueAliases), s.id);
       return {
         ...s,
         name: (isRunning && (isTechnicalSessionName(s.name) || !s.name || s.name === 'Cuộc trò chuyện mới') && runningCtx.info?.title) ? runningCtx.info.title : s.name,
@@ -1741,7 +1745,11 @@ const server = http.createServer((req, res) => {
     }
     detail.sessionFileChanges = sessionChanges || [];
     detail.maxQueue = MAX_SESSION_QUEUE;
-    detail.queuedPrompts = sessionQueue.list(getSessionQueueAliases(resolvedDetailId, runningCtx, [id, detail.name]), resolvedDetailId);
+    const detailQueueAliases = [
+      id === resolvedDetailId || (id && isTechnicalSessionName(id)) ? id : null,
+      detail.name && isTechnicalSessionName(detail.name) ? detail.name : null
+    ].filter(Boolean);
+    detail.queuedPrompts = sessionQueue.list(getSessionQueueAliases(resolvedDetailId, runningCtx, detailQueueAliases), resolvedDetailId);
     detail.queuePausedForEdit = !detail.isRunning && detail.queuedPrompts.length > 0 && !!detail.queuedPrompts[0].editing;
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify(detail));
@@ -3041,7 +3049,7 @@ const server = http.createServer((req, res) => {
         try { auxiliarySettings.set(sessionId, auxiliaryModel); } catch (error) { console.warn('[AUX SETTINGS] ' + error.message); }
         sessionModels.set(sessionId, model);
         if (storedSession?.id) sessionModels.set(storedSession.id, model);
-        if (storedSession?.name) sessionModels.set(storedSession.name, model);
+        if (storedSession?.name && isTechnicalSessionName(storedSession.name)) sessionModels.set(storedSession.name, model);
       }
 
       const rawPrompt = (typeof data.titlePrompt === "string" && data.titlePrompt.trim())

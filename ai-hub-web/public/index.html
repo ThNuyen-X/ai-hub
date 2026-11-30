@@ -929,9 +929,6 @@
     .question-context-text { font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
     .hub-tooltip { position: fixed; z-index: 2147483647; box-sizing: border-box; width: max-content; max-width: min(340px, calc(100vw - 24px)); padding: 10px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-card); color: var(--text-main); box-shadow: 0 8px 28px rgba(0,0,0,.18); font-size: 12px; line-height: 1.6; font-weight: 400; overflow-wrap: anywhere; white-space: pre-wrap; pointer-events: none; -webkit-user-select: text !important; user-select: text !important; overflow: visible !important; opacity: 0; transition: opacity 120ms ease; }
     .hub-tooltip[data-visible="true"] { opacity: 1; pointer-events: auto; cursor: text; }
-    .hub-tooltip::before { content: ''; position: absolute; left: 0; right: 0; height: 11px; pointer-events: auto; }
-    .hub-tooltip[data-placement="bottom"]::before, .hub-tooltip:not([data-placement])::before { top: -11px; }
-    .hub-tooltip[data-placement="top"]::before { bottom: -11px; }
     .hub-tooltip::after { content: ''; position: absolute; left: var(--tooltip-arrow-x, 20px); width: 9px; height: 9px; background: var(--bg-card); transform: translateX(-50%) rotate(45deg); pointer-events: none; }
     .hub-tooltip[data-placement="bottom"]::after, .hub-tooltip:not([data-placement])::after { top: -5.5px; border-top: 1px solid var(--border); border-left: 1px solid var(--border); }
     .hub-tooltip[data-placement="top"]::after { bottom: -5.5px; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); }
@@ -5021,7 +5018,7 @@
       const gap = 8;
       const bubbleWidth = bubble.width || 120;
       const cursorAnchorInset = Math.min(24, Math.max(14, Math.round(bubbleWidth / 2)));
-      const cursorOffsetY = 10;
+      const cursorOffsetY = 16;
       const margin = 12;
       const hasPointer = Number.isFinite(tooltipPointerX) && Number.isFinite(tooltipPointerY);
       const pointerInsideAnchor = hasPointer &&
@@ -5043,6 +5040,12 @@
         } else {
           top = Math.max(margin, tooltipPointerY - cursorOffsetY - bubble.height);
           placement = 'top';
+          if (top + bubble.height >= tooltipPointerY - 6) {
+            const rightSide = tooltipPointerX + 16;
+            left = rightSide + bubble.width <= window.innerWidth - margin
+              ? rightSide
+              : Math.max(margin, tooltipPointerX - bubble.width - 16);
+          }
         }
       } else {
         targetX = rect.left + rect.width / 2;
@@ -5114,7 +5117,7 @@
       const width = b.width || 120;
       const height = b.height || 40;
       return tooltipPointerX >= left - 8 && tooltipPointerX <= left + width + 8 &&
-             tooltipPointerY >= top - 16 && tooltipPointerY <= top + height + 16;
+             tooltipPointerY >= top - 20 && tooltipPointerY <= top + height + 20;
     }
 
     function isTouchInteraction(event) {

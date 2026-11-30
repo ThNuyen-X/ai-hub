@@ -105,7 +105,8 @@ wideRow.getBoundingClientRect = () => ({ left: 10, right: 390, top: 40, bottom: 
 context.revealTruncatedText({ target: wideRow, type: 'pointerover', clientX: 45, clientY: 55 });
 pending();
 assert.equal(tooltip.style.left, '21px', 'Tooltip must span under pointer clientX (45 - 24 = 21px)');
-assert.equal(tooltip.style.top, '65px', 'Tooltip must appear 10px below pointer clientY');
+assert.equal(tooltip.style.top, '71px', 'Tooltip must appear 16px below pointer clientY so it never covers cursor clicks');
+assert.ok(!source.includes('.hub-tooltip::before'), 'Tooltip must not use an invisible ::before overlay that covers the cursor and blocks clicks');
 assert.equal(tooltip.dataset.placement, 'bottom', 'Tooltip below pointer must set data-placement=bottom for top-pointing arrow');
 assert.equal(tooltip.style['--tooltip-arrow-x'], '24px', 'Tooltip arrow horizontal offset must align directly with cursor clientX (21 + 24 = 45)');
 assert.equal(tooltip.style.overflow, 'visible', 'Tooltip overflow must be visible so the arrow beak is not clipped');

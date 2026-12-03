@@ -16,7 +16,40 @@ function getDoraemonFeedback(name, args) {
 const mode = process.argv.includes('--sso') ? 'sso' : (process.argv.includes('--personal') ? 'personal' : 'dev');
 // A new pipe namespace prevents proxies from reusing an eager-start daemon.
 const basePipe = '\\\\.\\pipe\\ai-hub-browser-lazy-v2-' + crypto.createHash('sha256').update(__dirname + (process.env.USERNAME || '')).digest('hex').slice(0, 20);
-const pipeFor = target => basePipe + (target === 'sso' ? '-sso' : '') + (target === 'personal' ? '-personal' : (target === 'dev' ? '-dev' : ''));
+const pipeFor = target => basePipe + (target === 'sso' ? '-sso' : '') + (target === 'personal' ? '-personal' : (target === 'dev' ? '-downloads-v2-dev' : ''));
+const { openDownloadPage, closeDownloadPage, setTaskDownloadDirectory, withTaskDownloadBehavior } = require('./browser-download.cjs');
+const downloadTools = [
+  {
+    name: 'set_download_directory',
+    description: 'Set the download destination directory for this AI task when the user specifies an explicit save path. Omit downloadPath (or pass "") to reset to the default D:\\ai-hub\\ai-hub-data\\scratch\\up_file directory. User manual browser downloads outside AI tool execution remain unaffected.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        downloadPath: {
+          type: 'string',
+          description: 'Existing directory path requested by the user. Omit or pass "" to use D:\\ai-hub\\ai-hub-data\\scratch\\up_file.'
+        }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'open_download_page',
+    description: 'Open a task-scoped AI Hub Chrome tab for downloads. Auto-saves into the user-specified downloadPath or into the existing up_file folder when no path was specified.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        downloadPath: {
+          type: 'string',
+          description: 'Optional existing directory path requested by the user. Defaults to D:\\ai-hub\\ai-hub-data\\scratch\\up_file.'
+        }
+      },
+      additionalProperties: false
+    }
+  },
+  { name: 'close_download_page', description: 'Close only this task\'s isolated download context after verifying downloads have completed.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } }
+];
+const DOWNLOAD_TRIGGER_TOOLS = new Set(['click', 'navigate_page', 'new_page', 'press_key', 'evaluate_script', 'fill', 'fill_form']);
 const pipe = pipeFor(mode);
 const entry = path.join(process.env.LOCALAPPDATA || process.env.USERPROFILE || '.', 'ai-hub', 'browser-mcp', 'node_modules', 'chrome-devtools-mcp', 'build', 'src', 'bin', 'chrome-devtools-mcp.js');
 const MAX_FRAME = 16 * 1024 * 1024;
@@ -144,7 +177,7 @@ class BrowserHub {
       // Non-blocking: visual animation failure never interrupts real tool execution
     }
   }
-  async handle(message) {
+  async handle(message, owner) {
     if (message.method === 'initialize') {
       const result = await this.initialize(message.params);
       // Clients do not share upstream subscriptions or roots; expose supported proxy tools only.
@@ -159,6 +192,30 @@ class BrowserHub {
     const result = this.queue.then(async () => {
       if (!this.child) throw new Error('Browser MCP disconnected; initialize again');
       if (message.method === 'tools/call') {
+        const tool = message.params?.name;
+        if (downloadTools.some(item => item.name === tool)) {
+          if (mode !== 'dev' || !owner || owner.closed) throw new Error('AI download tools require a dedicated AI Hub Chrome task.');
+          if (tool === 'close_download_page') {
+            await closeDownloadPage(owner);
+            return { content: [{ type: 'text', text: 'AI download context closed.' }] };
+          }
+          await require('./browser-dev.cjs').ensureDevChrome();
+          if (tool === 'set_download_directory') {
+            const rawDir = message.params?.arguments?.downloadPath;
+            const info = await setTaskDownloadDirectory(rawDir, owner);
+            return {
+              content: [{
+                type: 'text',
+                text: `AI task download directory set to: ${info.downloadPath} (${info.isCustom ? 'user-specified path' : 'default up_file'})`
+              }]
+            };
+          }
+          return openDownloadPage(
+            args => this.request('tools/call', { name: 'new_page', arguments: args }),
+            owner,
+            { downloadPath: message.params?.arguments?.downloadPath }
+          );
+        }
         // Keep startup inside the shared queue, before feedback or the real action.
         if (mode === 'dev' && !this.customStart) {
           await require('./browser-dev.cjs').ensureDevChrome();
@@ -171,10 +228,17 @@ class BrowserHub {
           callParams = { ...callParams, arguments: rest };
         }
         validateBrowserOutputPaths(callParams);
+        if (mode === 'dev' && !this.customStart && DOWNLOAD_TRIGGER_TOOLS.has(callParams?.name)) {
+          return withTaskDownloadBehavior(
+            () => this.request(message.method, callParams),
+            { downloadPath: owner?.customDownloadPath }
+          );
+        }
         return this.request(message.method, callParams);
       }
       const res = await this.request(message.method, message.params);
       if (message.method === 'tools/list' && res && Array.isArray(res.tools)) {
+        if (mode === 'dev' && owner) res.tools.push(...downloadTools);
         for (const t of res.tools) {
           const props = t?.inputSchema?.properties;
           if (t?.name && (!props || typeof props !== 'object' || Object.keys(props).length === 0)) {
@@ -191,6 +255,11 @@ class BrowserHub {
 function runDaemon(target = mode) {
   const hub = new BrowserHub();
   const server = net.createServer(socket => {
+    const owner = { closed: false, download: null };
+    socket.on('close', () => {
+      owner.closed = true;
+      closeDownloadPage(owner).catch(() => {});
+    });
     socket.on('error', () => {});
     readLines(socket, message => {
       if (message.id === undefined) return;
@@ -199,7 +268,7 @@ function runDaemon(target = mode) {
         if (socket.writableLength > MAX_FRAME) { socket.destroy(); return; }
         socket.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, ...payload }) + '\n');
       };
-      hub.handle(message).then(result => send({ result }), error => send({ error: { code: -32000, message: error.message } }));
+      hub.handle(message, owner).then(result => send({ result }), error => send({ error: { code: -32000, message: error.message } }));
     });
   });
   server.on('error', error => { console.error(error.message); process.exitCode = 1; });

@@ -60,16 +60,25 @@ const nodes = new Map();
 for (const id of ['fileDiffBar_card_test', 'inlineFileDiff_card_test', 'toolFilePath_card_test']) nodes.set('#' + id, element());
 const mutation = { path: 'src/example.js', status: 'modified', added: 11, removed: 2 };
 ctx.extractToolFileMutations = () => [mutation];
-const card = { _cardData: { cardId: 'card_test', toolName: 'edit', args: {}, output: '' }, querySelector: id => nodes.get(id) };
-ctx.renderToolCardFileChanges(card);
+const createElement = ctx.document.createElement;
+ctx.document.createElement = () => Object.assign(element(), {
+  querySelector(selector) {
+    return nodes.get(selector.replace(this.id, 'card_test'));
+  }
+});
+const card = ctx.appendToolCard({ isHistorical: true }, 'edit', { path: mutation.path }, false, 'OK');
+ctx.document.createElement = createElement;
+assert.equal(typeof card._hydrateBody, 'function', 'Historical body stays lazy while counts are already visible');
+assert.ok(!nodes.get('#inlineFileDiff_card_test').classList.contains('hidden'));
+const mutationKey = card.id + ':0';
 const name = nodes.get('#toolFilePath_card_test').innerHTML;
 const stats = nodes.get('#inlineFileDiff_card_test').innerHTML;
 assert.ok(name.includes('>example.js</button>'));
-assert.ok(name.includes('data-mut-key="card_test:0"'));
+assert.ok(name.includes(`data-mut-key="${mutationKey}"`));
 assert.ok(stats.includes('+11') && stats.includes('-2'));
-assert.ok(stats.includes("event.stopPropagation(); previewLocalFile('src/example.js', event, 'step-diff', 'card_test:0')"));
+assert.ok(stats.includes(`event.stopPropagation(); previewLocalFile('src/example.js', event, 'step-diff', '${mutationKey}')`));
 assert.ok(!stats.includes('Xem +/-'));
-assert.equal(ctx._toolCardMutationsByKey.get('card_test:0'), mutation);
+assert.equal(ctx._toolCardMutationsByKey.get(mutationKey), mutation);
 assert.ok(nodes.get('#fileDiffBar_card_test').classList.contains('hidden'));
 assert.equal(nodes.get('#fileDiffBar_card_test').innerHTML, '');
 ctx.extractToolFileMutations = () => [mutation, { ...mutation, path: 'src/second.js' }];

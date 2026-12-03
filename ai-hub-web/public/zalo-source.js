@@ -103,9 +103,57 @@
 
   const session = () => typeof currentSessionId === 'undefined' ? null : currentSessionId;
   const workspace = () => typeof currentWorkspace === 'undefined' ? '' : (currentWorkspace || '');
-  const draftKey = () => JSON.stringify([workspace(), session() || (typeof currentDraftSessionKey === 'undefined' ? '' : currentDraftSessionKey)]);
+  const makeDraftKey = (ws = workspace(), sid = (session() || (typeof currentDraftSessionKey === 'undefined' ? '' : currentDraftSessionKey))) => JSON.stringify([String(ws || ''), String(sid || '')]);
+  const draftKey = () => makeDraftKey();
+  const ATTACHMENT_STORAGE_KEY = 'ai_hub_attachment_drafts_v1';
   const attachments = new Map();
   const pendingPastes = new Map();
+  const pendingTasks = new Map();
+
+  function loadPersistedAttachments() {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(ATTACHMENT_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return;
+      for (const [key, listVal] of Object.entries(parsed)) {
+        if (!Array.isArray(listVal) || !listVal.length) continue;
+        const valid = listVal.filter(g => g && typeof g === 'object' && Array.isArray(g.items) && g.items.length > 0 && typeof g.reference === 'string');
+        if (valid.length) attachments.set(key, valid);
+      }
+    } catch (_) {}
+  }
+
+  function persistAttachments() {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const obj = {};
+      const entries = Array.from(attachments.entries()).filter(([, v]) => Array.isArray(v) && v.length > 0).slice(-50);
+      for (const [k, v] of entries) obj[k] = v;
+      if (Object.keys(obj).length) localStorage.setItem(ATTACHMENT_STORAGE_KEY, JSON.stringify(obj));
+      else localStorage.removeItem(ATTACHMENT_STORAGE_KEY);
+    } catch (_) {}
+  }
+
+  function trackPendingTask(key, promise) {
+    let set = pendingTasks.get(key);
+    if (!set) {
+      set = new Set();
+      pendingTasks.set(key, set);
+    }
+    set.add(promise);
+    const cleanup = () => {
+      const current = pendingTasks.get(key);
+      if (!current) return;
+      current.delete(promise);
+      if (!current.size) pendingTasks.delete(key);
+    };
+    promise.then(cleanup, cleanup);
+    return promise;
+  }
+
+  loadPersistedAttachments();
 
   const chips = document.createElement('div');
   chips.id = 'zaloAttachmentChips';
@@ -119,6 +167,7 @@
     const pending = attachments.get(key) || [];
     pending.push(group);
     attachments.set(key, pending);
+    persistAttachments();
     renderChips();
   }
 
@@ -177,6 +226,7 @@
           });
           if (next.length) attachments.set(key, next);
           else attachments.delete(key);
+          persistAttachments();
           renderChips();
         };
         card.appendChild(remove);
@@ -189,18 +239,63 @@
   }
 
   window.zaloComposer = {
-    snapshot() { return (attachments.get(draftKey()) || []).slice(); },
+    getDraftKey() { return draftKey(); },
+    snapshot(key = draftKey()) { return (attachments.get(key) || []).slice(); },
+    hasPending(key = draftKey()) { return (pendingPastes.get(key) || 0) > 0 || (pendingTasks.get(key)?.size || 0) > 0; },
+    async waitPending(key = draftKey()) {
+      for (let i = 0; i < 6; i++) {
+        const tasks = pendingTasks.get(key);
+        if (!tasks || !tasks.size) break;
+        await Promise.allSettled(Array.from(tasks));
+      }
+    },
     context(groups) { return groups.map(x => x.reference).join('\n'); },
-    consume(groups) {
+    consume(groups, key = draftKey()) {
       const refs = new Set(groups.map(x => x.ref));
-      const key = draftKey();
-      const rest = (attachments.get(key) || []).filter(x => !refs.has(x.ref));
-      if (rest.length) attachments.set(key, rest);
-      else attachments.delete(key);
+      const targetKey = key || draftKey();
+      const rest = (attachments.get(targetKey) || []).filter(x => !refs.has(x.ref));
+      if (rest.length) attachments.set(targetKey, rest);
+      else attachments.delete(targetKey);
+      persistAttachments();
       renderChips();
     },
+    migrate(fromWs, fromSession, toWs, toSession) {
+      const fromKey = makeDraftKey(fromWs, fromSession);
+      const toKey = makeDraftKey(toWs, toSession);
+      if (fromKey === toKey) { renderChips(); return; }
+      const fromList = attachments.get(fromKey);
+      if (fromList && fromList.length) {
+        const toList = attachments.get(toKey) || [];
+        const seen = new Set(toList.map(x => x.ref));
+        for (const entry of fromList) {
+          if (!seen.has(entry.ref)) {
+            toList.push(entry);
+            seen.add(entry.ref);
+          }
+        }
+        attachments.set(toKey, toList);
+        attachments.delete(fromKey);
+        persistAttachments();
+      }
+      const fromPending = pendingPastes.get(fromKey) || 0;
+      if (fromPending > 0) {
+        pendingPastes.set(toKey, (pendingPastes.get(toKey) || 0) + fromPending);
+        pendingPastes.delete(fromKey);
+      }
+      const fromTasks = pendingTasks.get(fromKey);
+      if (fromTasks && fromTasks.size) {
+        let toTasks = pendingTasks.get(toKey);
+        if (!toTasks) { toTasks = new Set(); pendingTasks.set(toKey, toTasks); }
+        fromTasks.forEach(t => toTasks.add(t));
+        pendingTasks.delete(fromKey);
+      }
+      renderChips();
+    },
+    sync() { renderChips(); },
     addPaths(paths, label = 'File') { addLocalPathsChip(paths, label); }
   };
+
+  renderChips();
 
   const chipObserver = new MutationObserver(() => { if (renderedKey !== draftKey()) renderChips(); });
   chipObserver.observe(document.getElementById('chatFeed') || document.body, { childList: true });
@@ -224,23 +319,25 @@
     return `anh-dan-${stamp}-${suffix}.${ext}`;
   }
 
-  async function uploadBrowserFiles(fileObjects, sourceLabel = 'Tải lên', key = draftKey(), fromClipboard = false) {
+  function uploadBrowserFiles(fileObjects, sourceLabel = 'Tải lên', key = draftKey(), fromClipboard = false) {
     const listFiles = Array.from(fileObjects || []).filter(Boolean);
-    if (!listFiles.length) return [];
-    const uploaded = [];
-    for (const f of listFiles) {
-      const res = await fetch('/api/attach-upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(fromClipboard ? clipboardFilename(f) : (f.name || 'upload.bin')) },
-        body: f,
-        signal: AbortSignal.timeout(30000)
-      });
-      const data = await res.json();
-      if (!res.ok || data.error) throw new Error(data.error || 'Tải tệp lên thất bại');
-      uploaded.push({ path: data.file.path, name: data.file.name, isDirectory: false });
-    }
-    if (uploaded.length) addLocalPathsChip(uploaded, sourceLabel, key);
-    return uploaded;
+    if (!listFiles.length) return Promise.resolve([]);
+    return trackPendingTask(key, (async () => {
+      const uploaded = [];
+      for (const f of listFiles) {
+        const res = await fetch('/api/attach-upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(fromClipboard ? clipboardFilename(f) : (f.name || 'upload.bin')) },
+          body: f,
+          signal: AbortSignal.timeout(30000)
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) throw new Error(data.error || 'Tải tệp lên thất bại');
+        uploaded.push({ path: data.file.path, name: data.file.name, isDirectory: false });
+      }
+      if (uploaded.length) addLocalPathsChip(uploaded, sourceLabel, key);
+      return uploaded;
+    })());
   }
 
   async function loadLocal(dir) {
@@ -506,24 +603,27 @@
     const key = draftKey();
     pendingPastes.set(key, (pendingPastes.get(key) || 0) + 1);
     renderChips();
-    try {
+    const pasteJob = (async () => {
       try {
-        const res = await fetch('/api/clipboard-files', { method: 'POST', signal: AbortSignal.timeout(4000) });
-        const data = await res.json();
-        if (res.ok && Array.isArray(data.files) && data.files.length > 0) {
-          addLocalPathsChip(data.files, 'Clipboard PC', key);
-          return;
-        }
-      } catch {}
-      if (browserFiles.length) await uploadBrowserFiles(browserFiles, 'Clipboard', key, true);
-    } catch (err) {
-      if (draftKey() === key && typeof showToast === 'function') showToast('Lỗi dán tệp: ' + err.message, 'error');
-    } finally {
-      const remaining = pendingPastes.get(key) - 1;
-      if (remaining) pendingPastes.set(key, remaining);
-      else pendingPastes.delete(key);
-      if (draftKey() === key) renderChips();
-    }
+        try {
+          const res = await fetch('/api/clipboard-files', { method: 'POST', signal: AbortSignal.timeout(4000) });
+          const data = await res.json();
+          if (res.ok && Array.isArray(data.files) && data.files.length > 0) {
+            addLocalPathsChip(data.files, 'Clipboard PC', key);
+            return;
+          }
+        } catch {}
+        if (browserFiles.length) await uploadBrowserFiles(browserFiles, 'Clipboard', key, true);
+      } catch (err) {
+        if (draftKey() === key && typeof showToast === 'function') showToast('Lỗi dán tệp: ' + err.message, 'error');
+      } finally {
+        const remaining = (pendingPastes.get(key) || 1) - 1;
+        if (remaining > 0) pendingPastes.set(key, remaining);
+        else pendingPastes.delete(key);
+        if (draftKey() === key) renderChips();
+      }
+    })();
+    return trackPendingTask(key, pasteJob);
   });
 
   window.openZaloSource = (initialMode) => {

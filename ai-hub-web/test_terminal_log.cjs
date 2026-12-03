@@ -112,5 +112,64 @@ const { findLogPath, findLogPaths, readLogTail, readCommandLog } = require('./te
   await settle();
   assert.ok(nodes.get('liveTerminalOutput').textContent.includes('run.log'));
   nonLogCtx.stopLiveTerminalWatch();
+  // Test smart auto-scroll preservation when user scrolls up during live polling
+  const scrollListeners = {};
+  const scrollPre = {
+    style: {},
+    scrollTop: 500,
+    scrollHeight: 600,
+    clientHeight: 100,
+    textContent: '',
+    addEventListener(name, fn) { scrollListeners[name] = fn; },
+    remove() { nodes.delete(this.id); }
+  };
+  let pollLineCount = 1;
+  const scrollCtx = vm.createContext({
+    document: {
+      hidden: false,
+      getElementById: id => id === 'cardScroll' ? card : nodes.get(id),
+      createElement: () => scrollPre,
+      addEventListener() {}
+    },
+    window: { addEventListener() {}, innerHeight: 800 },
+    currentSessionId: 'session',
+    terminalLogsFeed: feed,
+    terminalAutoScroll: true,
+    terminalDrawer: { style: {}, appendChild(pre) { nodes.set(pre.id, pre); } },
+    toggleTerminalDrawer() {},
+    AbortController,
+    URLSearchParams,
+    setTimeout(fn, delay) { timers.set(++timerId, { fn, delay }); return timerId; },
+    clearTimeout(id) { timers.delete(id); },
+    async fetch() {
+      return {
+        ok: true,
+        json: async () => ({
+          version: 'v' + (++pollLineCount),
+          running: true,
+          hasLogFile: true,
+          text: 'line ' + pollLineCount,
+          file: 'build.log'
+        })
+      };
+    }
+  });
+  vm.runInContext(html.slice(html.indexOf('    let liveTerminalWatch = null;'), html.indexOf('    function toggleTerminalDrawer(forceState)')), scrollCtx);
+  scrollCtx.openToolTerminal('cardScroll');
+  await settle();
+  assert.equal(scrollPre.scrollTop, 600, 'Initial render follows bottom');
+  // User wheels up to inspect earlier lines
+  scrollPre.scrollTop = 120;
+  scrollListeners.wheel?.({ deltaY: -120 });
+  assert.equal(scrollCtx.terminalAutoScroll, false, 'Wheeling up pauses auto-scroll');
+  const nextTimer = [...timers.values()].pop();
+  timers.clear();
+  await nextTimer.fn();
+  assert.equal(scrollPre.scrollTop, 120, 'Subsequent poll preserves upward scroll position');
+  // User scrolls back to bottom
+  scrollPre.scrollTop = 500;
+  scrollListeners.scroll?.();
+  assert.equal(scrollCtx.terminalAutoScroll, true, 'Scrolling back to bottom resumes auto-scroll');
+  scrollCtx.stopLiveTerminalWatch();
   console.log('Terminal log tests passed');
 })().catch(err => { console.error(err); process.exitCode = 1; });

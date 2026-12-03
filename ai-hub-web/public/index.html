@@ -978,7 +978,10 @@
     #terminalDrawer { overflow: hidden; }
     #terminalDrawer[hidden], #terminalLogsFeed.hidden { display: none !important; }
     #liveTerminalOutput { min-height: 0; min-width: 0; flex: 1 1 0%; }
+    #embeddedTerminal { min-height: 0; min-width: 0; flex: 1 1 0%; }
     #terminalLogsFeed, #liveTerminalOutput { color: #e2e8f0; }
+    #terminalLogsFeed, #liveTerminalOutput { touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+    #embeddedTerminal .xterm, #embeddedTerminal .xterm-viewport, #embeddedTerminal .xterm-scrollable-element, #embeddedTerminal .xterm-screen { touch-action: none; }
     #terminalLogsFeed .text-zinc-600 { color: #94a3b8; }
     .ai-content-body, .markdown-body, .user-bubble { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
     .markdown-body pre { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -2868,9 +2871,9 @@
             <span id="kiroContextBannerText" class="truncate sm:whitespace-normal font-medium">Phiên Kiro đang dài (không có prompt cache, dễ chạm 429).</span>
           </div>
           <div class="flex items-center gap-1 shrink-0">
-            <button type="button" onclick="newSession()" class="px-2 py-0.5 rounded-md border text-[10.5px] font-semibold hover:bg-blue-600 hover:text-white transition-colors"
+            <button type="button" onclick="summarizeAndSwitchKiroSession(this)" class="px-2 py-0.5 rounded-md border text-[10.5px] font-semibold hover:bg-blue-600 hover:text-white transition-colors disabled:opacity-60"
                     style="background: var(--bg-card); border-color: var(--border); color: var(--text-main);"
-                    title="Tạo phiên mới để giảm tải context về ban đầu">✨ Phiên mới</button>
+                    title="Dùng Kiro Sonnet tóm tắt lịch sử gần đây vào bản nháp phiên mới">Tóm tắt và chuyển phiên</button>
             <button type="button" onclick="selectModel('ag/gemini-4-neon-medium')" class="px-2 py-0.5 rounded-md border text-[10.5px] font-semibold hover:bg-emerald-600 hover:text-white transition-colors"
                     style="background: var(--bg-card); border-color: var(--border); color: var(--text-main);"
                     title="Chuyển sang Gemini Neon (có prompt cache ~96%, rất ít chạm 429)">⚡ Gemini Neon</button>
@@ -9525,6 +9528,9 @@
       currentDraftSessionKey = targetKey;
       if (typeof currentDraftWorkspace !== 'undefined') currentDraftWorkspace = targetWs;
       autoResizeTextarea(false);
+      if (typeof window !== 'undefined' && window.zaloComposer && typeof window.zaloComposer.sync === 'function') {
+        window.zaloComposer.sync();
+      }
     }
 
     let _faviconRefreshTimer = null;
@@ -10040,6 +10046,44 @@
       banner.classList.remove('hidden');
     }
 
+    async function summarizeAndSwitchKiroSession(button) {
+      if (button.disabled || !currentSessionId) return;
+      const sessionId = currentSessionId;
+      const workspace = currentWorkspace;
+      const model = currentSelectedModel;
+      const viewVersion = sessionViewVersion;
+      const label = button.textContent;
+      const isCurrentView = () => viewVersion === sessionViewVersion &&
+        currentSessionId === sessionId && currentWorkspace === workspace;
+      button.disabled = true;
+      button.textContent = 'Đang tóm tắt…';
+      try {
+        const response = await fetch('/api/session/kiro-handoff?id=' + encodeURIComponent(sessionId), {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          signal: sessionHistoryAbort?.signal
+        });
+        const data = await response.json();
+        if (!isCurrentView()) return;
+        if (!response.ok || typeof data.summary !== 'string' || !data.summary.trim()) {
+          const message = data.error === 'session_running'
+            ? 'Chờ lượt chạy hiện tại kết thúc rồi thử lại.'
+            : 'Không tạo được bản tóm tắt. Phiên hiện tại vẫn được giữ nguyên.';
+          showToast(message, 'error');
+          return;
+        }
+        newSession();
+        setSessionModel(currentDraftSessionKey, model, true);
+        applySessionModelSelection(model);
+        promptInput.value = data.summary.trim();
+        autoResizeTextarea();
+      } catch (_) {
+        if (isCurrentView()) showToast('Không tạo được bản tóm tắt. Phiên hiện tại vẫn được giữ nguyên.', 'error');
+      } finally {
+        button.disabled = false;
+        button.textContent = label;
+      }
+    }
+
     function dismissKiroContextBanner() {
       const sess = currentSessionId && Array.isArray(allSessionsCache)
         ? allSessionsCache.find(s => s.id === currentSessionId || (s.tempName && s.tempName === currentSessionId))
@@ -10528,14 +10572,21 @@
       const sendLabel = sendBtn.querySelector('span');
       const qCount = Array.isArray(currentServerQueuedPrompts) ? currentServerQueuedPrompts.length : 0;
       const hasText = Boolean(promptInput && typeof promptInput.value === 'string' && promptInput.value.trim().length > 0);
-      const hasAttachment = Boolean(typeof window !== 'undefined' && window.zaloComposer && typeof window.zaloComposer.snapshot === 'function' && window.zaloComposer.snapshot().length > 0);
+      const hasAttachment = Boolean(
+        typeof window !== 'undefined' &&
+        window.zaloComposer &&
+        (
+          (typeof window.zaloComposer.snapshot === 'function' && window.zaloComposer.snapshot().length > 0) ||
+          (typeof window.zaloComposer.hasPending === 'function' && window.zaloComposer.hasPending())
+        )
+      );
       const isEmptyInput = !hasText && !hasAttachment;
       sendBtn.classList.remove('hidden');
       if (editingServerQueueId) {
         const editIdx = currentServerQueuedPrompts.findIndex(x => x && x.id === editingServerQueueId);
         const posLabel = editIdx >= 0 ? `#${editIdx + 1}` : '';
         const isPausedOnThis = editIdx === 0 && (!isGenerating || currentQueuePausedForEdit);
-        const shouldDisableEditSave = !hasText;
+        const shouldDisableEditSave = isEmptyInput;
         sendBtn.disabled = shouldDisableEditSave;
         sendBtn.classList.toggle('opacity-50', shouldDisableEditSave);
         sendBtn.classList.toggle('cursor-not-allowed', shouldDisableEditSave);
@@ -10873,18 +10924,27 @@
     window.saveEditedServerQueuedPrompt = async function() {
       if (!editingServerQueueId || !currentSessionId || isQueueActionInFlight) return;
       const targetQueueId = editingServerQueueId;
-      const rawPrompt = (promptInput ? promptInput.value : '').trim();
+      isQueueActionInFlight = true;
+      const editAttachmentKey = window.zaloComposer?.getDraftKey ? window.zaloComposer.getDraftKey() : undefined;
+      if (window.zaloComposer && typeof window.zaloComposer.waitPending === 'function') {
+        try { await window.zaloComposer.waitPending(editAttachmentKey); } catch (_) {}
+      }
+      const editAttachments = window.zaloComposer ? window.zaloComposer.snapshot(editAttachmentKey) : [];
+      const editContext = editAttachments.length ? window.zaloComposer.context(editAttachments) : '';
+      const baseRawPrompt = (promptInput ? promptInput.value : '').trim();
+      const rawPrompt = baseRawPrompt || (editAttachments.length ? 'Hãy kiểm tra tệp đính kèm.' : '');
       if (!rawPrompt) {
+        isQueueActionInFlight = false;
         showToast('Vui lòng nhập nội dung câu hỏi cho hàng đợi (hoặc xóa mục này).', 'warning');
         if (promptInput) promptInput.focus();
         return;
       }
-      isQueueActionInFlight = true;
+      const promptWithAttachments = rawPrompt + (editContext ? '\n\n' + editContext : '');
       const formattedAgentPrompt = (currentAgentMode === 'chat'
-        ? '[Yêu cầu: Hãy tư vấn, giải thích và viết code minh họa chi tiết, không tự ý sửa đổi file trong dự án trừ khi được yêu cầu]\n\n' + rawPrompt
+        ? '[Yêu cầu: Hãy tư vấn, giải thích và viết code minh họa chi tiết, không tự ý sửa đổi file trong dự án trừ khi được yêu cầu]\n\n' + promptWithAttachments
         : (currentAgentMode === 'architect'
-          ? '[Yêu cầu: Đóng vai trò Kiến trúc sư phần mềm, đánh giá cấu trúc hệ thống, phân tích hiệu năng, bảo mật và khả năng mở rộng]\n\n' + rawPrompt
-          : rawPrompt));
+          ? '[Yêu cầu: Đóng vai trò Kiến trúc sư phần mềm, đánh giá cấu trúc hệ thống, phân tích hiệu năng, bảo mật và khả năng mở rộng]\n\n' + promptWithAttachments
+          : promptWithAttachments));
       try {
         const res = await fetch('/api/session/queue/update', {
           method: 'POST',
@@ -10905,6 +10965,7 @@
           if (Array.isArray(data.queuedPrompts)) renderServerPromptQueue(data.queuedPrompts, data);
           return;
         }
+        if (editAttachments.length && window.zaloComposer) window.zaloComposer.consume(editAttachments, editAttachmentKey);
         exitQueueEditingLocalState(true);
         if (Array.isArray(data.queuedPrompts)) {
           renderServerPromptQueue(data.queuedPrompts, data);
@@ -10964,6 +11025,67 @@
       }
     });
 
+    let lastAttachedQueuedTurn = { id: null, at: 0 };
+
+    async function attachServerQueuedTurn(turnData = {}) {
+      const targetSessionId = turnData.sessionId || currentSessionId;
+      if (!targetSessionId) return false;
+      const isCurrentSession = currentSessionId && (
+        currentSessionId === targetSessionId ||
+        (turnData.tempName && currentSessionId === turnData.tempName)
+      );
+      if (!isCurrentSession) return false;
+
+      const queueItemId = turnData.queueItemId || null;
+      if (queueItemId && lastAttachedQueuedTurn.id === queueItemId && (Date.now() - lastAttachedQueuedTurn.at) < 15000) {
+        return true;
+      }
+      if (queueItemId) {
+        lastAttachedQueuedTurn = { id: queueItemId, at: Date.now() };
+      }
+
+      if (targetSessionId && currentSessionId !== targetSessionId) {
+        currentSessionId = targetSessionId;
+        updateSessionUrl(currentSessionId, true);
+      }
+
+      const viewVersion = sessionViewVersion;
+      if (isGenerating) {
+        const activeStream = window.activeChatEventSource;
+        if (typeof activeStream?._closeAndDone === 'function') {
+          try { activeStream._closeAndDone(); } catch (_) {}
+        }
+        await Promise.resolve();
+        await Promise.resolve();
+        for (let attempt = 0; attempt < 25 && isGenerating && viewVersion === sessionViewVersion; attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        if (viewVersion !== sessionViewVersion) return false;
+        if (isGenerating) {
+          detachActiveStream();
+        }
+      }
+      if (viewVersion !== sessionViewVersion) return false;
+      if (!isGenerating) {
+        const promptText = turnData.prompt || '';
+        if (promptText) {
+          appendUserMessage(promptText);
+        }
+        reconnectRunningSession(
+          targetSessionId,
+          {
+            prompt: promptText,
+            model: turnData.model,
+            cwd: turnData.cwd || currentWorkspace,
+            startTime: turnData.timestamp || Date.now()
+          },
+          currentSessionTitle?.innerText || targetSessionId
+        );
+        return true;
+      }
+      return false;
+    }
+
     window.runServerQueuedPromptNow = async function(queueId) {
       closeQueueItemActionCard();
       if (!currentSessionId || !queueId || isQueueActionInFlight) return;
@@ -10985,7 +11107,7 @@
           body: JSON.stringify(payload)
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) {
+        if (!res.ok || !data.ok || !data.started) {
           showToast(data.error || 'Không thể chạy ngay hàng đợi này', 'error');
           if (Array.isArray(data.queuedPrompts)) renderServerPromptQueue(data.queuedPrompts, data);
           return;
@@ -10996,6 +11118,15 @@
         if (Array.isArray(data.queuedPrompts)) {
           renderServerPromptQueue(data.queuedPrompts, data);
         }
+        await attachServerQueuedTurn({
+          sessionId: data.sessionId || currentSessionId,
+          tempName: data.tempName || null,
+          queueItemId: data.startedItem?.id || queueId,
+          prompt: data.startedItem?.prompt || '',
+          model: data.startedItem?.model || '',
+          cwd: data.startedItem?.cwd || currentWorkspace,
+          timestamp: data.startedItem?.timestamp || Date.now()
+        });
         showToast('Đã dừng lượt hiện tại và chạy ngay câu hỏi trong hàng đợi!', 'success');
       } catch (err) {
         showToast('Lỗi chạy ngay hàng đợi: ' + err.message, 'error');
@@ -11290,6 +11421,88 @@
     // TERMINAL DRAWER CONTROLS
     let liveTerminalWatch = null;
 
+    function isElementNearBottom(el, threshold = 28) {
+      if (!el) return true;
+      const scrollHeight = Number(el.scrollHeight) || 0;
+      const clientHeight = Number(el.clientHeight) || 0;
+      const scrollTop = Number(el.scrollTop) || 0;
+      if (scrollHeight <= clientHeight + 2) return true;
+      return (scrollHeight - scrollTop - clientHeight) <= threshold;
+    }
+
+    function syncTerminalAutoScrollButton(state) {
+      if (typeof state === 'boolean') terminalAutoScroll = state;
+      const btn = document.getElementById('termAutoScrollBtn');
+      if (btn) {
+        btn.innerText = terminalAutoScroll ? 'Auto-scroll: ON' : 'Auto-scroll: OFF';
+        btn.className = terminalAutoScroll ? 'px-1.5 py-0.5 rounded hover:bg-[var(--bg-hover)] text-[11px] text-emerald-400' : 'px-1.5 py-0.5 rounded hover:bg-[var(--bg-hover)] text-[11px] text-amber-400';
+      }
+    }
+    window.syncTerminalAutoScrollButton = syncTerminalAutoScrollButton;
+
+    function attachSmartTerminalScroll(el) {
+      if (!el || typeof el.addEventListener !== 'function' || el._smartScrollBound) return;
+      el._smartScrollBound = true;
+      let touchStartY = null;
+      el.addEventListener('touchstart', (e) => {
+        if (e.touches && e.touches.length === 1) {
+          touchStartY = e.touches[0].clientY;
+        }
+      }, { passive: true });
+      el.addEventListener('touchmove', (e) => {
+        if (touchStartY === null || !e.touches || e.touches.length !== 1) return;
+        const dy = e.touches[0].clientY - touchStartY;
+        // Finger dragging down (dy > 6) scrolls content UP to older lines
+        if (dy > 6 && terminalAutoScroll) {
+          syncTerminalAutoScrollButton(false);
+        } else if (dy < -6 && !terminalAutoScroll && isElementNearBottom(el)) {
+          syncTerminalAutoScrollButton(true);
+        }
+      }, { passive: true });
+      el.addEventListener('touchend', () => {
+        touchStartY = null;
+      }, { passive: true });
+      el.addEventListener('wheel', (e) => {
+        if (e.deltaY < 0 && terminalAutoScroll) {
+          syncTerminalAutoScrollButton(false);
+        } else if (e.deltaY > 0 && !terminalAutoScroll) {
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+              if (isElementNearBottom(el)) syncTerminalAutoScrollButton(true);
+            });
+          } else if (isElementNearBottom(el)) {
+            syncTerminalAutoScrollButton(true);
+          }
+        }
+      }, { passive: true });
+      el.addEventListener('scroll', () => {
+        if (el._programmaticScroll) return;
+        const nearBottom = isElementNearBottom(el);
+        if (!nearBottom && terminalAutoScroll) {
+          syncTerminalAutoScrollButton(false);
+        } else if (nearBottom && !terminalAutoScroll) {
+          syncTerminalAutoScrollButton(true);
+        }
+      }, { passive: true });
+    }
+    attachSmartTerminalScroll(terminalLogsFeed);
+
+    function updateScrollableTerminalContent(el, nextText, isFirstRender = false) {
+      if (!el) return;
+      const prevTop = Number(el.scrollTop) || 0;
+      const shouldFollow = terminalAutoScroll && (isFirstRender || isElementNearBottom(el));
+      if (el.textContent !== nextText) {
+        el.textContent = nextText;
+      }
+      el._programmaticScroll = true;
+      if (shouldFollow) {
+        el.scrollTop = el.scrollHeight;
+      } else {
+        el.scrollTop = prevTop;
+      }
+      el._programmaticScroll = false;
+    }
+
     function stopLiveTerminalWatch() {
       window.HubLiveTerminal?.close();
       const watch = liveTerminalWatch;
@@ -11322,6 +11535,7 @@
       let args = card._cardData.args;
       if (typeof args === 'string') { try { args = JSON.parse(args); } catch { args = { command: args }; } }
       const command = args?.command || '';
+      syncTerminalAutoScrollButton(true);
       toggleTerminalDrawer(true);
       const pre = document.createElement('pre');
       pre.id = 'liveTerminalOutput';
@@ -11329,9 +11543,11 @@
       // Terminal backgrounds stay dark in every theme, independently of page text colors.
       pre.style.color = '#e2e8f0';
       pre.textContent = '$ ' + command + '\n\n' + (String(card._cardData.output || '').slice(-65536) || '[Dang cho ket qua lenh...]');
+      attachSmartTerminalScroll(pre);
       terminalLogsFeed.classList.add('hidden');
       terminalDrawer.appendChild(pre);
-      const watch = { sessionId: currentSessionId, timer: null, controller: null, busy: false, version: '', delay: 2000, finished: false };
+      if (terminalAutoScroll) pre.scrollTop = pre.scrollHeight;
+      const watch = { sessionId: currentSessionId, timer: null, controller: null, busy: false, version: '', delay: 2000, finished: false, renderedOnce: false };
       liveTerminalWatch = watch;
       const getCardOutput = () => String(card._cardData?.output || '').slice(-65536);
       const isCardRunning = () => !!card.querySelector('.animate-pulse');
@@ -11353,29 +11569,32 @@
           const bestOutput = serverOutput || cardOutput;
           watch.version = data.version || '';
           watch.delay = data.unchanged ? Math.min(watch.delay * 1.5, 10000) : 2000;
+          const isFirst = !watch.renderedOnce;
+          watch.renderedOnce = true;
           if (hasLogFile && data.waiting) {
-            pre.textContent = '$ ' + command + '\n\n[Đang chờ tạo file log: ' + (data.file || '...') + ']' +
+            const nextText = '$ ' + command + '\n\n[Đang chờ tạo file log: ' + (data.file || '...') + ']' +
               (bestOutput ? '\n\n--- Output hiện có ---\n' + bestOutput : '');
-            if (terminalAutoScroll) pre.scrollTop = pre.scrollHeight;
+            updateScrollableTerminalContent(pre, nextText, isFirst);
             again = !!(data.running || isCardRunning());
             watch.finished = !again;
           } else if (hasLogFile) {
             if (!data.unchanged) {
-              pre.textContent = '$ ' + command + '\n\n' + (data.file || '') + (data.modified ? '\nUpdated: ' + data.modified : '') + '\n\n' + (data.text || '');
-              if (terminalAutoScroll) pre.scrollTop = pre.scrollHeight;
+              const nextText = '$ ' + command + '\n\n' + (data.file || '') + (data.modified ? '\nUpdated: ' + data.modified : '') + '\n\n' + (data.text || '');
+              updateScrollableTerminalContent(pre, nextText, isFirst);
             }
             again = !!data.running;
             watch.finished = !again;
           } else {
             const runningNow = !!(data.running || isCardRunning());
+            let nextText;
             if (bestOutput) {
-              pre.textContent = '$ ' + command + '\n\n' + bestOutput;
+              nextText = '$ ' + command + '\n\n' + bestOutput;
             } else if (runningNow) {
-              pre.textContent = '$ ' + command + '\n\n[Lenh dang chay. Terminal chi xem output, khong chay lai lenh.]\n[Lenh nay khong ghi file log truc tiep; stdout/stderr chi co khi tool tra ket qua. Lenh dung -q/--quiet co the im lang rat lau.]';
+              nextText = '$ ' + command + '\n\n[Lenh dang chay. Terminal chi xem output, khong chay lai lenh.]\n[Lenh nay khong ghi file log truc tiep; stdout/stderr chi co khi tool tra ket qua. Lenh dung -q/--quiet co the im lang rat lau.]';
             } else {
-              pre.textContent = '$ ' + command + '\n\n[Lệnh đã hoàn thành — không có dữ liệu stdout/stderr]';
+              nextText = '$ ' + command + '\n\n[Lệnh đã hoàn thành — không có dữ liệu stdout/stderr]';
             }
-            if (terminalAutoScroll) pre.scrollTop = pre.scrollHeight;
+            updateScrollableTerminalContent(pre, nextText, isFirst);
             again = runningNow;
             watch.finished = !again;
           }
@@ -11384,14 +11603,17 @@
           watch.delay = Math.min(watch.delay * 2, 15000);
           const fallbackOutput = getCardOutput();
           const runningNow = isCardRunning();
+          let nextText;
           if (fallbackOutput) {
-            pre.textContent = '$ ' + command + '\n\n' + fallbackOutput +
+            nextText = '$ ' + command + '\n\n' + fallbackOutput +
               (runningNow ? '\n\n[Đang chờ cập nhật live stream: ' + err.message + ']' : '');
           } else if (runningNow) {
-            pre.textContent = '$ ' + command + '\n\n[Lenh dang chay. Terminal chi xem output, khong chay lai lenh.]\n[Lenh nay khong ghi file log truc tiep; stdout/stderr chi co khi tool tra ket qua. Lenh dung -q/--quiet co the im lang rat lau.]';
+            nextText = '$ ' + command + '\n\n[Lenh dang chay. Terminal chi xem output, khong chay lai lenh.]\n[Lenh nay khong ghi file log truc tiep; stdout/stderr chi co khi tool tra ket qua. Lenh dung -q/--quiet co the im lang rat lau.]';
           } else {
-            pre.textContent = '$ ' + command + '\n\n[Không có dữ liệu output được lưu cho lệnh này]';
+            nextText = '$ ' + command + '\n\n[Không có dữ liệu output được lưu cho lệnh này]';
           }
+          updateScrollableTerminalContent(pre, nextText, !watch.renderedOnce);
+          watch.renderedOnce = true;
           again = runningNow;
           watch.finished = !again;
         } finally {
@@ -11451,12 +11673,20 @@
     }
 
     function toggleTerminalAutoScroll() {
-      terminalAutoScroll = !terminalAutoScroll;
-      const btn = document.getElementById('termAutoScrollBtn');
-      if (btn) {
-        btn.innerText = terminalAutoScroll ? 'Auto-scroll: ON' : 'Auto-scroll: OFF';
-        btn.className = terminalAutoScroll ? 'px-1.5 py-0.5 rounded hover:bg-[var(--bg-hover)] text-[11px] text-emerald-400' : 'px-1.5 py-0.5 rounded hover:bg-[var(--bg-hover)] text-[11px] text-zinc-500';
+      syncTerminalAutoScrollButton(!terminalAutoScroll);
+      if (terminalAutoScroll) {
+        const livePre = document.getElementById('liveTerminalOutput');
+        if (livePre) {
+          livePre._programmaticScroll = true;
+          livePre.scrollTop = livePre.scrollHeight;
+          livePre._programmaticScroll = false;
+        } else if (terminalLogsFeed && !terminalLogsFeed.classList.contains('hidden')) {
+          terminalLogsFeed._programmaticScroll = true;
+          terminalLogsFeed.scrollTop = terminalLogsFeed.scrollHeight;
+          terminalLogsFeed._programmaticScroll = false;
+        }
       }
+      window.HubLiveTerminal?.setAutoScroll?.(terminalAutoScroll);
     }
 
     let _lastTerminalTextSpan = null;
@@ -11469,8 +11699,14 @@
       showToast('Đã dọn sạch màn hình terminal log', 'info', 1200);
     }
 
+    function getActiveTerminalText() {
+      const ptyText = window.HubLiveTerminal?.getText?.();
+      if (typeof ptyText === 'string' && ptyText.length > 0) return ptyText;
+      return document.getElementById('liveTerminalOutput')?.textContent ?? terminalLogsFeed.innerText;
+    }
+
     function copyTerminalLogs() {
-      const text = document.getElementById('liveTerminalOutput')?.textContent ?? terminalLogsFeed.innerText;
+      const text = getActiveTerminalText();
       window.writeTextToClipboard(text).then(() => {
         soundEffects.playBop();
         showToast('Đã sao chép toàn bộ logs vào clipboard', 'success');
@@ -11480,7 +11716,7 @@
     }
 
     function downloadTerminalLogs() {
-      const text = document.getElementById('liveTerminalOutput')?.textContent ?? terminalLogsFeed.innerText;
+      const text = getActiveTerminalText();
       if (!text || text.includes('Logs cleared.')) {
         showToast('Không có log để tải xuống', 'warning');
         return;
@@ -11530,13 +11766,16 @@
 
     function appendTerminalLog(type, content) {
       const isClosed = !terminalDrawer.style.height || terminalDrawer.style.height === '0px';
+      const shouldFollow = !isClosed && terminalAutoScroll && isElementNearBottom(terminalLogsFeed);
       if (type === 'text' && _lastTerminalTextSpan && _lastTerminalTextSpan.isConnected && _lastTerminalTextSpan.textContent.length < 2000) {
         _lastTerminalTextSpan.textContent += content;
         if (terminalLogEntries.length > 0) {
           terminalLogEntries[terminalLogEntries.length - 1] += content;
         }
-        if (!isClosed && terminalAutoScroll) {
+        if (shouldFollow) {
+          terminalLogsFeed._programmaticScroll = true;
           terminalLogsFeed.scrollTop = terminalLogsFeed.scrollHeight;
+          terminalLogsFeed._programmaticScroll = false;
         }
         return;
       }
@@ -11585,8 +11824,10 @@
         terminalLogsFeed.removeChild(terminalLogsFeed.firstElementChild);
       }
 
-      if (!isClosed && terminalAutoScroll) {
+      if (shouldFollow) {
+        terminalLogsFeed._programmaticScroll = true;
         terminalLogsFeed.scrollTop = terminalLogsFeed.scrollHeight;
+        terminalLogsFeed._programmaticScroll = false;
       }
 
       if (isClosed) {
@@ -12042,28 +12283,20 @@
             const isCurrentSession = currentSessionId && (currentSessionId === data.sessionId || currentSessionId === data.tempName);
 
             if (isCurrentSession) {
-              if (data.sessionId && currentSessionId !== data.sessionId) {
-                currentSessionId = data.sessionId;
-                updateSessionUrl(currentSessionId, true);
-              }
-              if (isGenerating && data.fromServerQueue) {
-                const activeStream = window.activeChatEventSource;
-                if (typeof activeStream?._closeAndDone === 'function') {
-                  try { activeStream._closeAndDone(); } catch (_) {}
+              if (data.fromServerQueue) {
+                await attachServerQueuedTurn(data);
+              } else {
+                if (data.sessionId && currentSessionId !== data.sessionId) {
+                  currentSessionId = data.sessionId;
+                  updateSessionUrl(currentSessionId, true);
                 }
-                const viewVersion = sessionViewVersion;
-                // Let the previous stream's cleanup finish before creating a new one.
-                await Promise.resolve();
-                if (viewVersion !== sessionViewVersion) return;
-              }
-              if (!isGenerating) {
-                const { hasPrompt, promptText } = data.fromServerQueue
-                  ? { hasPrompt: false, promptText: data.prompt }
-                  : prepareRunningSessionHistoryItems(currentSessionHistoryItems, data);
-                if (!hasPrompt && promptText) {
-                  appendUserMessage(promptText);
+                if (!isGenerating) {
+                  const { hasPrompt, promptText } = prepareRunningSessionHistoryItems(currentSessionHistoryItems, data);
+                  if (!hasPrompt && promptText) {
+                    appendUserMessage(promptText);
+                  }
+                  reconnectRunningSession(data.sessionId, { prompt: promptText, model: data.model, cwd: data.cwd, startTime: data.timestamp }, currentSessionTitle?.innerText || data.sessionId);
                 }
-                reconnectRunningSession(data.sessionId, { prompt: promptText, model: data.model, cwd: data.cwd, startTime: data.timestamp }, currentSessionTitle?.innerText || data.sessionId);
               }
             } else {
               loadWorkspaceTree();
@@ -12100,7 +12333,11 @@
               }
             }
             if (data.tempName && currentSessionId === data.tempName && data.sessionId) {
+              const prevSid = currentSessionId;
               currentSessionId = data.sessionId;
+              if (window.zaloComposer && typeof window.zaloComposer.migrate === 'function') {
+                window.zaloComposer.migrate(currentWorkspace, prevSid, currentWorkspace, currentSessionId);
+              }
               updateSessionUrl(currentSessionId, true);
             }
             // The global completion event also closes a stream that missed its finish event.
@@ -12109,7 +12346,7 @@
               if (typeof activeStream?._closeAndDone === 'function') activeStream._closeAndDone();
             }
             const justCompletedStreaming = (lastStreamedTurnSessionId === data.sessionId && (Date.now() - lastTurnCompletedAt) < 10000);
-            if (data.sessionId && currentSessionId === data.sessionId && !isGenerating && !justCompletedStreaming) {
+            if (data.sessionId && currentSessionId === data.sessionId && !isGenerating && !justCompletedStreaming && !data.hasQueuedNext) {
               selectSession(currentSessionId, currentSessionTitle?.innerText, currentWorkspace, false);
             }
           } catch (_) {}
@@ -15042,12 +15279,9 @@
           if (expand) expand.classList.remove('hidden');
         }
         card._hydrateBody = null;
-        renderToolCardFileChanges(card, isError);
       };
-      if (!container.isHistorical) {
-        card._hydrateBody();
-        if (!isRunning) renderToolCardFileChanges(card, isError);
-      }
+      if (!container.isHistorical) card._hydrateBody();
+      if (!isRunning) renderToolCardFileChanges(card, isError);
 
       return card;
     }
@@ -15485,7 +15719,14 @@
           appendToolDoneNotice(aiContainer);
         }
         const resolvedSessionId = data.session_id || data.sessionId;
-        if (resolvedSessionId && resolvedSessionId !== currentSessionId) { currentSessionId = resolvedSessionId; updateSessionUrl(currentSessionId, true); }
+        if (resolvedSessionId && resolvedSessionId !== currentSessionId) {
+          const prevSid = currentSessionId;
+          currentSessionId = resolvedSessionId;
+          if (window.zaloComposer && typeof window.zaloComposer.migrate === 'function') {
+            window.zaloComposer.migrate(currentWorkspace, prevSid, currentWorkspace, currentSessionId);
+          }
+          updateSessionUrl(currentSessionId, true);
+        }
         if (Array.isArray(data.sessionFileChanges) && data.sessionFileChanges.length > 0) {
           applySessionFileChangesBatch(data.sessionFileChanges);
         }
@@ -15807,7 +16048,15 @@
         await saveEditedServerQueuedPrompt();
         return;
       }
-      const zaloAttachments = !hasOverride && window.zaloComposer ? window.zaloComposer.snapshot() : [];
+      const sendViewVersion = sessionViewVersion;
+      const attachmentDraftKey = (!hasOverride && window.zaloComposer && typeof window.zaloComposer.getDraftKey === 'function')
+        ? window.zaloComposer.getDraftKey()
+        : undefined;
+      if (!hasOverride && window.zaloComposer && typeof window.zaloComposer.waitPending === 'function') {
+        try { await window.zaloComposer.waitPending(attachmentDraftKey); } catch (_) {}
+        if (sendViewVersion !== sessionViewVersion) return;
+      }
+      const zaloAttachments = !hasOverride && window.zaloComposer ? window.zaloComposer.snapshot(attachmentDraftKey) : [];
       const rawPrompt = (hasOverride ? opts.promptOverride : promptInput.value).trim();
       const prompt = rawPrompt || (zaloAttachments.length ? 'Hãy kiểm tra tệp đính kèm.' : '');
       if (!prompt) return;
@@ -15975,7 +16224,7 @@
         }
 
         const chatMeta = await res.json();
-        if (aiContainer.viewVersion === sessionViewVersion && zaloAttachments.length) window.zaloComposer.consume(zaloAttachments);
+        if (zaloAttachments.length && window.zaloComposer) window.zaloComposer.consume(zaloAttachments, attachmentDraftKey);
         if (aiContainer.viewVersion !== sessionViewVersion) {
           loadWorkspaceTree();
           return;
@@ -15990,9 +16239,13 @@
         if (chatMeta.sessionId && chatMeta.sessionId !== currentSessionId) {
           const prevDraftKey = currentDraftSessionKey;
           const prevDraftWs = currentDraftWorkspace || currentWorkspace;
+          const prevSessionOrDraft = currentSessionId || prevDraftKey;
           currentSessionId = chatMeta.sessionId;
           currentDraftSessionKey = String(chatMeta.sessionId).trim();
           currentDraftWorkspace = currentWorkspace;
+          if (window.zaloComposer && typeof window.zaloComposer.migrate === 'function') {
+            window.zaloComposer.migrate(prevDraftWs, prevSessionOrDraft, currentWorkspace, currentDraftSessionKey);
+          }
           if (prevDraftKey && prevDraftKey !== currentDraftSessionKey) {
             const pendingTypedWhileStarting = promptInput ? promptInput.value : '';
             setSessionDraft(prevDraftKey, '', prevDraftWs);

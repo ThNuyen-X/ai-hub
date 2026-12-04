@@ -2873,11 +2873,11 @@
           <div class="flex items-center gap-1 shrink-0">
             <button type="button" onclick="summarizeAndSwitchKiroSession(this)" class="px-2 py-0.5 rounded-md border text-[10.5px] font-semibold hover:bg-blue-600 hover:text-white transition-colors disabled:opacity-60"
                     style="background: var(--bg-card); border-color: var(--border); color: var(--text-main);"
-                    title="Dùng Kiro Sonnet tóm tắt lịch sử gần đây vào bản nháp phiên mới">Tóm tắt và chuyển phiên</button>
-            <button type="button" onclick="selectModel('ag/gemini-4-neon-medium')" class="px-2 py-0.5 rounded-md border text-[10.5px] font-semibold hover:bg-emerald-600 hover:text-white transition-colors"
+                    title="Tóm tắt lịch sử gần đây (Claude Sonnet, tự chuyển sang Gemini nếu bị giới hạn) vào bản nháp phiên mới">Tóm tắt và chuyển phiên</button>
+            <button id="switchGeminiNeonBtn" type="button" onclick="selectModel('ag/gemini-4-neon-medium')" class="px-2 py-0.5 rounded-md border text-[10.5px] font-semibold hover:bg-emerald-600 hover:text-white transition-colors"
                     style="background: var(--bg-card); border-color: var(--border); color: var(--text-main);"
                     title="Chuyển sang Gemini Neon (có prompt cache ~96%, rất ít chạm 429)">⚡ Gemini Neon</button>
-            <button id="kiroSwitchSonnetBtn" type="button" onclick="selectModel('kr/claude-sonnet-5.5')" class="hidden px-2 py-0.5 rounded-md border text-[10.5px] font-semibold hover:bg-amber-600 hover:text-white transition-colors"
+            <button id="kiroSwitchSonnetBtn" type="button" onclick="selectModel('kr/claude-sonnet-5')" class="hidden px-2 py-0.5 rounded-md border text-[10.5px] font-semibold hover:bg-amber-600 hover:text-white transition-colors"
                     style="background: var(--bg-card); border-color: var(--border); color: var(--text-main);"
                     title="Chuyển sang Kiro Sonnet 5.5 nhẹ quota hơn Opus">🪶 Kiro Sonnet</button>
             <button type="button" onclick="dismissKiroContextBanner()" class="px-1.5 py-0.5 rounded text-xs opacity-65 hover:opacity-100"
@@ -10018,6 +10018,8 @@
 
     const dismissedKiroBannerSessions = new Set();
     const KIRO_HEAVY_SESSION_TOKENS = 80000;
+    // Model co prompt cache chiu context dai tot hon Kiro, nen nguong goi y cao hon.
+    const HEAVY_SESSION_TOKENS = 120000;
 
     function updateKiroContextBanner() {
       const banner = document.getElementById('kiroContextBanner');
@@ -10029,12 +10031,17 @@
         : null;
       const totalTokens = Number(sess?.totalTokens || 0);
       const dismissKey = sess?.id || currentSessionId || '';
-      if (!isKiro || !dismissKey || totalTokens < KIRO_HEAVY_SESSION_TOKENS || dismissedKiroBannerSessions.has(dismissKey)) {
+      const threshold = isKiro ? KIRO_HEAVY_SESSION_TOKENS : HEAVY_SESSION_TOKENS;
+      if (!modelId || !dismissKey || totalTokens < threshold || dismissedKiroBannerSessions.has(dismissKey)) {
         banner.classList.add('hidden');
         return;
       }
+      const geminiBtn = document.getElementById('switchGeminiNeonBtn');
+      if (geminiBtn) geminiBtn.classList.toggle('hidden', modelId.includes('gemini'));
       const textEl = document.getElementById('kiroContextBannerText');
-      if (textEl) {
+      if (textEl && !isKiro) {
+        textEl.textContent = `Phiên đang dài (~${Math.round(totalTokens / 1000)}K tokens). Nên tóm tắt và chuyển sang phiên mới để giảm context.`;
+      } else if (textEl) {
         const kTokens = Math.round(totalTokens / 1000);
         textEl.textContent = `Phiên Kiro đang nặng (~${kTokens}K tokens, không có cache — dễ chạm 429).`;
       }
@@ -10065,10 +10072,12 @@
         const data = await response.json();
         if (!isCurrentView()) return;
         if (!response.ok || typeof data.summary !== 'string' || !data.summary.trim()) {
-          const message = data.error === 'session_running'
+          const message = data.error === 'summary_in_progress'
+            ? 'Phiên này đang được tóm tắt, vui lòng chờ.'
+            : data.error === 'session_running'
             ? 'Chờ lượt chạy hiện tại kết thúc rồi thử lại.'
             : 'Không tạo được bản tóm tắt. Phiên hiện tại vẫn được giữ nguyên.';
-          showToast(message, 'error');
+          showToast(data.detail ? message + ' (' + String(data.detail).slice(0, 160) + ')' : message, 'error');
           return;
         }
         newSession();

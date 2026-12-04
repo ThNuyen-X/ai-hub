@@ -18,6 +18,12 @@
   - **Hiển thị Tiến trình Trực quan**: Thanh trạng thái hoạt động (`.live-progress-container`) phải luôn nằm **dưới cùng** của nội dung phản hồi (`.ai-content-body`) và phản ánh đúng giai đoạn (`Đang suy luận...`, `Đang thực thi: ...`, `Đang xử lý kết quả & tiếp tục...`, `Đang phản hồi...`), không báo `Đã xong tác vụ` khi lượt trả lời của Agent chưa kết thúc.
 
 ## 2. 
+
+- **Oracle API regression:** Run the actual Spring Data repository over a read-only Oracle transaction: native SQL may parse but JDBC tuple aliases/types and Boolean ORDER BY predicates can still fail at runtime.
+- **Mixed-node Java rollout:** After an SSH timeout, recheck image digest, in-container JAR hash and readiness before retrying; a legacy bind mount can override the image JAR.
+- **Oracle menu pagination:** DISTINCT DTO projections cannot sort by unselected columns; remove DISTINCT only after verifying join keys are unique, and test filtered results and subsequent pages on Oracle.
+
+- **Oracle migration:** Bind TIMESTAMP explicitly with python-oracledb; verify readback and stop if Oracle DATE truncates fractional seconds.
 - **[AI Hub queue rollout]** Verify the live API content type after route changes: the HTML fallback can return HTTP 200 when the running backend has not loaded the route.
 - **[Entity / Story Merge & Database Schema]**: Khi gop cac ban ghi lon (nhu gop truyen), luon doi chieu schema thuc te cua cac bang lien ket (reading_progress, reading_history, comments, crawler) de tranh goi sai ten cot va sai UNIQUE constraint trong UPSERT; luon re-map khoa ngoai cap con (chapter_id trong comments) truoc khi xoa ban ghi nguon de tranh kich hoat ON DELETE CASCADE lam mat binh luan cua ban doc.
 - **[Story Chapter Matching & Deduplication]**: Khong dung do dai ky tu de xac dinh chuong trung lap (cac chuong truyen co do dai tuong tu nhau gay false-positive); crawler thuong lam lech so chuong do chuong thong bao (offset); phai trich xuat so chuong tu tieu de va so khop theo thu tu uu tien toan cuc (Multi-pass: Hash SHA-256 -> Title Number + Content Sample -> Clean Title -> Fallback DB Number); luon phan bo assignedNumber an toan chong vi pham UNIQUE constraint khi chuyen giao chuong moi sang truyen dich.
@@ -48,8 +54,6 @@
 - **[JSP / Jasper Compiler]**: Trong JSP scriptlet (`<% ... %>`), trình biên dịch Jasper của Tomcat mặc định source < 1.8. CẤM dùng Java 8 lambda expressions (`->`) hay `Map.computeIfAbsent()`; dùng Anonymous Class (`new Comparator()`) và khai báo `final` cho các biến ngoài scope để tránh `JasperException: Lambda expressions are allowed only at source level 1.8 or above`.
 - **[Goose Auto-Compaction & Tin Nhắn Nội Bộ]**: Với các model custom qua 9Router (như `ag/gemini-3.8-flash-high`), `goose.exe` không nhận diện được tên model nên fallback về context limit mặc định 128K (tự động compact ở ~98K tokens). Phải đặt `GOOSE_CONTEXT_LIMIT=400000` khi spawn `goose.exe`, cấm lệnh `[System.IO.File]::ReadAllText(...) | Select-String` (trả về toàn bộ file nguyên khối vào stdout gây tràn context và lặp vòng đọc lại từ đầu), và gom các tin nhắn nội bộ (`metadata.userVisible === false` / `# Conversation Summary` / `Your context was compacted...`) thành thẻ tiêu đề 1 dòng có đóng/mở (`role: 'internal'`) thay vì hiển thị tràn văn bản hoặc bong bóng câu hỏi trùng lặp.
 - **[Đồng Bộ Thống Kê Diff Của Tool `write` Với Git]**: Tool `write` của Goose ghi đè nguyên file và chỉ lưu `{ path, content }` (không lưu nội dung `before` trong `sessions.db`), nên diff tạm tính phía client từ lịch sử tool luôn ra `+tổng_số_dòng -0` và không được cộng dồn qua nhiều lần `write` trên cùng file. Cần đánh dấu `isFullWrite: true` và đồng bộ bất đồng bộ (coalesce/debounce) với `/api/file-diff` (`git diff HEAD`) để cập nhật thống kê `+/-` thực tế trên thanh `fileDiffBar` và `.local-path-badge` khớp hoàn toàn với Popup xem chi tiết.
-- **[9Router Gemini Model Variants & Adaptive Thinking]**: Trên 9Router, hậu tố `-high` (như `ag/gemini-3.8-flash-high`) ép budget suy luận tối đa ngay cả ở các bước gọi shell/đọc file đơn giản, làm tăng độ trễ gấp ~2-3 lần. Bản `ag/gemini-3.8-flash` (không hậu tố) dùng suy luận thích ứng (adaptive thinking: ~140 reasoning tokens cho bước gọi tool nhẹ và tự tăng lên ~850+ tokens cho bước sửa code phức tạp). Tránh dùng `ag/gemini-4-argon-low/medium` cho tác vụ bảo mật/SSO vì upstream `gemini-4-argon-trial` dễ dính false-positive safety filter, và khi nâng cấp ID model cần kèm `normalizeModelId` ở cả client (`localStorage`) lẫn server để tự động chuyển tiếp mượt các phiên cũ.
-- [SSO account role] Preserve the server-loaded assigned role in filtered dropdowns; select admin roles deterministically instead of taking the first unordered department assignment.
 - **[Windows Search Anti-Loop & New-Session Draft]**: PowerShell 5.1 `Select-String -Path "...\\**\\*"` không hỗ trợ glob `**` (luôn trả rỗng gây lặp dò tìm hàng chục lượt trên Gemini Flash) và máy không cài `rg`; luôn ưu tiên `git grep -n -I` + đọc gộp trọn hàm/file <400 dòng. Với bản nháp phiên mới trên Web UI, chuẩn hóa mọi khóa `new-<randomId>` về `__new__` (kèm cờ `sessionDraftHydrated` chống ghi đè rỗng khi F5) để giữ nguyên tin nhắn chưa gửi khi chuyển phiên rồi bấm Tạo phiên mới.
 - **[Session-Scoped Diff & Failed Tool Filtering]**: Để hiển thị đúng thay đổi riêng của phiên (thay vì `git diff HEAD`), kết hợp snapshot baseline đầu lượt theo phiên (`session-file-diff.cjs` + `/api/session-file-diff`, khóa `finalizeTurnSnapshotSync` đồng bộ trong `child.on('close')`) với dựng lịch sử hội thoại phía client có lọc kết quả lỗi ẩn (`toolResult.value.isError` / `No match found for...`), gộp chuỗi sửa Python qua `shell` và hủy file nháp tạo-rồi-xóa trong cùng phiên.
 
@@ -75,7 +79,6 @@
 - **[Workspace Environment / Tool Path Context]**: Lưu cấu hình name-value (như JDK/Maven) theo workspaceKey; inject vào cả System Instruction (để AI chủ động cân nhắc dùng) và process.env/PATH (để lệnh shell thực thi tìm đúng binary) mà không làm ô nhiễm môi trường toàn cục.
 - **[Export Excel / Null-Safe Fallback]**: Luon dong bo fallback giua Frontend va Backend khi hien thi va xuat bao cao; neu FE map null sang gia tri mac dinh (vd: userType null -> "Cong dan"), BE khi export Excel phai ap dung cung fallback de tranh cot trong file bi rong.
 - **[Crawler / WordPress AJAX & Cloudflare Turnstile]**: Với web truyện WordPress có Cloudflare Turnstile ở trang đọc (.html), danh sách toàn bộ chương tải siêu tốc qua AJAX 'admin-ajax.php' (action=tw_ajax, type=pagination) không bị WAF chặn; khi đọc nội dung chương động cần Playwright BrowserSession chờ Turnstile và đợi Web Worker client giải mã xong text (hết trạng thái 'Đang tải chương').
-- **[SSO / VNeID Cross-Service Context Fallback]**: Luồng xác thực VNeID qua token một lần hoặc redirect liên kết service cần lưu đồng bộ `fullName` cùng `citizenPid` vào token store, đồng thời bổ sung fallback nhiều tầng (session -> token store -> query DB theo số định danh) để đảm bảo không bị rơi rụng thông tin họ tên khi một bên service chưa kịp deploy.
 
 - [Regenerate / Session isolation] Resolve retry prompts from the clicked response data-turn-question within the current chatFeed, never shared promptHistory; use promptOverride to preserve drafts and reject detached rows.
 - **[Tab Count vs Search Criteria]**: Cac ham count theo tab (waitingTotal, activeTotal, inactiveTotal) phai nhan day du filter tim kiem (keyword, orgId, role,...) thay vi query tong toan bo bang, de tranh lech so voi so luong ban ghi phan trang.
@@ -87,7 +90,6 @@
 - [External crawler failure recovery] Parse author from the smallest metadata field, never a page ancestor; rollback aborted SQL transactions before writing last_error, report chapter download progress, and stop rather than import missing chapters.
 
 - [Diff/SSE memory bounds] Exclude build caches (.angular/.nx), mark budget-limited snapshots incomplete, never infer additions from incomplete baselines. Send diff metadata only, fetch content on demand, retain only latest diff event, bound replay bytes and slow-client queues. Back up stores and clean only while server is stopped.
-- **[SSO BTP & Auth]**: Khi tch h?p SSO qua CAS/BTP, ki?m tra endpoint c b? CAS Client redirect sang HTML login (do expired bearer token); chuy?n sang API upsertUser chu?n v?i JSON Array payload [{...}] v secret key t? bi?n mi tru?ng; d?ng th?i bc tch message l?i chi ti?t t? SSO d? hi?n th? tr?c ti?p ln Toast thng bo cho ngu?i dng.
 - Resource Excel import: validate required reference columns and active application/menu ownership in batches; persist menu_resource links in the same transaction and test the actual template headers.
 
 - [Self-restart continuation] Use ai-hub-web/restart.cjs for authorized self-restarts: persist session IDs/model/workspace outside the repo, detach the worker, stop only the old server and agents (never its whole tree), then resume once with a checkpoint claim. Never blindly resend the original prompt or retry ambiguous recovery requests.
@@ -118,16 +120,11 @@
 
 - [Headless Chromium cgroup OOM]: Chan triet de GPU process (--disable-gpu), bat --disable-dev-shm-usage va --js-flags=--max-old-space-size=256 tren VPS headless 4GB de ngan Chromium cao truyen phinh vuot MemoryMax (1.2 GiB). Luon tai tao BrowserSession sach se dinh ky va trong khoi retry thay vi dung lai session da crash.
 
-- Password migration spans CAS and pro-vt-sso deployments: rebuild both login and account-management services, verify reset/first-change/forgot-code/history paths with raw-password matching; CAS-only rollout leaves password screens on legacy behavior.
-
 - [Audit schema] Run one-time config-tracked audit column migration before JPA initialization; snapshot classification per event, backfill only evidence-based legacy values and preserve UNKNOWN.
 - [Pixiv & External Crawling]: Khi cào tiểu thuyết ngoại văn (Pixiv Trung/Nhật), phải kết hợp bộ lọc rác regex đa tầng (loại bỏ author notes/作话, disclaimer/OOC, link Weibo/Twitter/Afdian, bookmark/like bait, thẻ markup Pixiv như jumpuri, uploadedimage) và cơ chế dịch dự phòng 2 lớp: ưu tiên AI dịch văn học mượt mà qua Gemini/9Router; nếu thiếu key hoặc quota/rate-limit thì tự động fallback sang Google Translate endpoint để đảm bảo 100% nội dung luôn được dịch sang tiếng Việt sạch sẽ.
 - [AI Thinking & Gateway Timeout]: Cac model Gemini/Antigravity co hau to thinking cao (-high nhu ag/gemini-3.8-flash-high) ton nhieu thoi gian suy luan (30-45s) truoc khi tra loi. Timeout kiem tra ket noi AI tren UI can dat toi thieu 60s (dong bo voi importer/translate). Nen uu tien dung bien the -medium hoac -low (nhu ag/gemini-4-argon-medium chi mat ~2.9s) de he thong phan hoi tuc thi va tranh loi timeout tren web.
 - [Shared personal Chrome] Keep one authorized autoConnect MCP upstream behind a persistent local broker; serialize tool calls, remap IDs, bound queues and never retry ambiguous browser actions. Per-call serialization is not an atomic multi-step workflow.
 - [Dedicated Chrome Dev Mode] Use dedicated Chrome instance with --remote-debugging-port=9223 and isolated profile as default browser tool: eliminates repeated authorization dialogs and F12 detach crashes, keeping personal autoConnect as explicit opt-in only.
-
-- [MariaDB MDL] THREAD_ID=0 MDL_SHARED is not evidence that CAS owns the lock. On 2026-11-04, an authorized MariaDB pod restart cleared the DDL blockage; verify migration SUCCESS, zero unclassified rows, and Started SSOApplication before declaring recovery. Internal lock origin remains unproven.
-- [Multiple Chrome profiles] Keep distinct MCP names and broker pipes for personal autoConnect and an explicitly authorized SSO profile endpoint. DevToolsActivePort presence alone does not prove browser connectivity; verify a real tool call.
 
 - [SSE completion] Global session_turn_completed must close the matching active chat stream even while isGenerating is true; resolve temporary session IDs first and never close another session.
 
@@ -151,14 +148,12 @@
 - [Multi-device unread sync] Dong bo so badge chua doc giua cac thiet bi qua endpoint /api/sessions/mark-read va SSE event session_read + unread_sync; thiet bi nay xem thi thiet bi kia tu dong bien mat badge tuc thi.
 
 - [Tailscale Mobile Remote] Tach Micro Daemon 20139 doc lap (~15MB RAM) khoi server 20130; Win32 SendMessage tat man hinh <10ms; countdown 30s co abort; PWA dung Visibility API tiet kiem 100% pin dien thoai.
-- [Password policy] Keep the existing password-age cycle, store grace separately with default 0, recheck before CAS ticket issuance and business requests, and never redirect to password change from a generic modal hide event.
 - [Chrome Visual Feedback & Doraemon Meme] Kích hoạt visual overlay (con trỏ chuột lướt mượt, hiệu ứng sóng nước click, meme Doraemon chong chóng tre và bóng thoại hành động) qua browser-broker evaluate_script với timeout race 350ms non-blocking, bảo toàn tuyệt đối luồng thực thi CDP chính.
 - [Doraemon Living Cursor] Tu dong lat nguoi theo huong chay dx, 2 chan chay sai buoc luan phien, soi kinh lup quang hoc lap lanh khi hover/inspect, va idle loop sinh dong (chop mat, ngoe nguay duoi, an banh ran Dorayaki, vay tay).
 - [Doraemon Mascot Kinematics] Co dinh tuyet doi pivot point khop vai (30,58) va (66,58) chi dung rotate quanh vai (cam dung translate lam dut khop); dung goc quay am/duong chuan xac cho tung tay om banh hoac giu kinh lup truoc mat; ket hop rotateY(180deg) 3D turning va jump-bounce running.
 - [Doraemon Motion V2026.12] Soi kinh lup quay nguoi 3/4 (rotateY -46deg, rotate 18deg, tay trai giu sau lung hip, tay phai vuon kinh lup beam cyan); an banh ran chuan 1 tay phai dua len mieng gam can mam mam (rotate 178deg -> 155deg) kem tay trai xoa bung tron tria (rotate -82deg -> -100deg).
 - [Doraemon 3D Mascot] GLB 3D mesh (Three.js WebGL) bi gioi han boi static unrigged mesh (khong co co tay can banh/soi kinh lup) va vuong CSP/WebGL context limit tren web ngoai; giai phap toi uu nhat la 3D Volumetric CGI Shading (Spherical Radial Gradients + Specular Highlight + Metallic Bell + Ambient Occlusion) nhe <15KB, giu nguyen 100% kinematic dong hoc va hien thi 3D noi khoi tron tria tren moi trang web.
 +- [Doraemon Authentic Meme Animation] Chuyển đổi toàn diện sang bộ meme động hoạt hình gốc tuyển chọn (WebP animation Base64 nhúng trực tiếp offline): chuyển động vẽ tay từng khung hình đạt 60fps mượt mà, đầy đủ biểu cảm nhai bánh măm măm, chạy lon ton guồng chân, lắc hông hula hoop, soi kính lúp nghiêng người, loại bỏ hoàn toàn con trỏ mũi tên giả lập.
-
 
 - Atoma flow: scope every request by cameraId; zero-only probes cannot prove filtering. Use UTC query times and overwrite unique area/month snapshots to avoid offset encoding and repeat-count errors.
 
@@ -178,7 +173,6 @@
 - [List Search Optimization] Khi tim kiem text o cac danh sach/kho truyen: tat trigram similarity doi voi tu khoa ngan (< 4 ky tu) de tranh over-matching voi cac tu tieng Viet pho bien; tang nguong word_similarity len > 0.55; phan tang CASE WHEN (chinh xac -> tien to -> chua chuoi con) de giu thu tu uu tien ngay ca khi sort theo ngay cap nhat; chi tim tren truong URL khi tu khoa thuc su chua http/domain/slash.
 - [External Story Streaming Persistence & Schema Constraints] Bảng chapters không có updated_at và origin có ràng buộc CHECK ('crawl', 'import'); stories.title_source là 'ai_generated'. Lưu và commit trực tiếp từng chương khi tải/dịch xong (fetch_status='done') kết hợp tạo import_items ngay từ đầu giúp độc giả và admin đọc được ngay từng chương mà không phải chờ cả bộ truyện.
 - [2026-11-05] Spring Boot + JSP/Legacy DAOs: khong duoc tat open-in-view (phai de true) vi cac DAO/controller dung EntityManager ngoai transaction va load lazy collection se gay 'No transactional EntityManager available' va 'LazyInitializationException'.
-- **CAS MFA OTP Delivery Timeout**: Khi g?i OTP MFA qua email/SMS thng qua API backend, SMTP c th? m?t 10-15s; RestTemplate trong CAS (`SmsUtils`) c?n c?u hnh readTimeout t?i thi?u 30-45s, trnh b? SocketTimeout lm Webflow b?n event error chuy?n hu?ng ngu?c v? trang login.
 - [JavaMail SMTP Speed]: Set `mail.smtp.quitwait=false`, enable `java.net.preferIPv4Stack=true`, and reuse a singleton `JavaMailSenderImpl` / cached SMTP `Transport` to cut synchronous OTP email latency while preserving UI countdown validity.
 - [SMTP & SQL Pagination Optimization]: Prefer port 465 implicit SSL and bounded batch/parallel delivery for multi-recipient mail; split count queries from heavy log joins and defer role/department enrichment to the current page slice.
 - [Spring Boot 2.0 on JDK 21]: Keep CGLIB `--add-opens` (`java.base/java.lang,java.util,java.lang.reflect,java.text`) and JNDI/LDAP `--add-exports` in container runtime flags separately from `JAVA_OPTS`; smoke-test the built image before rollout.
@@ -190,7 +184,6 @@
 - [AI Translation & Systemd Limits]: Validate CJK/safety fallbacks per chunk instead of discarding whole multi-chunk translations; bind systemd maintenance units to a fixed non-root app user and inspect `/run/systemd/system.control/` runtime drop-ins when `MemoryMax` diverges.
 - [Auth Success Handler Audit]: Treat missing `SavedRequest` as a valid default-redirect login rather than authentication failure; render configured regex service patterns as escaped text instead of URI host parsing.
 - [Responsive Tool & Browser Cards]: Never give a short label `flex-shrink:1; overflow-wrap:anywhere` beside a long `truncate` JSON sibling (flex-basis crushes the label into a vertical column); keep action labels `shrink-0 whitespace-nowrap`, summarize Chrome args cleanly, and use `container-type: inline-size` (`@container`) so split-screen desktop panes adapt like mobile.
-- [2026-11-07] CAS 7.1 JpaBeans: pool.timeout-millis is validationTimeout, maximum-lifetime controls maxLifetime. Verify dependency source before tuning; retain LDAP template auto-config when only disabling repository discovery.
 
 - [Heavy session history]: Page SQLite rows by stable message id; send tool-output previews with on-demand original retrieval, and hydrate collapsed card bodies only on expansion. Guard async history work by view version to avoid cross-session UI updates.
 - [2026-11-07] Next/font Google CSS parser can fail on extensionless font URLs; vendor full licensed fonts via next/font/local, not overlapping subset sources with identical weight. Re-run build before typecheck to regenerate stale .next/types.
@@ -206,7 +199,6 @@
 
 - SSE recovery: never treat failed status fetch or EventSource.CLOSED as task completion; retry with last event ID, coalesce visibility/online checks, and clean up recovery listeners.
 - [Pixiv AI Translation & TTS Segment Tracking]: Always include explicit translation instructions inside `contents` (not only `system_instruction`, which LLM gateways may drop), avoid generic story dialogue (`"tôi không thể"`) in AI refusal regexes, validate translated chunk length/line ratios, expand source `(省略...)` notes into narrative transitions, and track `curSegment = { start, end }` in TTS so word-sync mutations of `cur.idx` never cause `advanceNext()` to skip paragraphs.
-
 
 - [Unread sync] Visible session completions and reconnect unread_sync must acknowledge mark-read on the server, not only clear localStorage; otherwise switching sessions restores stale unread badges.
 - **[PostgreSQL Correlated Subqueries & InitPlan]**: Tránh dùng nhiều correlated subqueries lặp trên mỗi dòng hoặc `EXISTS (SELECT 1 FROM genres gn WHERE ... AND gn.name = ANY(s.genres))` (khiến PG quét bảng `genres` trên từng dòng `stories`); hãy gộp thành 1 `LEFT JOIN LATERAL` đi kèm covering partial index + `VACUUM ANALYZE` để đạt `Heap Fetches: 0`, và dùng toán tử giao mảng `s.genres && ARRAY(SELECT gn.name::text FROM genres ...)` để PG thực thi `InitPlan` chỉ 1 lần duy nhất cho toàn truy vấn.
@@ -228,7 +220,6 @@
 - Menu MFA: update GlobalWebBindingAdvice allowlists with new form fields; consume OTP atomically in Redis and send AJAX challenges to the menu landing URL, never replay POST.
 - MariaDB menu MFA: UNION of menu.URL and permissions.API_PATH can fail with error 1271 on mixed collations even with zero result rows; select separate columns through LEFT JOIN and deduplicate routes in Java.
 - SMTP: leave optional TLS env defaults blank and resolve by port in Java (465 implicit SSL, 587 required STARTTLS); use smtp Transport so mail.smtp TLS and certificate-validation properties apply consistently.
-- [SSO Idle Timeout]: Exclude all background AJAX polling (/notifications, /notifications/count, X-Background-Poll: 1) from resetting SESSION_LAST_ACTIVITY_TIME in SsoSessionValidationFilter, and keep a dedicated client deadlineTimer active even when document.hidden is true.
 
 - [Paginated question context / scratch isolation] Tool-response rows can push the actual user question outside a 60-row page; attach the preceding visible question as boundary metadata without changing pagination cursors. Use owned workspace/session/turn scratch directories and clean only after child close; never sweep untracked project files.
 - **[jsTree / Programmatic Select & Dropdown]**: Khi khởi tạo hoặc sync cây jsTree có pre-selection bằng code (tree.check_node / tree.uncheck_all), phải dùng cờ chặn (syncing = true/false) để bỏ qua listener check_node / uncheck_node, tránh việc event listener đóng dropdown hoặc ghi đè dữ liệu do nhầm tưởng người dùng thao tác.
@@ -241,14 +232,11 @@
 - [DisplayTableTag & RowNum Pagination]: Trong custom DisplayTableTag, voi PaginatedList (backend da phan trang SQL), bien tableId_rowNum phai la rowIndex (1..pageSize tren trang hien tai) vi cac JSP da tinh STT bang ${pageIndex * pageSize + rowNum}; chi tinh globalRowNum cho source Collection (phan trang in-memory).
 
 - ProVT restart after Java changes: stop the running JAR first on Windows to release its file lock, package with JDK 21, run explicit main-based checks, verify class bytes in BOOT-INF/classes, then start and check HTTP/logs; restart alone does not deploy target/classes.
-- CAS login: Bootstrap 4 modal adds .show but legacy libstyle.css expects .in; add scoped modal/backdrop .fade.show opacity and dialog transform rules, and verify computed opacity (accessibility snapshots can include invisible dialogs).
 - Hibernate native queries returning entities must expose physical @Column labels, not camelCase property aliases; PASSWORD_HISTORY alias mismatch broke password changes and marked the transaction rollback-only.
 
 - Live terminal logs: pause polling in hidden tabs; cancel requests/timers on close or session switch; coalesce concurrent reads; use file version checks before reading a bounded tail and back off when unchanged.
 - Live log path resolution: resolve literal Join-Path $env:TEMP names against the session scratch directory, never server TEMP; follow the latest existing stage log without executing shell expressions or rerunning commands.
 - Spring Boot 3 management child-context configuration uses META-INF/spring/org.springframework.boot.actuate.autoconfigure.web.ManagementContextConfiguration.imports, not the legacy spring.factories entry; verify registration discovery, not only compilation.
-
-- CAS 7.1.6.2 pentest: disable proxy via cas.sso.proxy-authn-enabled (verified upstream); filter validation attributes at protocol encoding, not principal/MFA; REST error @class comes from RestResourceUtils dedicated mapper, not necessarily global unsafe deserialization.
 
 - ProVT JSP local: executable JAR may compile JSP yet fail loading layout_jsp; normal target/classes + extracted BOOT-INF/lib classpath restores rendering. On this Windows host, avoid relocating Spring classes/resources under percent-containing scratch paths (persistence-unit scanning fails). Verify authenticated HTML, not just startup/302.
 
@@ -259,11 +247,9 @@
 - Long-lived local apps must not depend on session scratch for generated JSP classes, jars or runtime temp; cleanup causes repeated list AJAX failures later. Keep REQUIRED runtime under ignored target/local-runtime, disposable diagnosis in scratch. Retest after restart and later turns, not only immediately after warmup.
 
 - Scratch paths: Node does not expand Windows environment placeholders automatically; expand configured roots, reject unresolved percent paths, and use an absolute launcher root to avoid Jasper failures and accidental workspace directories.
-- ProVT Docker JVM trustStore replaces default JDK CAs for SMTP too: merge JDK cacerts with verified CAS certificates, retain TLS/hostname checks, and verify the merged store as the non-root container user before push.
 \n- [Menu MFA popup] Check server challenge before showing dialog to avoid flashing on unprotected menus; intercept homepage cards as well as sidebar/header and bump JSP script cache version, then verify with a real authenticated session.
 - [MFA CSS] Global [aria-live=polite] uses position:fixed; scope position:static/inset:auto/z-index:auto for inline accessible dialog errors and verify actual bounding boxes.
 - [MFA resend] Return Redis retryAfter and disable resend during cooldown instead of silently swallowing rejection; scope the existing spinner inside the dialog so background resetProgress cannot hide an active send.
-- [VNeID service links] Enforce account-service links in both the direct callback and SSO ticket gate; citizen metadata must not exempt authorization. LDAP source exemptions apply regardless of login method; resolve VNeID citizenPid through users.IDENTITY_CARD before enforcing service links.
 
 - Oracle client copy: python-oracledb thin cannot fetch named TIMESTAMP(p) WITH TIME ZONE regions (DPY-3022); detect precision-bearing type names and transfer explicit TO_CHAR/TO_TIMESTAMP_TZ FF9 TZR, with per-table commit/count checkpoints for safe resume.
 - [AI Hub UI] Render structured `thinking` blocks directly into `.ai-process-group` without calling `moveActiveTextToProcessGroup` (trailing thinking after `text` must never pull the final answer into the collapsed process group), and read TTS only from direct `.markdown-body` result blocks outside `.ai-process-group`.
@@ -274,7 +260,6 @@
 - Redis image selection: verify official-image build commit and test the exact pinned image on real CPUs; no AVX2 does not by itself prove Redis 8 incompatibility, and startup/core tests do not cover every optional module path.
 
 - Redis Cluster fault tests: always restart the stopped primary in finally, verify it rejoins, then restore one-primary-per-host placement; promotion alone can leave two primaries on one host. Disable PTY echo and canonical mode before sending long private JSON payloads.
-- [gRPC auth diagnosis] net.devh client defaults to TLS; plaintext servers require explicit negotiation-type. Gateway catch-all 401 error.token.invalid can mask UNAVAILABLE/NotSslRecordException: compare TLS/plaintext probes before blaming JWT or CAS.
 - [Canary API routing] static gRPC targets can retain obsolete container IPs after recreation; use dns:/// service targets and verify from caller network namespace. URL-based HMAC must include the exact external tunnel origin; HTTP403 alone does not prove missing user grants.
 - [Local bridge to host Redis] Docker bridge traffic to Redis on the same host reaches INPUT without remote-host masquerade; host-IP allowlists can drop it. Permit only the application bridge interface/subnet to TLS client ports, keep bus rules/mTLS/ACL intact, and verify every health check from both FE hosts.
 - [2026-11-16] Removing gRPC domain code requires pruning proto, bean/stub factory wiring and shared DTOs together; clean-package first to eliminate stale generated classes, then inspect rebuilt JAR and run tests.
@@ -283,14 +268,8 @@
 - Menu MFA: return required=false before challenge permission checks when no account-enabled method applies; failed preflight must navigate through server enforcement, not display an empty OTP dialog.
 - Profile application lists must filter user_service_access.STATUS=1, not only registered service status; removed links otherwise look active while account edit correctly hides them.
 - VNeID authorization by IDENTITY_CARD must filter users.STATUS=1 for both service links and LDAP exemptions; revoked accounts retain the same PID and old active links, otherwise replacement accounts inherit revoked permissions.
-- Application MFA gates must cover both CAS provider bypass (including reused SSO sessions) and custom email OTP webflow decisions; share the system master flag with menu MFA and keep channel/enrollment settings intact.
-- OTP policy method switches must gate CAS providers as well as menu MFA; isolate cache keys by service and method and synchronize channel flags bidirectionally without changing the global master.
-- CAS extension packages may not be component-scanned: register MFA providers explicitly in imported auto-configuration, use constructor injection, and validate with an actual Spring context rather than compile-only tests.
-- CAS custom MFA: registering a provider bean also enables provider-ID events; add its realSubmit transition to the existing policy/trust decision and verify the Spring Webflow graph, not compilation alone.
-- Custom CAS OTP actions that call handlers directly bypass MFA metadata populators: record the configured authentication-context attribute only after verified OTP/trusted-device proof, including the TGT result-builder authentication; validate with DefaultMultifactorAuthenticationContextValidator.
 
 - Map camera visibility: verify the registered micro-app name/entry (operation-map vs operations-map); VMS cameras without catalog types need matching sidebar and marker type registration.
-- **[Spring Boot / CAS AutoConfiguration Controller]**: Khng d?t inner static class g?n `@RestController`/`@Controller` bn trong class `@AutoConfiguration` km `@Bean` kh?i t?o cng class d (Spring `ConfigurationClassParser` s? t? d?ng dang k c? inner `@Component` l?n `@Bean` gy l?i `Ambiguous mapping` khi kh?i d?ng); hy tch controller ra class d?c l?p ho?c ch? dng `@RequestMapping` + `@ResponseBody`.
 
 - **[Angular @ui-vts/ng-vts Date/Month/Year Picker]**: `VtsPickerComponent.onInputChange` không emit giá trị vào `FormControl` khi gõ tay mà chưa bấm `Enter`, đồng thời `onClickOutside`/`updateInputValue` sẽ tự xóa chuỗi không hợp lệ nếu `controlContainer.pristine` là `true`; cần bật `[vtsKeepInvalidInput]="true"`, `markAsDirty()` ngay trên sự kiện `input` (capture phase), khôi phục raw text khi blur/click ngoài và đồng bộ/validate trực tiếp trước khi submit.
 - **[Thymeleaf / SpringEL Boolean Or]**: Trong bi?u th?c `${a or b}` c?a Thymeleaf (SpringEL `OpOr`), n?u ton h?ng c th? `null` th b?t bu?c b?c Elvis `{(a ?: false) or (b ?: false)}` d? trnh l?i `SpelEvaluationException: EL1001E: cannot convert from null to boolean` lm tr?ng trang khi render.
@@ -304,7 +283,6 @@
 - [9Router catalog audit] Catalog membership and HTTP 200 do not prove availability: verify text plus streaming tool calls; retired Claude may return a deprecation message with 200. Preserve explicit Flash High IDs in auxiliary requests.
 
 - [9Router unlisted aliases] Hydrogen low/medium/high can work even when absent from /v1/models. Probe previously supported IDs separately; a single timeout is inconclusive, not proof a model was removed.
-- [2026-11-19 SSO QA] After migrating save responses to data-attt payloads, remove legacy script-regex detection; preserve escaped success feedback across redirects and keep Displaytag pagers outside horizontal scroll regions.
 
 - [Dashboard monetary units] Check card unit and SQL scaling before changing demo amounts: VND values labeled billion VND must be divided by 1e9 exactly once in SQL or UI, preserving raw database amounts.
 - Notification forms: preserve required-key/status data attributes in DOMPurify ADD_ATTR; share backend rules with UI, validate server-side, and encode recipient display names as UTF-8 InternetAddress.
@@ -348,7 +326,6 @@
 - **[Phân trang lịch sử chat]** Mỗi lần cuộn lên chỉ nạp 60 message thô, mà các tool call gộp lại nên chỉ ra ~2 lượt hiển thị, trông như "chỉ load được 1 đoạn". Fix: gom nhiều trang (limit 100) tới khi đủ ~10 lượt; modal "Toàn bộ cuộc trò chuyện" phải tải đủ mọi trang rồi mới render. Không dùng cmd echo để ghi tiếng Việt vào file (mất dấu), dùng Node/UTF-8.
 
 - Job/source visibility: enforce group/adult labels before a story exists, then linked-story access; apply identical SQL scope to lists, counts, badges, logs and direct-ID actions.
-- [SSO global combobox] ProVT has both common/adminLayout.jsp and common/renew/layout.jsp; load shared assets in both and verify local rendered scripts. MutationObserver must ignore attribute-only Select2 refreshes to avoid multi-select feedback loops.
 
 - Select2: decorate only .select2-dropdown, not the zero-size positioning wrapper; geometry tests must assert nonzero width and keyboard tests must focus the tested control.
 - **[Typography & Web Fonts Tiếng Việt]**: Tuyệt đối không tách font tiếng Việt thành 3 file `unicode-range` (`latin`, `latin-ext`, `vietnamese`) và không bật `cv11` (single-story `ɑ`) của Inter hay dùng Plus Jakarta Sans cho tiêu đề tiếng Việt; việc tách file làm đứt gãy bảng Kerning (`GPOS`) giữa chữ không dấu và chữ có dấu trong cùng một từ. Luôn đóng gói 1 file `.woff2` nguyên khối duy nhất chứa trọn bộ `ASCII + Latin-1 + Vietnamese` kèm bảng `GPOS` và nạp qua `next/font/local`.
@@ -359,15 +336,11 @@
 - [MariaDB lower_case_table_names] Chuyen 0 -> 1 bang dump/import vao datadir khoi tao voi gia tri 1; chan TCP khi snapshot (root co the vuot read_only), giu datadir cu va doi chieu COUNT/checksum/auth truoc khi mo lai ket noi.
 
 - jsTree 3.3 uses triggerHandler, so document-delegated lifecycle listeners do not run; decorate instances at creation and sync direct redraw/selection paths, preserving separate checked/selected contracts.
-- Security-level UI collapsing Email/TOTP must normalize legacy values in forms, persistence and CAS/menu runtime gates; never skip a protected menu just because no compatible account method is available.
 
 - Dirty-form navigation: register unsaved-change capture guards before MFA preflight; stopImmediatePropagation plus async location.assign otherwise skips the system confirm modal and falls through to native beforeunload.
 
 - Global Select2 enhancement must exclude .ui-datepicker month/year selectors before initialization; converting transient calendar selects overlays the day grid on first open.
 - Clear buttons in flex picker action rows must override both generic absolute button positioning and SVG centering; verify button containment and SVG center with live DOM rectangles.
-- Application reports must filter registered services by numeric ID, not case-insensitive CODE; audit tables storing only codes require exact-case comparison to avoid mixing SSO-BTP and sso-btp.
-- HTQT UAT login/logout: verify deployed SysUser join-table mapping and compare source snapshot before changing SSO/JWT; empty rel_sys_user__role returns roles=[] and frontend logs out. Restore only validated user-role links; source snapshots may contain orphan role IDs.
-- Oracle CSDLHT merge: match users by username and roles by code, remap all child references; app 21 is DMDC in Oracle but CSDL_HTQT in MariaDB. Exclude ambiguous/orphan links, verify insert-only preservation in a rollback trial, then advance MariaDB sequences above remapped IDs. Legacy Oracle NCHAR charset 871 requires TO_CHAR projections with oracledb thin.
 - Self-profile access: bypass menu authorization only after authentication, for exact GET /sys-users-info/{authenticatedId}; keep other-user reads and all writes on normal authorization. Test method/path/ID negatives; persist UAT class hotfix mounts in Compose and remove them when deploying the rebuilt image.
 
 - [Model verification] Router /v1/models is discovery only: validate SSE tool arguments and tool-result round-trip; HTTP 200 may contain retirement text or empty image output. Retry 429 serially; a short [1m] probe does not verify full context capacity.
@@ -376,3 +349,41 @@
 - [xterm rendering] Exclude xterm descendants from global font rules so rendered glyphs inherit the same monospace font used to measure terminal cells.
 - [Goose vision catalog] Goose name_builder only strips -(low|medium|high|xhigh) for o* and gpt-5/6; sync variant aliases (gemini-*-low/medium/high/xhigh, claude-*-low/medium/high, [1m], thinking/agentic) into %APPDATA%/Block/goose/data/model_catalog/models_dev_api.json with image modality so read_image is not omitted.
 - [Session queue aliases] Never pass human-readable display titles (s.name / detail.name) into getSessionQueueAliases; multiple sessions sharing the same opening title will steal each other's queue during GET /api/sessions polling.
+- **[Tale-Verse CI]** Khi đổi hành vi nghiệp vụ (vd importer tự tạo truyện thay vì unresolved) phải sửa đồng bộ test Python + Node smoke; test ghi SQL thô vào bảng có TTL cache phải gọi hàm invalidate cache; repo private thì đọc CI qua `git credential fill` + GitHub API (không in token).
+
+- **[Dashboard responsive]** Angular 14 may leave selectors inside @container unscoped: namespace them and measure the rendered grid. Remove inherited aspect-ratio from nested ApexCharts hosts with explicit height; test SVG bounds with sidebar open and real data.
+- [9Router quota routing] Verify package and bundle hashes, test the real quota reader and credential selector without generation, then restart only the gateway with the original bundle ready for rollback.
+
+- **[xterm.js v6 mobile touch scroll]** `@xterm/xterm@6.0.0` `SmoothScrollableElement` chỉ lắng nghe `wheel` và không gắn `Gesture.addTarget()` cho `touchmove`; cần tự xử lý `touchstart`/`touchmove`/`touchend` (kèm quán tính + `touch-action: none`) gọi `term.scrollLines()` và tạm tắt auto-scroll khi người dùng vuốt lên.
+- **[JMeter result safety]** Load save-service properties at startup (`-q`); changing them in a setup thread can be too late and leak ticket-bearing URLs to JTL.
+
+- Oracle overlay on Kubernetes: preserve the live base Spring profile (e.g. dev,oracle) to keep required non-database config; validate readinessState,db over HTTP instead of relying on an open TCP port.
+- **[JMeter sessions]** Remove entries from CookieManager individually when resetting a live thread; clear() also resets config and can prevent later Set-Cookie handling.
+- Oracle native SQL: parse SQL against the target schema with positional bind placeholders before deployment; this catches MariaDB-only syntax without executing DML.
+- **[JMeter transaction timing]** Keep pacing and cleanup as sibling actions outside the Transaction Controller; verify a skipped dependent step still leaves the transaction failed through its prerequisite assertion.
+
+- When removing an unused Spring integration, rebuild shared Maven SNAPSHOTs and inspect BOOT-INF/lib to catch leftover transitive clients and stale local artifacts.
+
+- Security hardening: preserve real SVG sprite IDs in regression tests; for versioned SQL restores, test values emitted by the backup writer against JDBC parameter binding.
+
+- **Dependency remediation:** Align gRPC, protoc and protobuf versions; use StatusProto trailers rather than a transitive Lite utility, and rescan the packaged images without filtering unfixed CVEs.
+
+- **Spring Boot 4 migration:** A successful package is not a startup test: align Netty and Tomcat with the Boot BOM and verify Jackson 2 bean compatibility in an isolated runtime.
+
+- **Gateway on Boot 4:** Keep the Reactor Netty starter for Gateway client auto-configuration; exclude only the Netty reactive server auto-configuration to retain Tomcat.
+
+- **Spring Boot 4 runtime:** A Gson JAR alone no longer supplies the injectable Gson bean; include the Boot-managed spring-boot-gson module and verify startup with the deployment profile.
+
+- **Spring Cloud Gateway:** Pass the new exchange returned by mutate().request(...).build() downstream; discarding it can drop identity headers and leave permission menus empty.
+
+- **Oracle list endpoints:** Smoke-test authenticated HTTP with real frontend pagination and sort, including secondary count queries; JPQL requires entity properties (createdDate), and Oracle native CONCAT accepts only two arguments.
+
+- Production ID hotfix: compare the actual running JAR on every node, including bind mounts; verify its hash and health after each restart before continuing.
+- Boot 4 VBPL: parse raw HTTP bytes with Jackson 2 when downstream APIs use its tree types; check Surefire counts because testFailureIgnore can mask regressions.
+- Hibernate 7 + Oracle ojdbc8: set `hibernate.type.preferred_boolean_jdbc_type=INTEGER` via `SPRING_APPLICATION_JSON` (not underscore env vars, which Spring converts to dots, and not `NUMERIC`, which breaks `BooleanJavaType.unwrap` to `BigDecimal`).
+- **goose CLI args (2026-12-04):** Truyen `--text=${prompt}` / `--system=${...}` thay vi tach 2 arg; prompt bat dau bang "- " bi clap hieu la flag -> "unexpected argument '- '" exit 2, de bi nham la loi 429/provider.
+
+- [2026-12-04] 9Router cc/claude: prompt cache hoạt động trên VPS (usageHistory.tokens có cached_tokens) nhưng usage trả về client không kèm cached_tokens, nên goose ghi cache 0% và ước tính chi phí quá cao; promptTokens của 9Router đã gồm phần cache read. Đối chiếu usageHistory trên VPS trước khi kết luận về input/cache.
+- **JMeter multipart KPI:** Keep upload in its own transaction; assert HTTP and application success, capture result.path, and gate persistence on upload success. A backend MinIO connect timeout after valid multipart is not a JMeter error.
+- **Kiro handoff summary:** Model hardcode `kr/claude-sonnet-5.5` khong co trong /v1/models cua 9Router (luon 429- nen nut "Tom tat va chuyen phien" luon loi; dung model co that + fallback va tra `detail` loi ve UI.
+

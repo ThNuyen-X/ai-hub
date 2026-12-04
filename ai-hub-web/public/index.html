@@ -4217,6 +4217,12 @@
       { id: "cx/gpt-5.6-luna-review", name: "GPT-5.6 Luna Review", full: "cx/gpt-5.6-luna-review", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
       { id: "cx/gpt-reserve", name: "GPT Reserve", full: "cx/gpt-reserve", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
       { id: "cx/codex-auto-review", name: "Codex Auto Review", full: "cx/codex-auto-review", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
+      { id: "cc/claude-opus-5-5", name: "Claude Opus 5.5", full: "cc/claude-opus-5-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude", iconBg: "rgba(217, 119, 6, 0.1)" },
+      { id: "cc/claude-opus-5", name: "Claude Opus 5", full: "cc/claude-opus-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude", iconBg: "rgba(217, 119, 6, 0.1)" },
+      { id: "cc/claude-sonnet-5-5", name: "Claude Sonnet 5.5", full: "cc/claude-sonnet-5-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude", iconBg: "rgba(217, 119, 6, 0.1)" },
+      { id: "cc/claude-sonnet-5", name: "Claude Sonnet 5", full: "cc/claude-sonnet-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude", iconBg: "rgba(217, 119, 6, 0.1)" },
+      { id: "cc/claude-haiku-5-5", name: "Claude Haiku 5.5", full: "cc/claude-haiku-5-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude", iconBg: "rgba(217, 119, 6, 0.1)" },
+      { id: "cc/claude-haiku-4-5-20251001", name: "Claude Haiku 4.5", full: "cc/claude-haiku-4-5-20251001", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude", iconBg: "rgba(217, 119, 6, 0.1)" },
       { id: "ag/gpt-oss-120b-medium", name: "GPT OSS 120B", full: "ag/gpt-oss-120b-medium", group: "gemini", provider: "Antigravity", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
       { id: "ag/claude-sonnet-5-5-high", name: "Claude Sonnet 5.5", full: "ag/claude-sonnet-5-5-high", group: "gemini", provider: "Antigravity", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "claude", iconBg: "rgba(217, 119, 6, 0.1)" },
       { id: "ag/claude-opus-5-5-high", name: "Claude Opus 5.5", full: "ag/claude-opus-5-5-high", group: "gemini", provider: "Antigravity", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "claude", iconBg: "rgba(217, 119, 6, 0.1)" },
@@ -4291,6 +4297,15 @@
             "iconType": "openai",
             "iconBg": "rgba(16, 185, 129, 0.12)",
             "badgeColor": "text-emerald-400 bg-emerald-500/10 border-emerald-500/20"
+      },
+      {
+            "id": "claude",
+            "name": "Claude",
+            "subtitle": "Opus / Sonnet / Haiku",
+            "provider": "Anthropic",
+            "iconType": "claude",
+            "iconBg": "rgba(217, 119, 6, 0.12)",
+            "badgeColor": "text-amber-400 bg-amber-500/10 border-amber-500/20"
       },
       {
             "id": "gemini",
@@ -9317,7 +9332,7 @@
       if (exact) return exact;
       const lower = String(normalized).toLowerCase();
       if (lower.startsWith('kr/')) return MODELS.find(m => m.group === 'kiro') || MODELS[0];
-      if (lower.includes('claude')) return MODELS.find(m => m.group === 'claude' || m.iconType === 'claude') || MODELS[2] || MODELS[0];
+      if (lower.includes('claude')) return MODELS.find(m => m.iconType === 'claude' && (lower.startsWith('ag/') ? m.group === 'gemini' : m.group === 'claude')) || MODELS[0];
       if (lower.includes('flash')) return MODELS.find(m => m.id.includes('flash')) || MODELS[5] || MODELS[0];
       if (lower.includes('argon')) return MODELS.find(m => m.id.includes('argon')) || MODELS[6] || MODELS[0];
       if (lower.includes('gemini')) return MODELS.find(m => m.group === 'gemini') || MODELS[5] || MODELS[0];
@@ -13497,6 +13512,18 @@
       const items = Array.isArray(historyItems) ? historyItems : [];
       const promptText = normalizePromptForCompare(activeSessionInfo?.prompt || '');
       const taskStartTime = Number(activeSessionInfo?.startTime) || 0;
+      const stripAttachmentsForMatch = (value) => normalizePromptForCompare(value)
+        .replace(/\r?\n*\[Đính kèm \([^)\r\n]+\)\]:\r?\n(?:- (?:Tệp|Thư mục): "[^"\r\n]*"\r?\n?)+/g, '')
+        .replace(/\r?\n*\[Zalo selection: [^\]]+\][\s\S]*$/i, '')
+        .trim();
+      const promptsMatch = (historyText, activePrompt) => {
+        if (!activePrompt) return true;
+        const normHistory = normalizePromptForCompare(historyText);
+        if (normHistory === activePrompt) return true;
+        const baseHistory = stripAttachmentsForMatch(normHistory);
+        const baseActive = stripAttachmentsForMatch(activePrompt);
+        return !!(baseActive && baseHistory === baseActive);
+      };
       let runningItem = null;
 
       if (items.length >= 1) {
@@ -13507,7 +13534,7 @@
             secondLast &&
             secondLast.role === 'user' &&
             promptText &&
-            normalizePromptForCompare(secondLast.text) === promptText &&
+            promptsMatch(secondLast.text, promptText) &&
             (!taskStartTime || !secondLast.startedAt || secondLast.startedAt >= taskStartTime - 10000)
           );
           const startedDuringActiveTurn = !!(
@@ -13525,7 +13552,7 @@
       const hasPrompt = !!(
         trailingItem &&
         trailingItem.role === 'user' &&
-        (!promptText || normalizePromptForCompare(trailingItem.text) === promptText) &&
+        promptsMatch(trailingItem.text, promptText) &&
         (!taskStartTime || !trailingItem.startedAt || trailingItem.startedAt >= taskStartTime - 10000)
       );
 

@@ -409,6 +409,12 @@ const AVAILABLE_MODELS = [
       { id: "cx/gpt-5.6-luna-review", name: "GPT-5.6 Luna Review", full: "cx/gpt-5.6-luna-review", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
       { id: "cx/gpt-reserve", name: "GPT Reserve", full: "cx/gpt-reserve", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
       { id: "cx/codex-auto-review", name: "Codex Auto Review", full: "cx/codex-auto-review", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
+      { id: "cc/claude-opus-5-5", name: "Claude Opus 5.5", full: "cc/claude-opus-5-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude" },
+      { id: "cc/claude-opus-5", name: "Claude Opus 5", full: "cc/claude-opus-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude" },
+      { id: "cc/claude-sonnet-5-5", name: "Claude Sonnet 5.5", full: "cc/claude-sonnet-5-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude" },
+      { id: "cc/claude-sonnet-5", name: "Claude Sonnet 5", full: "cc/claude-sonnet-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude" },
+      { id: "cc/claude-haiku-5-5", name: "Claude Haiku 5.5", full: "cc/claude-haiku-5-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude" },
+      { id: "cc/claude-haiku-4-5-20251001", name: "Claude Haiku 4.5", full: "cc/claude-haiku-4-5-20251001", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude" },
       { id: "ag/gpt-oss-120b-medium", name: "GPT OSS 120B", full: "ag/gpt-oss-120b-medium", group: "gemini", provider: "Antigravity", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
       { id: "ag/claude-sonnet-5-5-high", name: "Claude Sonnet 5.5", full: "ag/claude-sonnet-5-5-high", group: "gemini", provider: "Antigravity", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "claude" },
       { id: "ag/claude-opus-5-5-high", name: "Claude Opus 5.5", full: "ag/claude-opus-5-5-high", group: "gemini", provider: "Antigravity", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "claude" },
@@ -3341,9 +3347,10 @@ const server = http.createServer((req, res) => {
         "run",
         "--provider", "openai",
         "--model", model,
-        "--system", systemInstruction,
+        // Use --flag=value so values starting with "-" (e.g. "- item" lists) are not parsed as flags by clap.
+        `--system=${systemInstruction}`,
         "--output-format", "stream-json",
-        "--text", turnPrompt
+        `--text=${turnPrompt}`
       ];
 
       // Resumed sessions already restore saved extensions; do not add the same name twice.

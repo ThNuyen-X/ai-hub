@@ -48,10 +48,8 @@ vm.runInContext(`${modelsMatch[0]}\n${providersMatch[0]}\nthis.MODELS = MODELS;\
 
 const { MODELS, MODEL_PROVIDERS } = sandbox;
 
-// Kiem tra 3 options chinh
-assert.equal(MODEL_PROVIDERS.length, 3, 'Must have exactly 3 model provider options');
-const providerIds = Array.from(MODEL_PROVIDERS.map(p => p.id));
-assert.deepStrictEqual(JSON.stringify(providerIds), JSON.stringify(['chatgpt', 'gemini', 'kiro']), 'Provider options must be chatgpt, gemini, kiro');
+const providerIds = Array.from(MODEL_PROVIDERS, p => p.id);
+assert.deepStrictEqual(providerIds, ['chatgpt', 'claude', 'gemini', 'kiro']);
 
 // Kiem tra model ChatGPT
 const chatgptModels = Array.from(MODELS.filter(m => m.group === 'chatgpt'));
@@ -60,7 +58,14 @@ assert.deepStrictEqual(Array.from(chatgptModels, m => m.id), ["cx/gpt-6.1-sol","
 
 // Models are grouped by route, not model brand.
 const claudeModels = Array.from(MODELS.filter(m => m.group === 'claude'));
-assert.equal(claudeModels.length, 0, 'No standalone Claude provider');
+const claudeIds = [
+  'cc/claude-opus-5-5', 'cc/claude-opus-5', 'cc/claude-sonnet-5-5', 'cc/claude-sonnet-5',
+  'cc/claude-haiku-5-5', 'cc/claude-haiku-4-5-20251001'
+];
+assert.deepStrictEqual(Array.from(claudeModels, m => m.id), claudeIds);
+const serverSource = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+const serverCatalog = serverSource.match(/const AVAILABLE_MODELS = \[[\s\S]*?\];/)[0];
+assert.deepStrictEqual(Array.from(serverCatalog.matchAll(/id: "(cc\/claude-[^"]+)"/g), m => m[1]), claudeIds);
 const geminiModels = Array.from(MODELS.filter(m => m.group === 'gemini'));
 assert.equal(geminiModels.length, 9, 'Gemini includes all Antigravity models');
 assert.deepStrictEqual(Array.from(geminiModels, m => m.id), [
@@ -177,7 +182,7 @@ vm.runInContext(`
 sandbox.renderModelSelector();
 assert.equal(fakeDom.currentModelName.innerText, 'GPT-6.1 Sol');
 assert(fakeDom.modelListOptions.innerHTML.includes('ChatGPT'), 'Dropdown must show ChatGPT');
-assert(!fakeDom.modelListOptions.innerHTML.includes("openModelProviderPopup('claude')"), 'No separate Claude option');
+assert(fakeDom.modelListOptions.innerHTML.includes("openModelProviderPopup('claude')"), 'Dropdown must show the Claude provider');
 assert(fakeDom.modelListOptions.innerHTML.includes('Gemini'), 'Dropdown must show Gemini');
 assert(fakeDom.modelListOptions.innerHTML.includes("openModelProviderPopup('chatgpt')"));
 assert(fakeDom.modelListOptions.innerHTML.includes("openModelProviderPopup('kiro')"));
@@ -188,7 +193,7 @@ sandbox.openModelProviderPopup('chatgpt');
 assert(!fakeDom.modelProviderModal.classList.contains('hidden'), 'modelProviderModal must be open');
 assert(fakeDom.modelProviderModalTitle.innerText.includes('ChatGPT'), 'Title must mention ChatGPT');
 assert(fakeDom.modelProviderTabs.innerHTML.includes('ChatGPT'), 'Tabs must include ChatGPT');
-assert(!fakeDom.modelProviderTabs.innerHTML.includes("openModelProviderPopup('claude')"), 'No separate Claude tab');
+assert(fakeDom.modelProviderTabs.innerHTML.includes("openModelProviderPopup('claude')"), 'Tabs must include the Claude provider');
 assert(fakeDom.modelProviderTabs.innerHTML.includes('Gemini'), 'Tabs must include Gemini');
 assert(fakeDom.modelProviderModalList.innerHTML.includes('GPT-6.1 Sol'), 'List must include GPT-6.1 Sol');
 assert(!fakeDom.modelProviderModalList.innerHTML.includes('GPT OSS 120B'), 'ChatGPT excludes Antigravity GPT OSS');
@@ -202,7 +207,16 @@ assert.equal(sandbox.currentSelectedModel, 'ag/gpt-oss-120b-medium');
 assert(fakeDom.modelProviderModal.classList.contains('hidden'), 'Popup must close after selection');
 assert.equal(fakeDom.currentModelName.innerText, 'GPT OSS 120B', 'Active model name in header must update');
 
-// Test 4: Bấm vào Claude -> Popup hien thi Sonnet 5.5, Opus 5.5, Sonnet 4.6
+sandbox.openModelProviderPopup('claude');
+assert.equal(fakeDom.modelProviderModalTitle.innerText.includes('Anthropic'), true);
+for (const id of claudeIds) assert(fakeDom.modelProviderModalList.innerHTML.includes(id));
+assert(!fakeDom.modelProviderModalList.innerHTML.includes('ag/claude-'));
+assert(!fakeDom.modelProviderModalList.innerHTML.includes('kr/claude-'));
+sandbox.selectModelFromPopup('cc/claude-sonnet-5-5');
+assert.equal(sandbox.currentSelectedModel, 'cc/claude-sonnet-5-5');
+assert.equal(fakeDom.currentModelName.innerText, 'Claude Sonnet 5.5');
+
+// Antigravity Claude routes remain under Gemini.
 sandbox.openModelProviderPopup('gemini');
 assert(!fakeDom.modelProviderModal.classList.contains('hidden'), 'modelProviderModal must be open for Claude');
 assert(fakeDom.modelProviderModalTitle.innerText.includes('Gemini'), 'Claude is listed under Gemini');

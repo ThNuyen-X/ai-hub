@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { DatabaseSync } = require('node:sqlite');
 const { MAX_SESSION_QUEUE, createSessionQueue } = require('./session-queue.cjs');
+function promptOf(args) { const a = args.find((x) => String(x).startsWith('--text=')); if (a) return a.slice(7); const i = args.indexOf('--text'); return i >= 0 ? args[i + 1] : undefined; }
 
 // 1. Unit tests for session-queue.cjs (FIFO, max 5 limit, alias rekeying, remove, clear, disk persistence)
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-queue-test-'));
@@ -152,7 +153,7 @@ const startRes = requestJson('POST', '/api/chat', {
 });
 assert.equal(startRes.status, 200);
 assert.equal(children.length, 1);
-assert.equal(children[0].args[children[0].args.indexOf('--text') + 1], 'Initial running prompt');
+assert.equal(promptOf(children[0].args), 'Initial running prompt');
 
 // While running, enqueue 5 prompts on server
 for (let i = 1; i <= 5; i++) {
@@ -210,7 +211,7 @@ for (let idx = 0; idx < expectedPrompts.length; idx++) {
   flushNextTurnTimers();
   assert.equal(children.length, idx + 2, `Queued prompt step ${idx + 1} must auto-launch on server`);
   const nextChild = children[children.length - 1];
-  assert.equal(nextChild.args[nextChild.args.indexOf('--text') + 1], expectedPrompts[idx]);
+  assert.equal(promptOf(nextChild.args), expectedPrompts[idx]);
 }
 
 // After last queued prompt finishes, queue is empty and no more processes spawn
@@ -292,7 +293,7 @@ assert.equal(finishEditRes.status, 200);
 assert.equal(finishEditRes.body.ok, true);
 assert.equal(finishEditRes.body.resumed, true);
 assert.equal(children.length, 7, 'Saving edited head item while paused must auto-resume execution');
-assert.equal(children[children.length - 1].args[children[children.length - 1].args.indexOf('--text') + 1], 'Edited queued prompt A (updated)');
+assert.equal(promptOf(children[children.length - 1].args), 'Edited queued prompt A (updated)');
 assert.equal(finishEditRes.body.queuedPrompts.length, 1);
 assert.equal(finishEditRes.body.queuedPrompts[0].id, editItemBId);
 
@@ -318,7 +319,7 @@ assert.equal(runNowRes.status, 200);
 assert.equal(runNowRes.body.ok, true);
 assert.equal(runNowRes.body.started, true);
 assert.equal(children.length, 8, 'run-now must stop active turn and immediately spawn selected queued item');
-assert.equal(children[children.length - 1].args[children[children.length - 1].args.indexOf('--text') + 1], 'Queued prompt C (run me now)');
+assert.equal(promptOf(children[children.length - 1].args), 'Queued prompt C (run me now)');
 assert.equal(runNowRes.body.queuedPrompts.length, 1, 'Remaining queued item B must stay in queue');
 assert.equal(runNowRes.body.queuedPrompts[0].id, editItemBId);
 
@@ -363,7 +364,7 @@ assert.equal(sOld?.queuedCount, undefined, 'Older session with identical display
 children[children.length - 1].emit('close', 0);
 flushNextTurnTimers();
 assert.equal(children.length, 11, '20261130_1 queued prompt must auto-run after GET /api/sessions poll');
-assert.equal(children[children.length - 1].args[children[children.length - 1].args.indexOf('--text') + 1], 'Auto-connect VPN if needed and deploy');
+assert.equal(promptOf(children[children.length - 1].args), 'Auto-connect VPN if needed and deploy');
 children[children.length - 1].emit('close', 0);
 flushNextTurnTimers();
 

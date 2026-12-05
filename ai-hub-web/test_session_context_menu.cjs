@@ -155,8 +155,8 @@ const sandbox = {
     innerWidth: 1200,
     innerHeight: 800,
     location: {
-      href: 'http://localhost:20130/',
-      origin: 'http://localhost:20130',
+      href: 'http://localhost:39999/',
+      origin: 'http://localhost:39999',
       pathname: '/'
     },
     open: (url, target, features) => {
@@ -207,7 +207,7 @@ assert(mockElements.get('sessionCtxBtnOpen').innerHTML.includes('Mở phiên nà
 
 // 5. Test getSessionFullUrl and openSessionInNewTab
 const generatedUrl = sandbox.getSessionFullUrl('sess-abc-123', 'Fix User Auth Bug', 'D:\\ai-hub');
-assert(generatedUrl.startsWith('http://localhost:20130/'), 'Generated URL must have proper origin');
+assert(generatedUrl.startsWith('http://localhost:39999/'), 'Generated URL must have proper origin');
 assert(generatedUrl.includes('fix-user-auth-bug'), 'Generated URL slug must contain session slug');
 
 sandbox.openSessionInNewTab('sess-abc-123', 'Fix User Auth Bug', 'D:\\ai-hub');

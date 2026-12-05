@@ -272,7 +272,7 @@ if(require.main===module){
     const item=selected.items[Number(index)];if(!item)throw Error('Invalid item index');
     if(!['download','open'].includes(action))throw Error('Use describe REF or download/open REF INDEX');
     // Ask the running server to use its current catalog and browser connection.
-    const response=await fetch('http://127.0.0.1:20130/api/zalo-source',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id:item.id})});
+    const response=await fetch('http://127.0.0.1:39999/api/zalo-source',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id:item.id})});
     const result=await response.json();if(!response.ok)throw Error(result.error);console.log(JSON.stringify(result));
   })().catch(e=>{console.error(e.message);process.exitCode=1;});
 }

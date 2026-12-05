@@ -1,5 +1,6 @@
 param(
-    [int]$Port = 20130,
+    [int]$Port = 39999,
+    [int]$SourcePort = 0,
     [string]$CheckpointPath = $null,
     [string]$LogDir = $null,
     [scriptblock]$KillServerAction = $null,
@@ -17,7 +18,8 @@ $ScriptDirectory = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Paren
 
 function Invoke-AIHubRestartWorker {
     param(
-        [int]$Port = 20130,
+        [int]$Port = 39999,
+        [int]$SourcePort = 0,
         [string]$CheckpointPath = $null,
         [string]$LogDir = $null,
         [string]$ScriptDir = $null,
@@ -56,10 +58,22 @@ function Invoke-AIHubRestartWorker {
         $age = ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $data.createdAt)
         if ($age -lt 0 -or $age -gt 120000 -or $data.armed) { throw 'Checkpoint is stale or already consumed.' }
 
-        $listeners = if ($GetNetConnectionsAction) {
-            & $GetNetConnectionsAction -Port $Port
-        } else {
-            @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
+        $listenPort = if ($SourcePort) { $SourcePort } else { $Port }
+        $migrating = $listenPort -ne $Port
+        function Get-RestartListeners([int]$LocalPort) {
+            if ($GetNetConnectionsAction) {
+                & $GetNetConnectionsAction -Port $LocalPort
+            } else {
+                Get-NetTCPConnection -LocalPort $LocalPort -State Listen -ErrorAction SilentlyContinue
+            }
+        }
+        if ($migrating -and @(Get-RestartListeners $Port).Count) {
+            throw 'The destination port is already in use; restart cancelled.'
+        }
+        $listeners = @(Get-RestartListeners $listenPort)
+        if ($migrating) {
+            # Match the wildcard listener reached by the migration checkpoint on 127.0.0.2.
+            $listeners = @($listeners | Where-Object { $_.LocalAddress -in @('0.0.0.0', '127.0.0.2') })
         }
         $owners = @($listeners.OwningProcess | Select-Object -Unique)
         if ($owners.Count -ne 1 -or $owners[0] -ne $data.ownerPid) { throw 'Server identity changed; restart cancelled.' }

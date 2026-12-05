@@ -84,7 +84,7 @@ Write-Host "  [3] Goose + Gemini 3.8 Flash   - Agent tu hanh qua 9Router (ag/gem
 Write-Host "  [4] Goose + Claude Sonnet      - Agent tu hanh qua 9Router (ag/claude-sonnet-5-5-high)" -ForegroundColor Magenta
 Write-Host "  [5] Goose + Gemini 4 Argon     - Agent tu hanh qua 9Router (ag/gemini-4-argon-high)" -ForegroundColor Red
 Write-Host "  [6] Aider (Pair Programming)   - Aider truyen thong (--yes-always)" -ForegroundColor Gray
-Write-Host "  [7] Mo giao dien Web Pro UI    - Chay tren trinh duyet (http://localhost:20130)" -ForegroundColor Blue
+Write-Host "  [7] Mo giao dien Web Pro UI    - Chay tren trinh duyet (http://localhost:39999)" -ForegroundColor Blue
 Write-Host "  [0] Thoat" -ForegroundColor White
 Write-Host "========================================================" -ForegroundColor Cyan
 
@@ -148,7 +148,7 @@ switch ($choice) {
     "7" {
         Write-Host ""
         Write-Host "Dang mo giao dien Web Pro tren trinh duyet..." -ForegroundColor Cyan
-        Start-Process "http://localhost:20130"
+        Start-Process "http://localhost:39999"
         $serverJs = "$PSScriptRoot\server.js"
         if (-not (Test-Path $serverJs)) { $serverJs = "$PSScriptRoot\ai-hub-web\server.js" }
         node $serverJs

@@ -2130,7 +2130,7 @@
           </div>
           <div class="service-texts">
             <div class="service-title">Máy chủ AI Hub</div>
-            <div class="service-sub">Điều khiển server &amp; mở giao diện cổng 20130</div>
+            <div class="service-sub">Điều khiển server &amp; mở giao diện cổng 39999</div>
           </div>
         </div>
         <div class="service-row-right">
@@ -2326,7 +2326,7 @@
     <div class="page-header">
       <div>
         <h2 class="page-title">Máy chủ AI Hub</h2>
-        <p class="page-subtitle">Quản lý tiến trình Web AI Hub cổng 20130</p>
+        <p class="page-subtitle">Quản lý tiến trình Web AI Hub cổng 39999</p>
       </div>
       <span class="status-tag online" id="hub-status-tag">Đang chạy</span>
     </div>
@@ -2350,7 +2350,7 @@
       <a href="#" target="_blank" rel="noopener" class="open-web-button" id="web-portal-link">
         <div>
           <svg class="icon" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-          <span id="web-portal-text">Mở Web AI Hub (Cổng 20130)</span>
+          <span id="web-portal-text">Mở Web AI Hub (Cổng 39999)</span>
         </div>
         <span id="web-portal-arrow" aria-hidden="true">↗</span>
       </a>
@@ -3538,8 +3538,8 @@
             btnStop.disabled = false;
 
             webPortal.classList.remove("disabled");
-            webPortal.href = `http://${d.tailscaleIp || fallbackHost}:20130`;
-            webText.innerText = "Mở Web AI Hub (Cổng 20130)";
+            webPortal.href = `http://${d.tailscaleIp || fallbackHost}:39999`;
+            webText.innerText = "Mở Web AI Hub (Cổng 39999)";
             webArrow.style.display = "inline";
           } else {
             tag.className = "status-tag offline";
@@ -3611,9 +3611,9 @@
       if (a === "stop") {
         const ok = await openConfirmModal({
           title: "Tắt máy chủ AI Hub?",
-          description: "Các phiên web đang mở tại cổng 20130 sẽ bị ngắt kết nối cho đến khi bạn bật lại.",
+          description: "Các phiên web đang mở tại cổng 39999 sẽ bị ngắt kết nối cho đến khi bạn bật lại.",
           confirmText: "Tắt server",
-          badge: "AI Hub · Cổng 20130",
+          badge: "AI Hub · Cổng 39999",
           tone: "danger",
           icon: "server",
           meta: [

@@ -1,7 +1,7 @@
 # AI Hub Workspace Architecture & Rules (.goosehints)
 
 ## 1. Cấu Trúc Trọng Tâm
-- **Web Server Backend**: `D:\ai-hub\ai-hub-web\server.js` (Node.js HTTP + SSE server, chạy mặc định trên `PORT=20130`, kết nối 9Router & điều phối tiến trình `goose.exe` đa phiên qua `activeSessions`).
+- **Web Server Backend**: `D:\ai-hub\ai-hub-web\server.js` (Node.js HTTP + SSE server, chạy mặc định trên `PORT=39999`, kết nối 9Router & điều phối tiến trình `goose.exe` đa phiên qua `activeSessions`).
 - **Web Pro UI Frontend**: `D:\ai-hub\ai-hub-web\public\index.html` (Single-page UI hỗ trợ chạy nhiều phiên song song, quản lý workspace, Git, file preview, terminal log).
 - **CLI Launchers**: `D:\ai-hub\run-ai.bat`, `D:\ai-hub\run-ai.ps1`, `D:\ai-hub\start-web.bat`.
 - **Cơ Sở Dữ Liệu Phiên Goose**: `%APPDATA%\Block\goose\data\sessions\sessions.db` (SQLite, đọc trực tiếp bằng `node:sqlite` ở chế độ `{ readOnly: true }`).

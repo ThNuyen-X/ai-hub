@@ -1,13 +1,17 @@
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
-const port = process.env.PORT || '20130';
+const port = process.env.PORT || '39999';
+const sourcePort = process.env.AI_HUB_RESTART_FROM_PORT || port;
+const migrating = sourcePort !== port;
+// During a migration the old wildcard listener may be shadowed on 127.0.0.1.
+const sourceHost = migrating ? '127.0.0.2' : '127.0.0.1';
 
 if (process.argv.includes('--worker')) {
   // This process is detached from the chat tool before the old server is stopped.
   setTimeout(() => {
     const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-      path.join(__dirname, 'restart-web.ps1'), '-Port', String(port)], {
+      path.join(__dirname, 'restart-web.ps1'), '-Port', String(port), '-SourcePort', String(sourcePort)], {
       stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true
     });
     console.log(new Date().toISOString() + ' Restart PowerShell worker started.');
@@ -19,7 +23,7 @@ if (process.argv.includes('--worker')) {
   }, 2000);
 } else {
   (async () => {
-    const response = await fetch(`http://127.0.0.1:${port}/api/restart-checkpoint`, {
+    const response = await fetch(`http://${sourceHost}:${sourcePort}/api/restart-checkpoint`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: '{}', signal: AbortSignal.timeout(15000)
     });

@@ -28,7 +28,7 @@ try {
             [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process')
         }
     }
-    $portNumber = 20130
+    $portNumber = 39999
     if ($env:PORT) { $portNumber = [int]$env:PORT }
     $url = "http://127.0.0.1:$portNumber"
     function Test-WebReady {

@@ -578,9 +578,7 @@ function collectCurrentWorkspaceStatsSync(cwd, outMap) {
           if (key) {
             outMap.set(key, {
               absPath: fullPath,
-              relPath: path.relative(cwd, fullPath).split(path.sep).join("/"),
-              mtimeMs: st.mtimeMs,
-              size: st.size
+              relPath: path.relative(cwd, fullPath).split(path.sep).join("/")
             });
           }
         } catch {}
@@ -603,7 +601,7 @@ function evaluateCandidateFile(key, absPath, relLabel, preEntry, store) {
   if (!cur.trackable) return false;
 
   const afterContent = cur.existed ? String(cur.content ?? "") : null;
-  if (!baselineExisted && !cur.existed) {
+  if (baselineContent === afterContent) {
     if (existingRecord) {
       delete store.files[key];
       return true;
@@ -646,6 +644,7 @@ function syncTurnChanges(tracker, sessionId, options = {}) {
   if (!tracker || !sessionId) return [];
   const explicitOnly = Boolean(options.explicitOnly);
   const allowWorkspaceScan = options.allowWorkspaceScan !== false;
+  const useStatCache = explicitOnly && !options.finalizing;
 
   const store = loadSessionDiffStore(sessionId);
   if (tracker.cwd && !store.workspace) store.workspace = tracker.cwd;
@@ -656,11 +655,13 @@ function syncTurnChanges(tracker, sessionId, options = {}) {
     const key = normalizePathKey(absPath);
     if (!key || checkedKeys.has(key) || !isTrackableFilePath(absPath)) return;
     checkedKeys.add(key);
-    if (!tracker.checkedStats) tracker.checkedStats = new Map();
-    let fingerprint = "missing";
-    try { const st = fs.statSync(absPath); fingerprint = `${st.size}:${st.mtimeMs}:${st.ctimeMs}`; } catch {}
-    if (tracker.checkedStats.get(key) === fingerprint) return;
-    tracker.checkedStats.set(key, fingerprint);
+    if (useStatCache) {
+      if (!tracker.checkedStats) tracker.checkedStats = new Map();
+      let fingerprint = "missing";
+      try { const st = fs.statSync(absPath); fingerprint = `${st.size}:${st.mtimeMs}:${st.ctimeMs}`; } catch {}
+      if (tracker.checkedStats.get(key) === fingerprint) return;
+      tracker.checkedStats.set(key, fingerprint);
+    }
     const preEntry = tracker.preFiles.get(key) || null;
     const relLabel = (preEntry && preEntry.relPath) ||
       fallbackRel ||
@@ -689,16 +690,10 @@ function syncTurnChanges(tracker, sessionId, options = {}) {
     for (const [key, cur] of curStats.entries()) {
       if (checkedKeys.has(key)) continue;
       const pre = tracker.preFiles.get(key);
-      if (!pre) {
-        checkedKeys.add(key);
-        if (evaluateCandidateFile(key, cur.absPath, cur.relPath, { existed: false, content: null }, store)) {
-          dirty = true;
-        }
-      } else if (pre.size !== cur.size || Math.abs(pre.mtimeMs - cur.mtimeMs) > 1) {
-        checkedKeys.add(key);
-        if (evaluateCandidateFile(key, cur.absPath, cur.relPath, pre, store)) {
-          dirty = true;
-        }
+      // Fast, same-size writes can leave timestamps unchanged on Windows.
+      checkedKeys.add(key);
+      if (evaluateCandidateFile(key, cur.absPath, cur.relPath, pre, store)) {
+        dirty = true;
       }
     }
 
@@ -756,7 +751,8 @@ function finalizeTurnSnapshotSync(tracker, sessionId, finalSessionId, options = 
   const canScanWorkspace = Boolean(tracker.isPreScanComplete) && options.allowWorkspaceScan !== false;
   const summary = syncTurnChanges(tracker, targetId, {
     explicitOnly: !canScanWorkspace,
-    allowWorkspaceScan: canScanWorkspace
+    allowWorkspaceScan: canScanWorkspace,
+    finalizing: true
   });
   tracker.finalized = true;
   tracker.preFiles.clear();

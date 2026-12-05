@@ -1,7 +1,7 @@
 const http = require('http');
 
 console.log('Connecting to Hub SSE...');
-const hubReq = http.request('http://127.0.0.1:20130/api/hub/events', (res) => {
+const hubReq = http.request('http://127.0.0.1:39999/api/hub/events', (res) => {
   console.log('Hub SSE connected, status:', res.statusCode);
   res.on('data', (chunk) => {
     const str = chunk.toString();

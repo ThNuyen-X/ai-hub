@@ -43,7 +43,7 @@ pause
 exit /b
 
 :CONFIG
-set "PORT=20130"
+set "PORT=39999"
 set "NINE_ROUTER_IP=127.0.0.1"
 set "NINE_ROUTER_PORT=20128"
 set "NINE_ROUTER_KEY="
@@ -66,7 +66,7 @@ exit /b
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `PORT` | Web port | `20130` |
+| `PORT` | Web port | `39999` |
 | `NINE_ROUTER_IP` | Router address | `127.0.0.1` |
 | `NINE_ROUTER_PORT` | Router port | `20128` |
 | `NINE_ROUTER_KEY` | Private router credential | Empty |

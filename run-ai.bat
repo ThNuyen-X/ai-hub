@@ -57,7 +57,7 @@ echo  [3] Goose + Gemini 3.8 Flash   - Agent tu hanh qua 9Router (ag/gemini-3.8-
 echo  [4] Goose + Claude Sonnet      - Agent tu hanh qua 9Router (ag/claude-sonnet-5-5-high)
 echo  [5] Goose + Gemini 4 Argon     - Agent tu hanh qua 9Router (ag/gemini-4-argon-high)
 echo  [6] Aider (Pair Programming)   - Aider truyen thong (--yes-always)
-echo  [7] Mo giao dien Web Pro UI    - Chay tren trinh duyet (http://localhost:20130)
+echo  [7] Mo giao dien Web Pro UI    - Chay tren trinh duyet (http://localhost:39999)
 echo  [0] Thoat
 echo ========================================================
 set /p CHOICE="Nhap so lua chon (0-7): "
@@ -125,7 +125,7 @@ goto END
 :RUN_WEB
 echo.
 echo Dang mo Web Pro UI tren trinh duyet...
-start http://localhost:20130
+start http://localhost:39999
 set "SERVER_JS=%~dp0server.js"
 if not exist "%SERVER_JS%" set "SERVER_JS=%~dp0ai-hub-web\server.js"
 node "%SERVER_JS%"

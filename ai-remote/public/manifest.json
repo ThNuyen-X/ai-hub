@@ -59,7 +59,7 @@
     {
       "name": "Máy Chủ AI Hub",
       "short_name": "AI Hub",
-      "description": "Quản lý server AI Hub cổng 20130",
+      "description": "Quản lý server AI Hub cổng 39999",
       "url": "/#hub",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     }

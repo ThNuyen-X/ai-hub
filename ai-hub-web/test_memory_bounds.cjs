@@ -27,12 +27,16 @@ async function main() {
   try {
     fs.mkdirSync(path.join(dir, '.angular', 'cache'), { recursive: true });
     fs.writeFileSync(path.join(dir, '.angular', 'cache', 'a.json'), '{}');
-    fs.writeFileSync(path.join(dir, 'source.js'), 'old\n');
+    const source = path.join(dir, 'source.js');
+    const timestamp = new Date('2024-01-01T00:00:00Z');
+    fs.writeFileSync(source, 'old\n');
+    fs.utimesSync(source, timestamp, timestamp);
     const tracker = diff.startTurnSnapshot(dir);
     await tracker.readyPromise;
     assert.ok(![...tracker.preFiles.keys()].some(k => k.includes('.angular')));
     fs.writeFileSync(path.join(dir, '.angular', 'cache', 'a.json'), '{"changed":true}');
-    fs.writeFileSync(path.join(dir, 'source.js'), 'new\n');
+    fs.writeFileSync(source, 'new\n');
+    fs.utimesSync(source, timestamp, timestamp);
     const summary = await diff.finalizeTurnSnapshot(tracker, sid, sid);
     assert.equal(summary.length, 1);
     assert.ok(!Object.hasOwn(summary[0], 'diff'), 'Summary excludes full diff');

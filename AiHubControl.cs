@@ -90,7 +90,7 @@ internal static class Program
     internal static Dictionary<string, string> LoadConfig()
     {
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        map["PORT"] = "20130";
+        map["PORT"] = "39999";
         map["NINE_ROUTER_IP"] = "127.0.0.1";
         map["NINE_ROUTER_PORT"] = "20128";
         map["NINE_ROUTER_KEY"] = "";
@@ -145,7 +145,7 @@ internal static class Program
     internal static int[] ServerIds()
     {
         int port;
-        if (!int.TryParse(LoadConfig()["PORT"], out port)) port = 20130;
+        if (!int.TryParse(LoadConfig()["PORT"], out port)) port = 39999;
         int portPid = GetPidOnPort(port);
         if (portPid <= 0)
         {
@@ -582,6 +582,7 @@ internal sealed class ModernButton : Control
         set { if (radius != value) { radius = value; Invalidate(); } }
     }
 
+    public string Glyph { get; set; }
     private bool isHovered, isPressed;
 
     public ModernButton()
@@ -592,6 +593,9 @@ internal sealed class ModernButton : Control
                  ControlStyles.ResizeRedraw |
                  ControlStyles.SupportsTransparentBackColor, true);
         Cursor = Cursors.Hand;
+        TabStop = true;
+        AccessibleRole = AccessibleRole.PushButton;
+        BackColor = Color.Transparent;
         Radius = 6;
         Font = DrawingHelper.ModernFont("Segoe UI", 9f, FontStyle.Bold);
     }
@@ -607,6 +611,18 @@ internal sealed class ModernButton : Control
     protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { isPressed = true; Invalidate(); } base.OnMouseDown(e); }
     protected override void OnMouseUp(MouseEventArgs e) { isPressed = false; Invalidate(); base.OnMouseUp(e); }
     protected override void OnEnabledChanged(EventArgs e) { Cursor = Enabled ? Cursors.Hand : Cursors.Default; Invalidate(); base.OnEnabledChanged(e); }
+
+    protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space)
+        {
+            e.SuppressKeyPress = true;
+            OnClick(EventArgs.Empty);
+        }
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -631,14 +647,14 @@ internal sealed class ModernButton : Control
                 if (isPressed) { top = GradientBottom; bot = GradientBottom; }
                 using (var brush = new LinearGradientBrush(rect, top, bot, LinearGradientMode.Vertical))
                     e.Graphics.FillPath(brush, path);
-                using (var pen = new Pen(isHovered ? HoverBorder : NormalBorder, 1))
+                using (var pen = new Pen(isHovered && !HoverBorder.IsEmpty ? HoverBorder : NormalBorder, 1))
                     e.Graphics.DrawPath(pen, path);
             }
             else
             {
-                Color bg = isPressed ? PressedBg : (isHovered ? HoverBg : NormalBg);
+                Color bg = isPressed && !PressedBg.IsEmpty ? PressedBg : (isHovered || isPressed ? HoverBg : NormalBg);
                 using (var brush = new SolidBrush(bg)) e.Graphics.FillPath(brush, path);
-                using (var pen = new Pen(isHovered ? HoverBorder : NormalBorder, 1))
+                using (var pen = new Pen(isHovered && !HoverBorder.IsEmpty ? HoverBorder : NormalBorder, 1))
                     e.Graphics.DrawPath(pen, path);
             }
         }
@@ -647,7 +663,22 @@ internal sealed class ModernButton : Control
         if (textColor.IsEmpty)
             textColor = Enabled ? ForeColor : Color.FromArgb(140, NormalText.IsEmpty ? ForeColor : NormalText);
         var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-        TextRenderer.DrawText(e.Graphics, Text ?? string.Empty, Font, new Rectangle(0, 0, Width, Height), textColor, flags);
+        var label = new Rectangle(0, 0, Width, Height);
+        if (!string.IsNullOrEmpty(Glyph))
+        {
+            using (var iconFont = DrawingHelper.ModernFont("Segoe MDL2 Assets", Font.Size, FontStyle.Regular))
+            {
+                int iconWidth = TextRenderer.MeasureText(Glyph, iconFont).Width;
+                int offset = (iconWidth + 5) / 2;
+                int textWidth = Math.Min(Width - 2 * offset, TextRenderer.MeasureText(Text, Font).Width);
+                int iconLeft = Math.Max(3, (Width - textWidth) / 2 - offset);
+                TextRenderer.DrawText(e.Graphics, Glyph, iconFont, new Rectangle(iconLeft, 0, iconWidth, Height), textColor, flags);
+                label = new Rectangle(2 * offset, 0, Width - 2 * offset, Height);
+            }
+        }
+        TextRenderer.DrawText(e.Graphics, Text ?? string.Empty, Font, label, textColor, flags);
+        if (Focused && ShowFocusCues)
+            ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(rect, -4, -4), textColor, Color.Transparent);
     }
 }
 
@@ -674,7 +705,9 @@ internal sealed class StatusPill : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint |
                  ControlStyles.UserPaint |
                  ControlStyles.OptimizedDoubleBuffer |
-                 ControlStyles.ResizeRedraw, true);
+                 ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        BackColor = Color.Transparent;
+        TabStop = false;
         Size = new Size(122, 24);
         Font = DrawingHelper.ModernFont("Segoe UI", 8.5f, FontStyle.Bold);
     }
@@ -765,7 +798,9 @@ internal sealed class ThemeSegmentControl : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint |
                  ControlStyles.UserPaint |
                  ControlStyles.OptimizedDoubleBuffer |
-                 ControlStyles.ResizeRedraw, true);
+                 ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        BackColor = Color.Transparent;
+        TabStop = false;
         Size = new Size(166, 28);
         Cursor = Cursors.Hand;
         Font = DrawingHelper.ModernFont("Segoe UI", 8.5f, FontStyle.Bold);
@@ -823,11 +858,11 @@ internal sealed class ThemeSegmentControl : Control
             var segRect = new Rectangle(i * segW + 2, 2, segW - 4, Height - 4);
             bool isCurrent = (int)selectedTheme == i;
 
-            if (isCurrent)
+            if (isCurrent || hoveredSegment == i)
             {
                 using (var path = DrawingHelper.RoundedRect(segRect, 5))
                 {
-                    using (var b = new SolidBrush(colors.BgCard)) e.Graphics.FillPath(b, path);
+                    using (var b = new SolidBrush(isCurrent ? colors.BgCard : colors.SecBgHover)) e.Graphics.FillPath(b, path);
                     using (var p = new Pen(colors.CardBorder, 1)) e.Graphics.DrawPath(p, path);
                 }
             }
@@ -890,6 +925,7 @@ internal sealed class ThemeSegmentControl : Control
 
 internal sealed class MetricChip : Control
 {
+    public string Glyph { get; set; }
     private string title = "";
     private string valueText = "";
     private ThemeColors colors;
@@ -917,7 +953,9 @@ internal sealed class MetricChip : Control
         SetStyle(ControlStyles.AllPaintingInWmPaint |
                  ControlStyles.UserPaint |
                  ControlStyles.OptimizedDoubleBuffer |
-                 ControlStyles.ResizeRedraw, true);
+                 ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+        BackColor = Color.Transparent;
+        TabStop = false;
         Size = new Size(114, 46);
     }
 
@@ -934,15 +972,25 @@ internal sealed class MetricChip : Control
             using (var p = new Pen(colors.MetricBorder, 1)) e.Graphics.DrawPath(p, path);
         }
 
+        int iconBox = Height - 20;
+        var icon = new Rectangle(9, 10, iconBox, iconBox);
+        using (var badge = DrawingHelper.RoundedRect(icon, 6))
+        using (var brush = new SolidBrush(colors.SecBgHover))
+            e.Graphics.FillPath(brush, badge);
+        using (var iconFont = DrawingHelper.ModernFont("Segoe MDL2 Assets", 10f, FontStyle.Regular))
+            TextRenderer.DrawText(e.Graphics, Glyph ?? "", iconFont, icon, colors.UrlText,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+
+        int textX = icon.Right + 4;
         using (var fTitle = DrawingHelper.ModernFont("Segoe UI", 7f, FontStyle.Bold))
         {
-            var rTitle = new Rectangle(8, 4, Width - 16, 14);
+            var rTitle = new Rectangle(textX, 6, Width - textX - 3, 15);
             TextRenderer.DrawText(e.Graphics, title.ToUpperInvariant(), fTitle, rTitle, colors.TextSub, TextFormatFlags.Left | TextFormatFlags.SingleLine);
         }
 
         using (var fVal = DrawingHelper.ModernFont("Segoe UI", 8.5f, FontStyle.Bold))
         {
-            var rVal = new Rectangle(8, 20, Width - 16, 20);
+            var rVal = new Rectangle(textX, 22, Width - textX - 3, 20);
             TextRenderer.DrawText(e.Graphics, valueText, fVal, rVal, colors.TextMain, TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
         }
     }
@@ -977,6 +1025,8 @@ internal sealed class ModernCheckBox : Control
                  ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.ResizeRedraw, true);
         Cursor = Cursors.Hand;
+        AccessibleRole = AccessibleRole.CheckButton;
+        TabStop = true;
         Size = new Size(390, 36);
         Font = DrawingHelper.ModernFont("Segoe UI", 9f, FontStyle.Bold);
         Subtitle = "";
@@ -986,40 +1036,38 @@ internal sealed class ModernCheckBox : Control
     protected override void OnMouseLeave(EventArgs e) { isHovered = false; Invalidate(); base.OnMouseLeave(e); }
     protected override void OnClick(EventArgs e) { Checked = !Checked; base.OnClick(e); }
 
+    protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.KeyCode == Keys.Space)
+        {
+            e.SuppressKeyPress = true;
+            OnClick(EventArgs.Empty);
+        }
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         if (colors == null) return;
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         e.Graphics.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
-        int boxSize = 18;
-        int boxX = 2;
-        int boxY = 9;
-        var boxRect = new Rectangle(boxX, boxY, boxSize, boxSize);
-
-        using (var path = DrawingHelper.RoundedRect(boxRect, 4))
+        var track = new Rectangle(1, (Height - 18) / 2, 33, 18);
+        using (var shape = DrawingHelper.RoundedRect(track, 9))
+        using (var fill = new SolidBrush(isChecked ? colors.PrimaryBot : (isHovered ? colors.SecBgHover : colors.SecBg)))
+        using (var border = new Pen(isChecked ? colors.PrimaryBorder : colors.SecBorder))
         {
-            if (isChecked)
-            {
-                using (var b = new SolidBrush(colors.PrimaryTop)) e.Graphics.FillPath(b, path);
-                using (var p = new Pen(colors.PrimaryBorder, 1)) e.Graphics.DrawPath(p, path);
-
-                using (var pCheck = new Pen(Color.White, 2f))
-                {
-                    pCheck.StartCap = LineCap.Round;
-                    pCheck.EndCap = LineCap.Round;
-                    e.Graphics.DrawLine(pCheck, boxX + 4, boxY + 9, boxX + 7, boxY + 13);
-                    e.Graphics.DrawLine(pCheck, boxX + 7, boxY + 13, boxX + 14, boxY + 5);
-                }
-            }
-            else
-            {
-                using (var b = new SolidBrush(isHovered ? colors.SecBgHover : colors.SecBg)) e.Graphics.FillPath(b, path);
-                using (var p = new Pen(colors.CardBorder, 1)) e.Graphics.DrawPath(p, path);
-            }
+            e.Graphics.FillPath(fill, shape);
+            e.Graphics.DrawPath(border, shape);
         }
+        using (var knob = new SolidBrush(isChecked ? Color.White : colors.TextSub))
+            e.Graphics.FillEllipse(knob, isChecked ? track.Right - 15 : track.Left + 3, track.Top + 3, 12, 12);
+        if (Focused && ShowFocusCues)
+            ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(track, 2, 2));
 
-        int textX = boxX + boxSize + 10;
+        int textX = track.Right + 8;
         var rTitle = new Rectangle(textX, 1, Width - textX, 17);
         TextRenderer.DrawText(e.Graphics, Text, Font, rTitle, colors.TextMain, TextFormatFlags.Left | TextFormatFlags.SingleLine);
 
@@ -1085,6 +1133,7 @@ internal sealed class ControlPanel : Form
 {
     private AppTheme currentTheme = AppTheme.Warm;
     private ThemeColors colors;
+    private int logDrawerHeight;
 
     // Header
     private readonly PictureBox logoBox = new PictureBox();
@@ -1136,8 +1185,8 @@ internal sealed class ControlPanel : Form
 
     private bool busy, quitting, logExpanded, refreshing;
     private int ticks;
-    private string url = "http://127.0.0.1:20130";
-    private string portNumber = "20130";
+    private string url = "http://127.0.0.1:39999";
+    private string portNumber = "39999";
 
     internal ControlPanel(bool startup)
     {
@@ -1146,7 +1195,7 @@ internal sealed class ControlPanel : Form
 
         Text = "AI Hub Control Panel";
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(430, 448);
+        ClientSize = new Size(500, 484);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -1159,35 +1208,35 @@ internal sealed class ControlPanel : Form
 
         // ================= HEADER =================
         logoBox.SizeMode = PictureBoxSizeMode.Zoom;
-        logoBox.Left = 20;
-        logoBox.Top = 16;
-        logoBox.Width = 32;
-        logoBox.Height = 32;
+        logoBox.Left = 24;
+        logoBox.Top = 25;
+        logoBox.Width = 44;
+        logoBox.Height = 44;
         logoBox.BackColor = Color.Transparent;
         if (File.Exists(pngPath)) logoBox.Image = Image.FromFile(pngPath);
         else if (Icon != null) logoBox.Image = Icon.ToBitmap();
         Controls.Add(logoBox);
 
         lblAppTitle.Text = "AI Hub";
-        lblAppTitle.Left = 60;
-        lblAppTitle.Top = 13;
-        lblAppTitle.Width = 140;
-        lblAppTitle.Height = 20;
-        lblAppTitle.Font = DrawingHelper.ModernFont("Segoe UI", 12f, FontStyle.Bold);
+        lblAppTitle.Left = 80;
+        lblAppTitle.Top = 19;
+        lblAppTitle.Width = 215;
+        lblAppTitle.Height = 32;
+        lblAppTitle.Font = DrawingHelper.ModernFont("Segoe UI", 20f, FontStyle.Bold);
         lblAppTitle.BackColor = Color.Transparent;
         Controls.Add(lblAppTitle);
 
-        lblPort.Text = "Cổng dịch vụ: :" + portNumber;
-        lblPort.Left = 60;
-        lblPort.Top = 33;
-        lblPort.Width = 150;
-        lblPort.Height = 16;
-        lblPort.Font = DrawingHelper.ModernFont("Segoe UI", 8f, FontStyle.Regular);
+        lblPort.Text = "Bảng điều khiển máy chủ";
+        lblPort.Left = 82;
+        lblPort.Top = 53;
+        lblPort.Width = 215;
+        lblPort.Height = 18;
+        lblPort.Font = DrawingHelper.ModernFont("Segoe UI", 9f, FontStyle.Regular);
         lblPort.BackColor = Color.Transparent;
         Controls.Add(lblPort);
 
-        themeSwitcher.Left = 244;
-        themeSwitcher.Top = 18;
+        themeSwitcher.Left = 310;
+        themeSwitcher.Top = 34;
         themeSwitcher.SelectedTheme = currentTheme;
         themeSwitcher.ThemeChanged += delegate {
             currentTheme = themeSwitcher.SelectedTheme;
@@ -1197,150 +1246,161 @@ internal sealed class ControlPanel : Form
         Controls.Add(themeSwitcher);
 
         // ================= 1. STATUS CARD =================
-        statusCard.Left = 20;
-        statusCard.Top = 58;
-        statusCard.Width = 390;
-        statusCard.Height = 166;
+        statusCard.Left = 24;
+        statusCard.Top = 114;
+        statusCard.Width = 452;
+        statusCard.Height = 184;
+        statusCard.Radius = 12;
         Controls.Add(statusCard);
 
-        lblStatusEyebrow.Text = "MÁY CHỦ NỘI BỘ";
-        lblStatusEyebrow.Left = 14;
-        lblStatusEyebrow.Top = 11;
+        lblStatusEyebrow.Text = "TRẠNG THÁI MÁY CHỦ";
+        lblStatusEyebrow.Left = 16;
+        lblStatusEyebrow.Top = 15;
         lblStatusEyebrow.Width = 150;
         lblStatusEyebrow.Height = 16;
         lblStatusEyebrow.Font = DrawingHelper.ModernFont("Segoe UI", 7.5f, FontStyle.Bold);
         lblStatusEyebrow.BackColor = Color.Transparent;
         statusCard.Controls.Add(lblStatusEyebrow);
 
-        statusPill.Left = 254;
-        statusPill.Top = 8;
+        statusPill.Left = 316;
+        statusPill.Top = 12;
         statusCard.Controls.Add(statusPill);
 
         lblStatusHeadline.Text = "Đang kiểm tra trạng thái...";
-        lblStatusHeadline.Left = 14;
-        lblStatusHeadline.Top = 33;
-        lblStatusHeadline.Width = 362;
-        lblStatusHeadline.Height = 22;
-        lblStatusHeadline.Font = DrawingHelper.ModernFont("Segoe UI", 11.5f, FontStyle.Bold);
+        lblStatusHeadline.Left = 16;
+        lblStatusHeadline.Top = 39;
+        lblStatusHeadline.Width = 420;
+        lblStatusHeadline.Height = 26;
+        lblStatusHeadline.Font = DrawingHelper.ModernFont("Segoe UI", 14f, FontStyle.Bold);
         lblStatusHeadline.BackColor = Color.Transparent;
         statusCard.Controls.Add(lblStatusHeadline);
 
         // URL Bar
-        urlBar.Left = 14;
-        urlBar.Top = 60;
-        urlBar.Width = 362;
-        urlBar.Height = 34;
-        urlBar.Radius = 6;
+        urlBar.Left = 16;
+        urlBar.Top = 73;
+        urlBar.Width = 420;
+        urlBar.Height = 38;
+        urlBar.Radius = 8;
         statusCard.Controls.Add(urlBar);
 
         lblUrl.Text = url;
-        lblUrl.Left = 10;
+        lblUrl.Left = 12;
         lblUrl.Top = 1;
-        lblUrl.Width = 232;
-        lblUrl.Height = 32;
-        lblUrl.Font = DrawingHelper.ModernFont("Segoe UI", 9f, FontStyle.Bold);
+        lblUrl.Width = 220;
+        lblUrl.Height = 36;
+        lblUrl.Font = DrawingHelper.ModernFont("Consolas", 10f, FontStyle.Bold);
         lblUrl.BackColor = Color.Transparent;
         lblUrl.TextAlign = ContentAlignment.MiddleLeft;
         lblUrl.Cursor = Cursors.Hand;
         lblUrl.Click += delegate { OpenWeb(); };
         urlBar.Controls.Add(lblUrl);
 
+        btnCopyUrl.Glyph = "\uE8C8";
         btnCopyUrl.Text = "Sao chép";
-        btnCopyUrl.Left = 246;
-        btnCopyUrl.Top = 4;
-        btnCopyUrl.Width = 60;
-        btnCopyUrl.Height = 26;
-        btnCopyUrl.Radius = 4;
+        btnCopyUrl.Left = 235;
+        btnCopyUrl.Top = 5;
+        btnCopyUrl.Width = 86;
+        btnCopyUrl.Height = 28;
+        btnCopyUrl.Radius = 6;
         btnCopyUrl.Font = DrawingHelper.ModernFont("Segoe UI", 7.5f, FontStyle.Bold);
         btnCopyUrl.Click += async delegate { await CopyUrlAction(); };
         urlBar.Controls.Add(btnCopyUrl);
 
+        btnOpenUrl.Glyph = "\uE8A7";
         btnOpenUrl.Text = "Mở Web";
-        btnOpenUrl.Left = 310;
-        btnOpenUrl.Top = 4;
-        btnOpenUrl.Width = 48;
-        btnOpenUrl.Height = 26;
-        btnOpenUrl.Radius = 4;
+        btnOpenUrl.Left = 327;
+        btnOpenUrl.Top = 5;
+        btnOpenUrl.Width = 86;
+        btnOpenUrl.Height = 28;
+        btnOpenUrl.Radius = 6;
         btnOpenUrl.Font = DrawingHelper.ModernFont("Segoe UI", 7.5f, FontStyle.Bold);
         btnOpenUrl.Click += delegate { OpenWeb(); };
         urlBar.Controls.Add(btnOpenUrl);
 
         // 3 Metric Chips
-        chipPort.Left = 14;
-        chipPort.Top = 104;
-        chipPort.Width = 114;
-        chipPort.Height = 48;
+        chipPort.Left = 16;
+        chipPort.Top = 121;
+        chipPort.Width = 132;
+        chipPort.Height = 47;
+        chipPort.Glyph = "\uE968";
         chipPort.Title = "CỔNG DỊCH VỤ";
         chipPort.ValueText = portNumber;
         statusCard.Controls.Add(chipPort);
 
-        chipHttp.Left = 138;
-        chipHttp.Top = 104;
-        chipHttp.Width = 114;
-        chipHttp.Height = 48;
-        chipHttp.Title = "PHẢN HỒI HTTP";
+        chipHttp.Left = 160;
+        chipHttp.Top = 121;
+        chipHttp.Width = 132;
+        chipHttp.Height = 47;
+        chipHttp.Glyph = "\uE9E9";
+        chipHttp.Title = "HTTP";
         chipHttp.ValueText = "Đang kiểm tra...";
         statusCard.Controls.Add(chipHttp);
 
-        chipResource.Left = 262;
-        chipResource.Top = 104;
-        chipResource.Width = 114;
-        chipResource.Height = 48;
-        chipResource.Title = "TIẾN TRÌNH";
+        chipResource.Left = 304;
+        chipResource.Top = 121;
+        chipResource.Width = 132;
+        chipResource.Height = 47;
+        chipResource.Glyph = "\uE950";
+        chipResource.Title = "BỘ NHỚ";
         chipResource.ValueText = "Đang quét...";
         statusCard.Controls.Add(chipResource);
 
         // ================= 2. ACTIONS CARD =================
-        actionCard.Left = 20;
-        actionCard.Top = 234;
-        actionCard.Width = 390;
-        actionCard.Height = 112;
+        actionCard.Left = 24;
+        actionCard.Top = 312;
+        actionCard.Width = 452;
+        actionCard.Height = 103;
+        actionCard.Radius = 10;
         Controls.Add(actionCard);
 
         // HERO BUTTON & SECONDARY BUTTONS INITIAL STATE
         int[] initialServerIds = Program.ServerIds();
         bool initialServerRunning = initialServerIds.Length > 0;
 
-        btnHero.Text = initialServerRunning ? "MỞ GIAO DIỆN WEB" : "BẬT MÁY CHỦ AI HUB";
-        btnHero.Left = 14;
-        btnHero.Top = 14;
-        btnHero.Width = 362;
-        btnHero.Height = 42;
-        btnHero.Radius = 6;
+        btnHero.Text = initialServerRunning ? "Mở giao diện web" : "Bật máy chủ AI Hub";
+        btnHero.Glyph = "\uE8A7";
+        btnHero.Left = 0;
+        btnHero.Top = 0;
+        btnHero.Width = 452;
+        btnHero.Height = 48;
+        btnHero.Radius = 10;
         btnHero.IsGradient = true;
-        btnHero.Font = DrawingHelper.ModernFont("Segoe UI", 10f, FontStyle.Bold);
+        btnHero.Font = DrawingHelper.ModernFont("Segoe UI", 11f, FontStyle.Bold);
         if (initialServerRunning) btnHero.Click += OnOpenWebClick;
         else btnHero.Click += OnStartServerClick;
         actionCard.Controls.Add(btnHero);
 
         // 3 SECONDARY BUTTONS (Width: 115, Gap: 8)
-        btnSec1.Left = 14;
-        btnSec1.Top = 66;
-        btnSec1.Width = 115;
-        btnSec1.Height = 32;
-        btnSec1.Radius = 5;
+        btnSec1.Glyph = "\uE72C";
+        btnSec1.Left = 0;
+        btnSec1.Top = 61;
+        btnSec1.Width = 144;
+        btnSec1.Height = 34;
+        btnSec1.Radius = 7;
         btnSec1.Font = DrawingHelper.ModernFont("Segoe UI", 8.5f, FontStyle.Regular);
         btnSec1.Text = initialServerRunning ? "Khởi động lại" : "Mở Web";
         if (initialServerRunning) btnSec1.Click += OnRestartServerClick;
         else btnSec1.Click += OnOpenWebClick;
         actionCard.Controls.Add(btnSec1);
 
-        btnSec2.Left = 137;
-        btnSec2.Top = 66;
-        btnSec2.Width = 115;
-        btnSec2.Height = 32;
-        btnSec2.Radius = 5;
+        btnSec2.Glyph = "\uE71A";
+        btnSec2.Left = 154;
+        btnSec2.Top = 61;
+        btnSec2.Width = 144;
+        btnSec2.Height = 34;
+        btnSec2.Radius = 7;
         btnSec2.Font = DrawingHelper.ModernFont("Segoe UI", 8.5f, FontStyle.Regular);
         btnSec2.Text = initialServerRunning ? "Tắt máy chủ" : "Kiểm tra cổng";
         if (initialServerRunning) btnSec2.Click += OnStopServerClick;
         else btnSec2.Click += OnTestPingClick;
         actionCard.Controls.Add(btnSec2);
 
-        btnSec3.Left = 260;
-        btnSec3.Top = 66;
-        btnSec3.Width = 116;
-        btnSec3.Height = 32;
-        btnSec3.Radius = 5;
+        btnSec3.Glyph = "\uE838";
+        btnSec3.Left = 308;
+        btnSec3.Top = 61;
+        btnSec3.Width = 144;
+        btnSec3.Height = 34;
+        btnSec3.Radius = 7;
         btnSec3.Font = DrawingHelper.ModernFont("Segoe UI", 8.5f, FontStyle.Regular);
         btnSec3.Text = "Thư mục Logs";
         btnSec3.Click += delegate {
@@ -1352,12 +1412,12 @@ internal sealed class ControlPanel : Form
         actionCard.Controls.Add(btnSec3);
 
         // ================= 3. OPTIONS & TOGGLE =================
-        autoStartCheck.Left = 20;
-        autoStartCheck.Top = 356;
-        autoStartCheck.Width = 250;
+        autoStartCheck.Left = 24;
+        autoStartCheck.Top = 421;
+        autoStartCheck.Width = 284;
         autoStartCheck.Height = 36;
         autoStartCheck.Text = "Khởi động cùng Windows";
-        autoStartCheck.Subtitle = "Tự động chạy ngầm trong khay hệ thống.";
+        autoStartCheck.Subtitle = "Tự chạy trong khay hệ thống.";
 
         using (var key = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run"))
             autoStartCheck.Checked = (key != null && key.GetValue("AIHub") != null);
@@ -1378,9 +1438,9 @@ internal sealed class ControlPanel : Form
         Controls.Add(autoStartCheck);
 
         lblToggleLog.Text = "▶ Xem nhật ký live";
-        lblToggleLog.Left = 276;
-        lblToggleLog.Top = 364;
-        lblToggleLog.Width = 134;
+        lblToggleLog.Left = 310;
+        lblToggleLog.Top = 428;
+        lblToggleLog.Width = 166;
         lblToggleLog.Height = 20;
         lblToggleLog.Font = DrawingHelper.ModernFont("Segoe UI", 8f, FontStyle.Bold);
         lblToggleLog.TextAlign = ContentAlignment.MiddleRight;
@@ -1389,17 +1449,17 @@ internal sealed class ControlPanel : Form
         Controls.Add(lblToggleLog);
 
         // ================= EXPANDABLE LOG DRAWER =================
-        logCard.Left = 20;
-        logCard.Top = 400;
-        logCard.Width = 390;
-        logCard.Height = 96;
-        logCard.Radius = 6;
+        logCard.Left = 24;
+        logCard.Top = 466;
+        logCard.Width = 452;
+        logCard.Height = 138;
+        logCard.Radius = 9;
         logCard.Visible = false;
         Controls.Add(logCard);
 
-        lblLogTitle.Text = "NHẬT KÝ MÁY CHỦ (GẦN NHẤT)";
-        lblLogTitle.Left = 12;
-        lblLogTitle.Top = 6;
+        lblLogTitle.Text = "NHẬT KÝ MÁY CHỦ";
+        lblLogTitle.Left = 14;
+        lblLogTitle.Top = 10;
         lblLogTitle.Width = 200;
         lblLogTitle.Height = 14;
         lblLogTitle.Font = DrawingHelper.ModernFont("Segoe UI", 7f, FontStyle.Bold);
@@ -1407,8 +1467,8 @@ internal sealed class ControlPanel : Form
         logCard.Controls.Add(lblLogTitle);
 
         btnOpenLogsFolder.Text = "Mở thư mục ↗";
-        btnOpenLogsFolder.Left = 290;
-        btnOpenLogsFolder.Top = 6;
+        btnOpenLogsFolder.Left = 346;
+        btnOpenLogsFolder.Top = 10;
         btnOpenLogsFolder.Width = 90;
         btnOpenLogsFolder.Height = 14;
         btnOpenLogsFolder.Font = DrawingHelper.ModernFont("Segoe UI", 7.5f, FontStyle.Bold);
@@ -1422,10 +1482,10 @@ internal sealed class ControlPanel : Form
         };
         logCard.Controls.Add(btnOpenLogsFolder);
 
-        txtLogPreview.Left = 10;
-        txtLogPreview.Top = 24;
-        txtLogPreview.Width = 370;
-        txtLogPreview.Height = 64;
+        txtLogPreview.Left = 14;
+        txtLogPreview.Top = 30;
+        txtLogPreview.Width = 422;
+        txtLogPreview.Height = 96;
         txtLogPreview.Multiline = true;
         txtLogPreview.ReadOnly = true;
         txtLogPreview.BorderStyle = BorderStyle.None;
@@ -1436,8 +1496,8 @@ internal sealed class ControlPanel : Form
 
         // ================= FOOTER =================
         lblFooterNote.Text = "Thu nhỏ xuống khay hệ thống khi đóng.";
-        lblFooterNote.Left = 22;
-        lblFooterNote.Top = 412;
+        lblFooterNote.Left = 24;
+        lblFooterNote.Top = 461;
         lblFooterNote.Width = 260;
         lblFooterNote.Height = 18;
         lblFooterNote.Font = DrawingHelper.ModernFont("Segoe UI", 8f, FontStyle.Regular);
@@ -1445,8 +1505,8 @@ internal sealed class ControlPanel : Form
         Controls.Add(lblFooterNote);
 
         lblExitLink.Text = "Thoát ứng dụng";
-        lblExitLink.Left = 288;
-        lblExitLink.Top = 412;
+        lblExitLink.Left = 354;
+        lblExitLink.Top = 461;
         lblExitLink.Width = 122;
         lblExitLink.Height = 18;
         lblExitLink.Font = DrawingHelper.ModernFont("Segoe UI", 8f, FontStyle.Bold);
@@ -1574,18 +1634,12 @@ internal sealed class ControlPanel : Form
         lblToggleLog.Text = logExpanded ? "▼ Ẩn nhật ký live" : "▶ Xem nhật ký live";
 
         if (logExpanded)
-        {
-            ClientSize = new Size(430, 546);
-            lblFooterNote.Top = 508;
-            lblExitLink.Top = 508;
-            ReadLatestLogs();
-        }
-        else
-        {
-            ClientSize = new Size(430, 448);
-            lblFooterNote.Top = 412;
-            lblExitLink.Top = 412;
-        }
+            logDrawerHeight = logCard.Height + (logCard.Top - lblFooterNote.Top) * 2;
+        int delta = logExpanded ? logDrawerHeight : -logDrawerHeight;
+        ClientSize = new Size(ClientSize.Width, ClientSize.Height + delta);
+        lblFooterNote.Top += delta;
+        lblExitLink.Top += delta;
+        if (logExpanded) ReadLatestLogs();
     }
 
     private void ReadLatestLogs()
@@ -1617,6 +1671,27 @@ internal sealed class ControlPanel : Form
         }
     }
 
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        var header = new Rectangle(0, 0, ClientSize.Width, statusCard.Top - 16);
+        if (header.Width <= 0 || header.Height <= 0) return;
+        Color start = currentTheme == AppTheme.Warm ? Color.FromArgb(70, 44, 31) : Color.FromArgb(11, 34, 48);
+        Color end = currentTheme == AppTheme.Warm ? Color.FromArgb(124, 73, 44) : Color.FromArgb(12, 91, 85);
+        using (var gradient = new LinearGradientBrush(header, start, end, 12f))
+            e.Graphics.FillRectangle(gradient, header);
+
+        var state = e.Graphics.Save();
+        e.Graphics.SetClip(header, CombineMode.Intersect);
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var line = new Pen(Color.FromArgb(32, Color.White)))
+        {
+            for (int i = 0; i < 3; i++)
+                e.Graphics.DrawEllipse(line, header.Right - 144 - i * 18, -91 - i * 18, 197 + i * 36, 197 + i * 36);
+        }
+        e.Graphics.Restore(state);
+    }
+
     private void ApplyTheme()
     {
         colors = ThemeColors.Create(currentTheme);
@@ -1624,8 +1699,8 @@ internal sealed class ControlPanel : Form
         BackColor = colors.BgBase;
         ForeColor = colors.TextMain;
 
-        lblAppTitle.ForeColor = colors.TextMain;
-        lblPort.ForeColor = colors.TextSub;
+        lblAppTitle.ForeColor = Color.White;
+        lblPort.ForeColor = Color.FromArgb(219, 234, 231);
         themeSwitcher.ApplyTheme(colors);
 
         // Status Card
@@ -1655,8 +1730,8 @@ internal sealed class ControlPanel : Form
         chipResource.ApplyTheme(colors);
 
         // Action Card
-        actionCard.CardBackground = colors.BgCard;
-        actionCard.BorderColor = colors.CardBorder;
+        actionCard.CardBackground = Color.Transparent;
+        actionCard.BorderColor = Color.Transparent;
 
         btnHero.GradientTop = colors.PrimaryTop;
         btnHero.GradientBottom = colors.PrimaryBot;
@@ -1885,14 +1960,16 @@ internal sealed class ControlPanel : Form
                 if (isRunning)
                 {
                     lblStatusHeadline.Text = "Máy chủ AI Hub sẵn sàng";
-                    chipHttp.ValueText = httpOk ? ("200 OK (" + latencyMs + "ms)") : "Đang khởi động...";
-                    chipResource.ValueText = "Node (" + (totalBytes / 1048576) + " MB)";
+                    chipHttp.ValueText = httpOk ? ("200 / " + latencyMs + " ms") : "Đang khởi động...";
+                    chipResource.ValueText = (totalBytes / 1048576) + " MB";
 
-                    btnHero.Text = "MỞ GIAO DIỆN WEB";
+                    btnHero.Glyph = "\uE8A7";
+                    btnHero.Text = "Mở giao diện web";
                     btnHero.Click -= OnStartServerClick;
                     btnHero.Click -= OnOpenWebClick;
                     btnHero.Click += OnOpenWebClick;
 
+                    btnSec1.Glyph = "\uE72C";
                     btnSec1.Text = "Khởi động lại";
                     btnSec1.NormalBg = colors.SecBg;
                     btnSec1.HoverBg = colors.SecBgHover;
@@ -1903,6 +1980,7 @@ internal sealed class ControlPanel : Form
                     btnSec1.Click -= OnRestartServerClick;
                     btnSec1.Click += OnRestartServerClick;
 
+                    btnSec2.Glyph = "\uE71A";
                     btnSec2.Text = "Tắt máy chủ";
                     btnSec2.NormalBg = colors.DangerBg;
                     btnSec2.HoverBg = colors.DangerBgHover;
@@ -1919,11 +1997,13 @@ internal sealed class ControlPanel : Form
                     chipHttp.ValueText = "Tạm dừng";
                     chipResource.ValueText = "Đã dừng";
 
-                    btnHero.Text = "BẬT MÁY CHỦ AI HUB";
+                    btnHero.Glyph = "\uE768";
+                    btnHero.Text = "Bật máy chủ AI Hub";
                     btnHero.Click -= OnOpenWebClick;
                     btnHero.Click -= OnStartServerClick;
                     btnHero.Click += OnStartServerClick;
 
+                    btnSec1.Glyph = "\uE8A7";
                     btnSec1.Text = "Mở Web";
                     btnSec1.NormalBg = colors.SecBg;
                     btnSec1.HoverBg = colors.SecBgHover;
@@ -1934,6 +2014,7 @@ internal sealed class ControlPanel : Form
                     btnSec1.Click -= OnOpenWebClick;
                     btnSec1.Click += OnOpenWebClick;
 
+                    btnSec2.Glyph = "\uE9E9";
                     btnSec2.Text = "Kiểm tra cổng";
                     btnSec2.NormalBg = colors.SecBg;
                     btnSec2.HoverBg = colors.SecBgHover;

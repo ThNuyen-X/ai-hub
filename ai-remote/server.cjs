@@ -173,26 +173,26 @@ function checkAiHubServerStatus(forceRefresh = false) {
     socket.setTimeout(800);
     socket.on("connect", () => {
       socket.destroy();
-      exec(`powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 20130 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty OwningProcess"`, { timeout: 1500 }, (err, stdout) => {
+      exec(`powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 39999 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty OwningProcess"`, { timeout: 1500 }, (err, stdout) => {
         const pid = stdout ? parseInt(stdout.trim(), 10) : null;
-        const val = { running: true, port: 20130, pid: Number.isInteger(pid) ? pid : null };
+        const val = { running: true, port: 39999, pid: Number.isInteger(pid) ? pid : null };
         cachedAiHubStatus = { value: val, lastChecked: Date.now() };
         resolve(val);
       });
     });
     socket.on("error", () => {
       socket.destroy();
-      const val = { running: false, port: 20130, pid: null };
+      const val = { running: false, port: 39999, pid: null };
       cachedAiHubStatus = { value: val, lastChecked: Date.now() };
       resolve(val);
     });
     socket.on("timeout", () => {
       socket.destroy();
-      const val = { running: false, port: 20130, pid: null };
+      const val = { running: false, port: 39999, pid: null };
       cachedAiHubStatus = { value: val, lastChecked: Date.now() };
       resolve(val);
     });
-    socket.connect(20130, "127.0.0.1");
+    socket.connect(39999, "127.0.0.1");
   });
 }
 
@@ -200,7 +200,7 @@ function checkAiHubServerStatus(forceRefresh = false) {
 async function isAnyAiSessionRunning() {
   if (activePromptJob) return true;
   try {
-    const res = await fetch("http://127.0.0.1:20130/api/sessions", {
+    const res = await fetch("http://127.0.0.1:39999/api/sessions", {
       signal: AbortSignal.timeout(1500)
     });
     if (res.ok) {
@@ -534,7 +534,7 @@ setInterval(() => {
 }, 10000);
 
 // ==============================================================================
-// BRIDGE: LẮNG NGHE SỰ KIỆN HOÀN TẤT PHIÊN TỪ AI HUB WEB (PORT 20130)
+// BRIDGE: LẮNG NGHE SỰ KIỆN HOÀN TẤT PHIÊN TỪ AI HUB WEB (PORT 39999)
 // ==============================================================================
 // ==============================================================================
 // MODELS & WORKSPACES

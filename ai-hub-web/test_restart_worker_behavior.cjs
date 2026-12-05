@@ -73,7 +73,7 @@ $script:webLaunched1 = $false
 $errorThrown1 = $false
 
 try {
-    Invoke-AIHubRestartWorker -Port 20130 -CheckpointPath $h1.Checkpoint -LogDir $h1.LogDir -ScriptDir $scriptRoot -SkipMutex \`
+    Invoke-AIHubRestartWorker -Port 39999 -CheckpointPath $h1.Checkpoint -LogDir $h1.LogDir -ScriptDir $scriptRoot -SkipMutex \`
         -GetNetConnectionsAction { param($p) @([pscustomobject]@{ OwningProcess = $serverProcMock.Id }) } \`
         -GetCimProcessAction { param($ProcessId)
             if ($ProcessId -eq $serverProcMock.Id) {
@@ -118,7 +118,7 @@ $cpData2 = @{
 
 $errorThrown2 = $false
 try {
-    Invoke-AIHubRestartWorker -Port 20130 -CheckpointPath $h2.Checkpoint -LogDir $h2.LogDir -ScriptDir $scriptRoot -SkipMutex \`
+    Invoke-AIHubRestartWorker -Port 39999 -CheckpointPath $h2.Checkpoint -LogDir $h2.LogDir -ScriptDir $scriptRoot -SkipMutex \`
         -GetNetConnectionsAction { param($p) @([pscustomobject]@{ OwningProcess = $serverProcMock2.Id }) } \`
         -GetCimProcessAction { param($ProcessId)
             if ($ProcessId -eq $serverProcMock2.Id) {
@@ -161,7 +161,7 @@ $cpData3 = @{
 
 $script:webLaunched3 = $false
 try {
-    Invoke-AIHubRestartWorker -Port 20130 -CheckpointPath $h3.Checkpoint -LogDir $h3.LogDir -ScriptDir $scriptRoot -SkipMutex \`
+    Invoke-AIHubRestartWorker -Port 39999 -CheckpointPath $h3.Checkpoint -LogDir $h3.LogDir -ScriptDir $scriptRoot -SkipMutex \`
         -GetNetConnectionsAction { param($p) @([pscustomobject]@{ OwningProcess = $serverProcMock3.Id }) } \`
         -GetCimProcessAction { param($ProcessId)
             if ($ProcessId -eq $serverProcMock3.Id) {
@@ -198,7 +198,7 @@ $cpData4 = @{
 
 $script:webLaunched4 = $false
 try {
-    Invoke-AIHubRestartWorker -Port 20130 -CheckpointPath $h4.Checkpoint -LogDir $h4.LogDir -ScriptDir $scriptRoot -SkipMutex \`
+    Invoke-AIHubRestartWorker -Port 39999 -CheckpointPath $h4.Checkpoint -LogDir $h4.LogDir -ScriptDir $scriptRoot -SkipMutex \`
         -GetNetConnectionsAction { param($p) @([pscustomobject]@{ OwningProcess = $serverProcMock4.Id }) } \`
         -GetCimProcessAction { param($ProcessId)
             if ($ProcessId -eq $serverProcMock4.Id) {
@@ -239,7 +239,7 @@ $cpData5 = @{
 
 $script:webLaunched5 = $false
 try {
-    Invoke-AIHubRestartWorker -Port 20130 -CheckpointPath $h5.Checkpoint -LogDir $h5.LogDir -ScriptDir $scriptRoot -SkipMutex \`
+    Invoke-AIHubRestartWorker -Port 39999 -CheckpointPath $h5.Checkpoint -LogDir $h5.LogDir -ScriptDir $scriptRoot -SkipMutex \`
         -GetNetConnectionsAction { param($p) @([pscustomobject]@{ OwningProcess = $serverProcMock5.Id }) } \`
         -GetCimProcessAction { param($ProcessId)
             return [pscustomobject]@{ Name = 'node.exe'; CommandLine = "node $(Join-Path $scriptRoot 'server.js')"; CreationDate = $serverProcMock5.StartTime }
@@ -277,7 +277,7 @@ $cpData6 = @{
 $script:launchCount6 = 0
 $fatalCaught6 = $false
 try {
-    Invoke-AIHubRestartWorker -Port 20130 -CheckpointPath $h6.Checkpoint -LogDir $h6.LogDir -ScriptDir $scriptRoot -SkipMutex \`
+    Invoke-AIHubRestartWorker -Port 39999 -CheckpointPath $h6.Checkpoint -LogDir $h6.LogDir -ScriptDir $scriptRoot -SkipMutex \`
         -GetNetConnectionsAction { param($p) @([pscustomobject]@{ OwningProcess = $serverProcMock6.Id }) } \`
         -GetCimProcessAction { param($ProcessId)
             return [pscustomobject]@{ Name = 'node.exe'; CommandLine = "node $(Join-Path $scriptRoot 'server.js')"; CreationDate = $serverProcMock6.StartTime }
@@ -318,7 +318,7 @@ $script:webLaunched7 = $false
 $stopServerFailedCaught7 = $false
 
 try {
-    Invoke-AIHubRestartWorker -Port 20130 -CheckpointPath $h7.Checkpoint -LogDir $h7.LogDir -ScriptDir $scriptRoot -SkipMutex \`
+    Invoke-AIHubRestartWorker -Port 39999 -CheckpointPath $h7.Checkpoint -LogDir $h7.LogDir -ScriptDir $scriptRoot -SkipMutex \`
         -GetNetConnectionsAction { param($p) @([pscustomobject]@{ OwningProcess = $stubbornServer7.Id }) } \`
         -GetCimProcessAction { param($ProcessId)
             if ($ProcessId -eq $stubbornServer7.Id) {

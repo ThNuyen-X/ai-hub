@@ -13,7 +13,7 @@ assert.equal(validLink('file:///C:/secret'), null);
 assert.equal(validLink('https://user:pass@example.com'), null);
 assert.equal(validLink('https://example.com/a'), 'https://example.com/a');
 function request(method, origin, url = '/api/zalo-source', headers = {}) {
-  const req = new EventEmitter(); Object.assign(req, { url, method, headers: { host: 'localhost:20130', origin, ...headers } });
+  const req = new EventEmitter(); Object.assign(req, { url, method, headers: { host: 'localhost:39999', origin, ...headers } });
   const res = { writeHead(code) { this.code = code; }, end(body) { this.body = JSON.parse(body); } };
   handle(req, res); return { req, res };
 }

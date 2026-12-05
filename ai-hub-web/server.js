@@ -107,7 +107,7 @@ process.on("exit", () => {
 });
 
 // Thong tin cau hinh & key duoc nap tu bien moi truong (D:\start-web.bat truyen vao)
-const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 20130;
+const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 39999;
 const NINE_ROUTER_IP = process.env.NINE_ROUTER_IP || "127.0.0.1";
 const NINE_ROUTER_PORT = process.env.NINE_ROUTER_PORT || "20128";
 const NINE_ROUTER_KEY = process.env.NINE_ROUTER_KEY || process.env.OPENAI_API_KEY || "";

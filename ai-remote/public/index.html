@@ -2166,7 +2166,7 @@
           </div>
         </div>
         <div class="service-row-right">
-          <span class="pill-badge" id="home-prompt-badge">Gemini 3.8</span>
+          <span class="pill-badge" id="home-prompt-badge">GPT-6.1</span>
           <svg class="icon chevron" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
         </div>
       </div>
@@ -2455,7 +2455,7 @@
           <div class="model-avatar-box gemini" id="current-model-icon"></div>
           <div class="model-trigger-info">
             <div class="model-trigger-top">
-              <span class="model-trigger-name" id="current-model-name">Gemini 3.8 Flash</span>
+              <span class="model-trigger-name" id="current-model-name">GPT-6.1 Sol (Codex)</span>
               <span class="model-trigger-badge" id="current-model-badge">Mặc định</span>
             </div>
             <div class="model-trigger-tag" id="current-model-tag">Tốc độ cao, suy luận thích ứng</div>
@@ -2502,7 +2502,7 @@
         <div class="modal-title-box">
           <span class="modal-title" id="model-modal-title">
             <span>Chọn Model AI</span>
-            <span class="modal-count-pill">7 Models</span>
+            <span class="modal-count-pill">6 Models</span>
           </span>
           <span class="modal-subtitle">AI Hub 9Router &amp; Anthropic CLI</span>
         </div>
@@ -2958,7 +2958,6 @@
     };
 
     const SYSTEM_MODELS = [
-      { id: "ag/gemini-3.8-flash", name: "Gemini 3.8 Flash", provider: "Google", tag: "Tốc độ cao, suy luận thích ứng", badge: "Mặc định", icon: "gemini" },
       { id: "ag/claude-sonnet-5-5-high", name: "Claude Sonnet 5.5", provider: "Anthropic", tag: "Refactor sâu & tự sửa bug", badge: "Khuyên dùng", icon: "claude" },
       { id: "cx/gpt-6.1-sol", name: "GPT-6.1 Sol (Codex)", provider: "OpenAI", tag: "Code chuẩn, tư duy sâu", badge: "Codex", icon: "openai" },
       { id: "claude-code", name: "Claude Code", provider: "Anthropic", tag: "Agent tự hành chính chủ Claude", badge: "Agent CLI", icon: "claude-cli" },
@@ -2967,7 +2966,12 @@
       { id: "ag/gpt-oss-120b-medium", name: "GPT OSS 120B", provider: "Antigravity", tag: "Mã nguồn mở linh hoạt", badge: "Open Source", icon: "openai" }
     ];
 
-    let currentSelectedModelId = localStorage.getItem("bo-tot-model-v14") || "ag/gemini-3.8-flash";
+    const DEFAULT_MODEL_ID = "cx/gpt-6.1-sol";
+    let currentSelectedModelId = localStorage.getItem("bo-tot-model-v14") || DEFAULT_MODEL_ID;
+    if (!SYSTEM_MODELS.some(m => m.id === currentSelectedModelId)) {
+      currentSelectedModelId = DEFAULT_MODEL_ID;
+      localStorage.setItem("bo-tot-model-v14", DEFAULT_MODEL_ID);
+    }
 
     function renderModelModalList() {
       const listEl = document.getElementById("modal-model-list");
@@ -3774,7 +3778,7 @@
       const p = box.value.trim();
       if (!p) return showToast("Vui lòng nhập nội dung prompt!");
 
-      const selectedModel = currentSelectedModelId || "ag/gemini-3.8-flash";
+      const selectedModel = currentSelectedModelId || DEFAULT_MODEL_ID;
       const currentModelObj = SYSTEM_MODELS.find(m => m.id === selectedModel) || { name: "AI", provider: "Hub" };
       const modelLabel = currentModelObj.name;
 

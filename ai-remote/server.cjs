@@ -217,7 +217,8 @@ async function isAnyAiSessionRunning() {
 function getAiHubEnvironment() {
   if (cachedAiHubEnv) return cachedAiHubEnv;
   try {
-    const cmd = `cmd.exe /d /c "call \\"${START_WEB_BAT}\\" --export-env >nul && set"`;
+    // execSync already runs through cmd.exe; nesting \"...\" breaks cmd quoting.
+    const cmd = `call "${START_WEB_BAT}" --export-env >nul && set`;
     const out = execSync(cmd, { encoding: "utf8", timeout: 5000 });
     const env = Object.assign({}, process.env);
     out.split(/\r?\n/).forEach(line => {
@@ -539,9 +540,8 @@ setInterval(() => {
 // MODELS & WORKSPACES
 // ==============================================================================
 const AVAILABLE_MODELS = [
-  { id: "ag/gemini-3.8-flash", name: "Gemini 3.8 Flash", provider: "Google", tag: "Tốc độ cao, suy luận thích ứng", badge: "Mặc định", icon: "gemini", default: true },
   { id: "ag/claude-sonnet-5-5-high", name: "Claude Sonnet 5.5", provider: "Anthropic", tag: "Refactor sâu & tự sửa bug", badge: "Khuyên dùng", icon: "claude" },
-  { id: "cx/gpt-6.1-sol", name: "GPT-6.1 Sol (Codex)", provider: "OpenAI", tag: "Code chuẩn, tư duy sâu", badge: "Codex", icon: "openai" },
+  { id: "cx/gpt-6.1-sol", name: "GPT-6.1 Sol (Codex)", provider: "OpenAI", tag: "Code chuẩn, tư duy sâu", badge: "Codex", icon: "openai", default: true },
   { id: "claude-code", name: "Claude Code", provider: "Anthropic", tag: "Agent tự hành chính chủ Claude", badge: "Agent CLI", icon: "claude" },
   { id: "ag/gemini-4-argon-high", name: "Gemini 4 Argon", provider: "DeepMind", tag: "Mô hình suy luận cao cấp", badge: "Argon High", icon: "gemini" },
   { id: "ag/claude-opus-5-5-high", name: "Claude Opus 5.5", provider: "Anthropic", tag: "Tư duy cấu trúc & phân tích phức tạp", badge: "Opus High", icon: "claude" },
@@ -985,8 +985,8 @@ const server = http.createServer((req, res) => {
         execArgs = ["-p", prompt];
       } else {
         execCmd = gooseExe;
-        let gooseModel = model || "ag/gemini-3.8-flash";
-        if (model === "goose-gemini-flash") gooseModel = "ag/gemini-3.8-flash";
+        let gooseModel = model || "cx/gpt-6.1-sol";
+        if (model === "goose-gemini-flash" || model === "ag/gemini-3.8-flash") gooseModel = "cx/gpt-6.1-sol";
         else if (model === "goose-claude-sonnet") gooseModel = "ag/claude-sonnet-5-5-high";
         else if (model === "goose-codex") gooseModel = "cx/gpt-6.1-sol";
         else if (model === "goose-gemini-argon") gooseModel = "ag/gemini-4-argon-high";

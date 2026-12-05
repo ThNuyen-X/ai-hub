@@ -387,3 +387,9 @@
 - **JMeter multipart KPI:** Keep upload in its own transaction; assert HTTP and application success, capture result.path, and gate persistence on upload success. A backend MinIO connect timeout after valid multipart is not a JMeter error.
 - **Kiro handoff summary:** Model hardcode `kr/claude-sonnet-5.5` khong co trong /v1/models cua 9Router (luon 429- nen nut "Tom tat va chuyen phien" luon loi; dung model co that + fallback va tra `detail` loi ve UI.
 
+
+- **Webpack 4 on Windows:** A listening dev-server may still return 404 if NoEmitOnErrors suppresses index.html; verify locked copied assets and request SPA routes with Accept: text/html.
+
+- **UC14:** Distinguish proxy failure from an empty candidate response; verify periods with calculateIfMissing=false to avoid triggering fee generation during diagnostics.
+- **ai-remote model 401 api.openai.com (2026-12-05):** execSync already runs via cmd.exe; wrapping the call in cmd.exe /c with backslash-escaped quotes breaks quoting, so start-web.bat env never loads and goose falls back to api.openai.com. Use plain call quoted-bat --export-env and set.
+- **Redis Sentinel bind-mount 1 file:** sentinel.conf mount dạng file lẻ -> Sentinel không lưu được config (Resource busy), SENTINEL SET báo ERR nhưng vẫn áp dụng trong RAM; phải ghi đè giữ inode (cat tmp > file, không sed -i) và cập nhật luôn dòng monitor về master hiện tại. down-after 5s quá nhạy khi đĩa VM chậm -> failover oan, dùng 15s.

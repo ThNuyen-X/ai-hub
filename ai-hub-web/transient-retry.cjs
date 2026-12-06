@@ -25,6 +25,11 @@ function isKiroModel(model = "") {
   return normalized.startsWith("kr/") || normalized.startsWith("kiro/") || normalized === "kiro";
 }
 
+function isClaudeCodeModel(model = "") {
+  const normalized = String(model || "").trim().toLowerCase();
+  return normalized.startsWith("cc/");
+}
+
 function getRateLimitBucketKey(model = "") {
   const normalized = String(model || "").trim().toLowerCase();
   if (!normalized) return "";
@@ -190,6 +195,80 @@ function normalizeEmptyParamToolsForKiro(bodyBuffer, modelKey) {
         mutated = true;
       }
     }
+    if (!mutated) return bodyBuffer;
+    return Buffer.from(JSON.stringify(parsed), "utf8");
+  } catch {
+    return bodyBuffer;
+  }
+}
+
+function attachCacheControlToMessage(msg) {
+  if (!msg || typeof msg !== "object") return false;
+  if (typeof msg.content === "string" && msg.content.length > 0) {
+    msg.content = [{ type: "text", text: msg.content, cache_control: { type: "ephemeral" } }];
+    return true;
+  }
+  if (Array.isArray(msg.content) && msg.content.length > 0) {
+    for (let i = msg.content.length - 1; i >= 0; i--) {
+      const part = msg.content[i];
+      if (part && typeof part === "object" && (part.type === "text" || part.type === "tool_result" || part.type === "image_url")) {
+        if (!part.cache_control) {
+          part.cache_control = { type: "ephemeral" };
+          return true;
+        }
+        return false;
+      }
+    }
+  }
+  return false;
+}
+
+function injectAnthropicCacheControl(bodyBuffer, modelKey) {
+  if (!isClaudeCodeModel(modelKey) || !bodyBuffer || bodyBuffer.length === 0 || bodyBuffer.length >= 10 * 1024 * 1024) {
+    return bodyBuffer;
+  }
+  try {
+    const rawText = bodyBuffer.toString("utf8");
+    // Respect caller-provided cache breakpoints (idempotent).
+    if (rawText.includes('"cache_control"')) return bodyBuffer;
+    const parsed = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.messages) || parsed.messages.length === 0) {
+      return bodyBuffer;
+    }
+    let mutated = false;
+
+    // Breakpoint 1: end of tool definitions (caches full tool schemas).
+    if (Array.isArray(parsed.tools) && parsed.tools.length > 0) {
+      const lastTool = parsed.tools[parsed.tools.length - 1];
+      if (lastTool && typeof lastTool === "object" && !lastTool.cache_control) {
+        lastTool.cache_control = { type: "ephemeral" };
+        mutated = true;
+      }
+    }
+
+    // Breakpoint 2: last system/developer message (caches full static system prompt).
+    let lastSystemIdx = -1;
+    const nonSystemIndices = [];
+    for (let i = 0; i < parsed.messages.length; i++) {
+      const role = parsed.messages[i]?.role;
+      if (role === "system" || role === "developer") lastSystemIdx = i;
+      else nonSystemIndices.push(i);
+    }
+    if (lastSystemIdx !== -1 && attachCacheControlToMessage(parsed.messages[lastSystemIdx])) {
+      mutated = true;
+    }
+
+    // Breakpoint 3: penultimate non-system message (caches conversation history prefix across turns/tool loops).
+    if (nonSystemIndices.length >= 2) {
+      for (let k = nonSystemIndices.length - 2; k >= 0; k--) {
+        const candidate = parsed.messages[nonSystemIndices[k]];
+        if (candidate && (candidate.role === "user" || candidate.role === "assistant") && attachCacheControlToMessage(candidate)) {
+          mutated = true;
+          break;
+        }
+      }
+    }
+
     if (!mutated) return bodyBuffer;
     return Buffer.from(JSON.stringify(parsed), "utf8");
   } catch {
@@ -434,14 +513,18 @@ function createLlmRetryProxy(options = {}) {
       if (isClosed()) return;
       let bodyBuffer = Buffer.concat(bodyChunks);
       let modelKey = "";
-      if (req.method === "POST" && bodyBuffer.length > 0 && bodyBuffer.length < 5 * 1024 * 1024) {
+      if (req.method === "POST" && bodyBuffer.length > 0 && bodyBuffer.length < 10 * 1024 * 1024) {
         try {
           const headStr = bodyBuffer.slice(0, 2048).toString("utf8");
           const m = headStr.match(/"model"\s*:\s*"([^"]+)"/);
           if (m) modelKey = m[1].trim().toLowerCase();
         } catch {}
-        if (req.url && req.url.includes("/chat/completions") && isKiroModel(modelKey)) {
-          bodyBuffer = normalizeEmptyParamToolsForKiro(bodyBuffer, modelKey);
+        if (req.url && req.url.includes("/chat/completions")) {
+          if (isKiroModel(modelKey)) {
+            bodyBuffer = normalizeEmptyParamToolsForKiro(bodyBuffer, modelKey);
+          } else if (isClaudeCodeModel(modelKey)) {
+            bodyBuffer = injectAnthropicCacheControl(bodyBuffer, modelKey);
+          }
         }
       }
 
@@ -673,6 +756,7 @@ module.exports = {
   DEFAULT_KIRO_MAX_CONCURRENCY,
   isTransientProviderError,
   isKiroModel,
+  isClaudeCodeModel,
   getRateLimitBucketKey,
   formatDurationShort,
   parseDurationExpressionSeconds,
@@ -680,5 +764,6 @@ module.exports = {
   parseTransientRetryDelayMs,
   cleanupTrailingTransientErrorMessages,
   normalizeEmptyParamToolsForKiro,
+  injectAnthropicCacheControl,
   createLlmRetryProxy
 };

@@ -11271,6 +11271,7 @@
       if (editingServerQueueId) cancelEditServerQueuedPrompt(true);
       saveCurrentSessionDraft();
       currentSessionId = null;
+      if (typeof window.syncAgentEngineForSession === 'function') window.syncAgentEngineForSession(null);
       renderServerPromptQueue([]);
       updateKiroContextBanner();
       const nextNewSessionKey = 'new-' + safeRandomId();
@@ -13941,6 +13942,7 @@
       if (editingServerQueueId) cancelEditServerQueuedPrompt(true);
       saveCurrentSessionDraft();
       currentSessionId = sessionId;
+      if (typeof window.syncAgentEngineForSession === 'function') window.syncAgentEngineForSession(sessionId);
       renderServerPromptQueue([]);
       currentDraftSessionKey = String(sessionId || '__new__').trim();
       if (wsPath) {
@@ -15775,6 +15777,7 @@
         if (resolvedSessionId && resolvedSessionId !== currentSessionId) {
           const prevSid = currentSessionId;
           currentSessionId = resolvedSessionId;
+          if (typeof window.syncAgentEngineForSession === 'function') window.syncAgentEngineForSession(resolvedSessionId);
           if (window.zaloComposer && typeof window.zaloComposer.migrate === 'function') {
             window.zaloComposer.migrate(currentWorkspace, prevSid, currentWorkspace, currentSessionId);
           }
@@ -16003,6 +16006,7 @@
       }
       currentSessionId = sessionId;
       currentDraftSessionKey = String(sessionId || '__new__').trim();
+      if (typeof window.syncAgentEngineForSession === 'function') window.syncAgentEngineForSession(sessionId);
       runningWorkspace = sessionInfo?.cwd || currentWorkspace;
 
       if (sessionInfo?.cwd) {
@@ -17210,6 +17214,44 @@
       };
       let availableEngines = [];
       let selectedEngineId = '';
+      let activeSessionFamily = null; // null (new chat) | 'opencode' | 'goose'
+
+      function detectSessionFamily(sid) {
+        const s = String(sid || '').trim();
+        if (!s || s.startsWith('new-') || s.startsWith('web_')) return null;
+        if (/^ses_[A-Za-z0-9_-]+$/.test(s)) return 'opencode';
+        return 'goose';
+      }
+
+      function isEngineAllowedForFamily(engineId, family) {
+        if (!family) return true;
+        if (family === 'opencode') return engineId === 'opencode-server';
+        return engineId !== 'opencode-server';
+      }
+
+      function resolveEngineForFamily(family) {
+        const validIds = new Set(availableEngines.map(e => e.id));
+        let saved = '';
+        try { saved = localStorage.getItem(STORAGE_KEY) || ''; } catch {}
+        if (family === 'opencode') {
+          return validIds.has('opencode-server') ? 'opencode-server' : (availableEngines[0]?.id || '');
+        }
+        if (family === 'goose') {
+          if (saved && saved !== 'opencode-server' && validIds.has(saved)) return saved;
+          if (selectedEngineId && selectedEngineId !== 'opencode-server' && validIds.has(selectedEngineId)) return selectedEngineId;
+          return validIds.has('goose-cli') ? 'goose-cli' : (availableEngines.find(e => e.id !== 'opencode-server')?.id || availableEngines[0]?.id || '');
+        }
+        if (saved && validIds.has(saved)) return saved;
+        return selectedEngineId && validIds.has(selectedEngineId) ? selectedEngineId : (availableEngines[0]?.id || '');
+      }
+
+      window.syncAgentEngineForSession = function (sid) {
+        activeSessionFamily = detectSessionFamily(sid);
+        if (availableEngines.length >= 2) {
+          selectedEngineId = resolveEngineForFamily(activeSessionFamily);
+          renderEnginePicker();
+        }
+      };
 
       window.getSelectedAgentEngine = function () {
         if (selectedEngineId) return selectedEngineId;
@@ -17255,11 +17297,14 @@
         for (const eng of availableEngines) {
           const m = ENGINE_META[eng.id] || { short: eng.label, badge: eng.mode === 'client-server' ? 'C-S' : 'CLI', desc: '' };
           const isSelected = eng.id === selectedEngineId;
+          const allowed = isEngineAllowedForFamily(eng.id, activeSessionFamily);
           const item = document.createElement('button');
           item.type = 'button';
+          item.disabled = !allowed;
           item.setAttribute('role', 'option');
           item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-          item.className = 'w-full text-left px-2.5 py-2 rounded-lg flex items-start gap-2 transition-colors hover:bg-[var(--bg-hover)]';
+          item.setAttribute('aria-disabled', allowed ? 'false' : 'true');
+          item.className = 'w-full text-left px-2.5 py-2 rounded-lg flex items-start gap-2 transition-colors ' + (allowed ? 'hover:bg-[var(--bg-hover)]' : 'opacity-45 cursor-not-allowed');
           if (isSelected) item.style.background = 'var(--bg-hover)';
 
           const left = document.createElement('div');
@@ -17283,11 +17328,14 @@
           top.appendChild(badgeEl);
           left.appendChild(top);
 
-          if (m.desc) {
+          const hintText = !allowed
+            ? (activeSessionFamily === 'opencode' ? 'Tạo phiên mới để dùng Goose' : 'Tạo phiên mới để dùng OpenCode')
+            : m.desc;
+          if (hintText) {
             const descEl = document.createElement('div');
             descEl.className = 'text-[10px] mt-0.5 leading-snug';
             descEl.style.color = 'var(--text-sub)';
-            descEl.textContent = m.desc;
+            descEl.textContent = hintText;
             left.appendChild(descEl);
           }
 
@@ -17303,6 +17351,7 @@
 
           item.addEventListener('click', (ev) => {
             ev.stopPropagation();
+            if (!allowed) return;
             selectedEngineId = eng.id;
             try { localStorage.setItem(STORAGE_KEY, eng.id); } catch {}
             renderEnginePicker();
@@ -17337,10 +17386,13 @@
           const data = await res.json();
           availableEngines = (data.engines || []).filter(e => e && e.available);
           if (availableEngines.length < 2) { picker.hidden = true; return; }
+          activeSessionFamily = detectSessionFamily(typeof currentSessionId !== 'undefined' ? currentSessionId : null);
+          const validIds = new Set(availableEngines.map(e => e.id));
           let saved = '';
           try { saved = localStorage.getItem(STORAGE_KEY) || ''; } catch {}
-          const validIds = new Set(availableEngines.map(e => e.id));
-          selectedEngineId = validIds.has(saved) ? saved : (data.defaultEngine || availableEngines[0].id);
+          selectedEngineId = activeSessionFamily
+            ? resolveEngineForFamily(activeSessionFamily)
+            : (validIds.has(saved) ? saved : (data.defaultEngine || availableEngines[0].id));
           renderEnginePicker();
         } catch {}
       }

@@ -5,6 +5,7 @@ function isTechnicalSessionName(name) {
 function sessionTitle(prompt) {
   let text = String(prompt || '')
     .replace(/<turn-context\b[^>]*>[\s\S]*?<\/turn-context>/gi, '')
+    .replace(/<cross-engine-handoff\b[^>]*>[\s\S]*?<\/cross-engine-handoff>/gi, '')
     .replace(/^\s*\[[^\]]*\]\s*/, '')
     .replace(/```[\s\S]*?(?:```|$)/g, ' ')
     .replace(/https?:\/\/\S+/g, ' ')

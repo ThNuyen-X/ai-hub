@@ -168,6 +168,7 @@ const {
   deleteOpencodeSession,
   renameOpencodeSession
 } = require("./opencode-store.cjs");
+const { isCrossFamilySwitch, buildCrossEngineHandoffContext } = require("./engine-handoff.cjs");
 const agentEngines = createEngineRegistry({ goosePath: GOOSE_PATH, spawnImpl: spawn, execSyncImpl: execSync });
 agentEngines.register(createGooseAcpEngine({ goosePath: GOOSE_PATH }));
 agentEngines.register(createOpencodeEngine({
@@ -3071,6 +3072,7 @@ const server = http.createServer((req, res) => {
       workspace: fallbackCwd,
       sessionId: canonicalId,
       resume: true,
+      engine: nextItem.engine || sessionCtx?.info?.engine || null,
       streamMode: "eventsource",
     };
     try {
@@ -3246,6 +3248,7 @@ const server = http.createServer((req, res) => {
             titlePrompt: (typeof data.titlePrompt === "string" && data.titlePrompt.trim()) ? data.titlePrompt.trim() : prompt,
             model,
             auxiliaryModel,
+            engine: data.engine || null,
             cwd: existingSession.info?.cwd || cwd,
             clientId: data.clientId || null
           });
@@ -3304,6 +3307,38 @@ const server = http.createServer((req, res) => {
         return;
       }
 
+      const requestedEngineObj = data.engine ? agentEngines.resolve(data.engine) : null;
+      const crossFamilyHandoff = isCrossFamilySwitch({
+        resume,
+        sessionId,
+        requestedEngineId: requestedEngineObj?.id || "",
+        isOpencodeSessionId
+      });
+      let handoffPrefix = "";
+      let handoffMeta = null;
+      let handoffSourceTitle = "";
+      if (crossFamilyHandoff) {
+        const fromFamily = isOpencodeSessionId(sessionId) ? "opencode" : "goose";
+        const sourceDetail = getSessionDetail(sessionId, true);
+        handoffSourceTitle = (sourceDetail?.name && !isTechnicalSessionName(sourceDetail.name))
+          ? sourceDetail.name
+          : (storedSession && !isTechnicalSessionName(storedSession.name) ? storedSession.name : "");
+        handoffPrefix = buildCrossEngineHandoffContext({
+          sourceSessionId: sessionId,
+          fromFamily,
+          toEngineId: requestedEngineObj.id,
+          detail: sourceDetail
+        });
+        handoffMeta = {
+          fromFamily,
+          toEngineId: requestedEngineObj.id,
+          previousSessionId: sessionId
+        };
+        console.log(`[ENGINE HANDOFF] ${fromFamily} (${sessionId}) -> ${requestedEngineObj.id} | context=${handoffPrefix.length} chars`);
+        resume = false;
+        sessionId = `session_${Date.now()}`;
+      }
+
       if (!resume) {
         try {
           makeWorkspaceSessionRoom(cwd, getSessionsList(), activeSessions.values(),
@@ -3338,7 +3373,7 @@ const server = http.createServer((req, res) => {
         : prompt;
       const existingTitle = storedSession && (isTechnicalSessionName(storedSession.name)
         ? getSessionsList().find(s => s.id === storedSession.id)?.name : storedSession.name);
-      const title = existingTitle || sessionTitle(rawPrompt);
+      const title = handoffSourceTitle || existingTitle || sessionTitle(rawPrompt);
 
       let scratch;
       try {
@@ -3380,7 +3415,10 @@ const server = http.createServer((req, res) => {
       }
 
       broadcastToSession(sessionCtx, "session_title", { title });
-      broadcastToSession(sessionCtx, "status", { status: "starting", model, cwd, sessionId, session_id: sessionId, text: "Đang kết nối Agent..." });
+      const startStatusText = handoffMeta
+        ? (handoffMeta.toEngineId === "opencode-server" ? "Đang chuyển ngữ cảnh sang OpenCode..." : "Đang chuyển ngữ cảnh sang Goose...")
+        : "Đang kết nối Agent...";
+      broadcastToSession(sessionCtx, "status", { status: "starting", model, cwd, sessionId, session_id: sessionId, handoff: handoffMeta, text: startStatusText });
 
       const localProxyAddr = (server && typeof server.address === "function") ? server.address() : null;
       // Avoid a more-specific localhost listener shadowing the wildcard Hub listener on Windows.
@@ -3446,9 +3484,10 @@ const server = http.createServer((req, res) => {
       const ssoAvail = hasBrowserBinary && require('./browser-sso.cjs').ssoAvailable();
       const savedSsoBrowser = ssoAvail && resume && hasSessionExtension(sessionsDbPath, sessionId, 'chrome_devtools_sso');
 
-      const personalBrowserEnabled = hasBrowserBinary && (savedPersonalBrowser || wantsPersonalBrowser(turnPrompt));
-      const ssoBrowserEnabled = ssoAvail && (savedSsoBrowser || wantsSsoBrowser(turnPrompt));
-      const browserEnabled = hasBrowserBinary && (savedBrowser || wantsBrowser(turnPrompt) || personalBrowserEnabled || ssoBrowserEnabled);
+      const browserPromptSource = isAutoRetry ? turnPrompt : prompt;
+      const personalBrowserEnabled = hasBrowserBinary && (savedPersonalBrowser || wantsPersonalBrowser(browserPromptSource));
+      const ssoBrowserEnabled = ssoAvail && (savedSsoBrowser || wantsSsoBrowser(browserPromptSource));
+      const browserEnabled = hasBrowserBinary && (savedBrowser || wantsBrowser(browserPromptSource) || personalBrowserEnabled || ssoBrowserEnabled);
 
       const systemInstruction = baseSystemInstruction + (browserEnabled ? BROWSER_INSTRUCTION : "");
 
@@ -3491,7 +3530,7 @@ const server = http.createServer((req, res) => {
         args.push("--name", sessionId);
       }
 
-      const requestedEngine = (resume && isOpencodeSessionId(sessionId)) ? "opencode-server" : data.engine;
+      const requestedEngine = (!crossFamilyHandoff && resume && isOpencodeSessionId(sessionId)) ? "opencode-server" : data.engine;
       const activeEngine = agentEngines.resolve(requestedEngine);
       const retryCountLog = (sessionCtx.transientRetryCount || 0) + (sessionCtx.thinkingOnlyRetryCount || 0);
       ensureGooseModelCatalogVisionAliases([...AVAILABLE_MODELS, model]);
@@ -4029,7 +4068,8 @@ const server = http.createServer((req, res) => {
       });
       };
 
-      launchGooseTurn(prompt, false);
+      const initialTurnPrompt = handoffPrefix ? `${handoffPrefix}\n\n${prompt}` : prompt;
+      launchGooseTurn(initialTurnPrompt, false);
       return sessionCtx;
   }
 

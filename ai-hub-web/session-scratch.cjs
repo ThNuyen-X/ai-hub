@@ -135,4 +135,9 @@ function scratchInstruction(dir) {
     '\nStore ALL disposable helper scripts, OCR output, image crops, screenshots, debug logs and scratch files in this absolute directory, NOT the project workspace (including target/). Never write temporary files directly into the shared scratch root or workspace/session parent directories; only use the exact AI_HUB_SCRATCH_DIR above, which is isolated for this workspace, session and turn. Do not hardcode a shared scratch path. Use absolute output paths; running a script from scratch does not change its working directory. TEMP, TMP and TMPDIR point here too. Never place deliverables or files needed for a follow-up here: move those to an appropriate persistent location and tell the user. This turn directory is automatically deleted after the agent process closes. Do not delete or modify other sessions\' scratch directories.';
 }
 
-module.exports = { resolveScratchRoot, createTurnScratch, cleanupTurnScratch, sweepStaleScratch, scratchInstruction };
+// Static, cache-stable scratch policy for --system (actual per-turn path is injected via env.AI_HUB_SCRATCH_DIR/TEMP/TMP).
+function scratchPolicyInstruction() {
+  return '\n\n[AI HUB SCRATCH FILES]:\nStore ALL disposable helper scripts, OCR output, image crops, screenshots, debug logs and scratch files in the turn-isolated directory provided by environment variable AI_HUB_SCRATCH_DIR (TEMP/TMP/TMPDIR point there too; use %AI_HUB_SCRATCH_DIR% in cmd, $env:AI_HUB_SCRATCH_DIR in PowerShell, or process.env.AI_HUB_SCRATCH_DIR in Node), NOT the project workspace (including target/). Never write temporary files directly into the shared scratch root or workspace/session parent directories, and never place deliverables or follow-up files in scratch (this turn directory is automatically deleted after the agent process closes). Do not delete or modify other sessions\' scratch directories.';
+}
+
+module.exports = { resolveScratchRoot, createTurnScratch, cleanupTurnScratch, sweepStaleScratch, scratchInstruction, scratchPolicyInstruction };

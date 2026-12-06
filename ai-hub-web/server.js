@@ -161,6 +161,13 @@ const GOOSE_PATH = process.env.GOOSE_PATH ||
 const { createEngineRegistry, stopTurnHandle } = require("./agent-engine.cjs");
 const { createGooseAcpEngine } = require("./goose-acp-engine.cjs");
 const { createOpencodeEngine } = require("./opencode-engine.cjs");
+const {
+  isOpencodeSessionId,
+  listOpencodeSessions,
+  getOpencodeSessionDetail,
+  deleteOpencodeSession,
+  renameOpencodeSession
+} = require("./opencode-store.cjs");
 const agentEngines = createEngineRegistry({ goosePath: GOOSE_PATH, spawnImpl: spawn, execSyncImpl: execSync });
 agentEngines.register(createGooseAcpEngine({ goosePath: GOOSE_PATH }));
 agentEngines.register(createOpencodeEngine({
@@ -168,7 +175,17 @@ agentEngines.register(createOpencodeEngine({
   getLlmConfig: () => ({
     baseURL: `http://${NINE_ROUTER_IP}:${NINE_ROUTER_PORT}/v1`,
     apiKey: NINE_ROUTER_KEY || "dummy"
-  })
+  }),
+  getMcpConfig: () => {
+    const mcp = {};
+    if (terminalAvailable()) {
+      mcp.hub_terminal = { type: "local", command: [process.execPath, path.join(__dirname, "terminal-mcp.cjs")], enabled: true };
+    }
+    if (browserAvailable() && process.env.AI_HUB_OPENCODE_BROWSER === "1") {
+      mcp.chrome_devtools = { type: "local", command: [process.execPath, path.join(__dirname, "browser-mcp.cjs")], enabled: true };
+    }
+    return mcp;
+  }
 }));
 const WORKSPACES_FILE = path.join(__dirname, "workspaces.json");
 
@@ -715,6 +732,20 @@ function removeWorkspace(wsPath) {
 }
 
 function deleteSession(sessionId) {
+  if (isOpencodeSessionId(sessionId)) {
+    const runningCtx = getRunningSession(sessionId);
+    if (runningCtx) {
+      runningCtx.isFinished = true;
+      if (runningCtx.retryTimer) { clearTimeout(runningCtx.retryTimer); runningCtx.retryTimer = null; }
+      stopTurnHandle(runningCtx.process);
+      for (const c of runningCtx.clients) { try { c.end(); } catch {} }
+      runningCtx.clients.clear();
+      activeSessions.delete(runningCtx.sessionId);
+      if (runningCtx.tempName) activeSessions.delete(runningCtx.tempName);
+      if (runningCtx.info?.sessionId) activeSessions.delete(runningCtx.info.sessionId);
+    }
+    return deleteOpencodeSession(sessionId);
+  }
   let db;
   try {
     const dbPath = path.join(process.env.APPDATA, "Block", "goose", "data", "sessions", "sessions.db");
@@ -884,6 +915,10 @@ function truncateLastUserTurn(sessionId, newTitlePrompt = "") {
 }
 
 function renameSession(sessionId, newName) {
+  if (isOpencodeSessionId(sessionId)) {
+    const res = renameOpencodeSession(sessionId, newName);
+    return res.ok ? { ok: true, id: sessionId, name: newName } : res;
+  }
   let db;
   try {
     const dbPath = path.join(process.env.APPDATA, "Block", "goose", "data", "sessions", "sessions.db");
@@ -1196,7 +1231,7 @@ function getSessionsList() {
           if (tr.id && Number.isFinite(n) && n > 0) totalTokensMap.set(tr.id, n);
         }
       } catch {}
-      return rows.map(({ first_prompt, ...session }) => {
+      const gooseSessions = rows.map(({ first_prompt, ...session }) => {
         const resolvedModel = extractSessionModel(modelConfigMap.get(session.id), session.id, session.name);
         const totalTokens = totalTokensMap.get(session.id) || 0;
         const techName = session.name && isTechnicalSessionName(session.name) ? session.name : null;
@@ -1210,6 +1245,9 @@ function getSessionsList() {
           ...(totalTokens > 0 ? { totalTokens } : {})
         };
       });
+      const opencodeSessions = listOpencodeSessions({ cleanWorkspacePath });
+      if (opencodeSessions.length === 0) return gooseSessions;
+      return gooseSessions.concat(opencodeSessions).sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
     } catch (err) {
       console.error("[SESSION TITLES] " + err.message);
     } finally {
@@ -1248,6 +1286,10 @@ function findStoredSession(sessionId) {
 }
 
 function getSessionDetail(sessionId, skipCliFallback = false, historyOptions = null) {
+  if (isOpencodeSessionId(sessionId)) {
+    const ocDetail = getOpencodeSessionDetail(sessionId, historyOptions);
+    if (ocDetail) return ocDetail;
+  }
   const dbPath = path.join(process.env.APPDATA || "", "Block", "goose", "data", "sessions", "sessions.db");
   if (fs.existsSync(dbPath)) {
     let db;
@@ -3444,7 +3486,8 @@ const server = http.createServer((req, res) => {
         args.push("--name", sessionId);
       }
 
-      const activeEngine = agentEngines.resolve(data.engine);
+      const requestedEngine = (resume && isOpencodeSessionId(sessionId)) ? "opencode-server" : data.engine;
+      const activeEngine = agentEngines.resolve(requestedEngine);
       const retryCountLog = (sessionCtx.transientRetryCount || 0) + (sessionCtx.thinkingOnlyRetryCount || 0);
       ensureGooseModelCatalogVisionAliases([...AVAILABLE_MODELS, model]);
       console.log(`[SPAWN] engine=${activeEngine.id} model=${model} session=${sessionId} resume=${resume}${isAutoRetry ? " autoRetry=" + retryCountLog : ""}`);
@@ -3459,6 +3502,7 @@ const server = http.createServer((req, res) => {
         cwd,
         env,
         sessionId,
+        title,
         model,
         prompt: turnPrompt,
         resume,
@@ -3669,6 +3713,11 @@ const server = http.createServer((req, res) => {
             } else if (parsed.type === "error") {
               recordOrBroadcastError(parsed.error || "Lỗi tiến trình");
             } else if (parsed.type === "complete") {
+              if (parsed.session_id && typeof parsed.session_id === "string" && parsed.session_id !== sessionCtx.resolvedDbId) {
+                sessionCtx.resolvedDbId = parsed.session_id;
+                if (sessionCtx.info) sessionCtx.info.sessionId = parsed.session_id;
+                activeSessions.set(parsed.session_id, sessionCtx);
+              }
               const willRetryThinkingOnly =
                 isThinkingOnlyStep() &&
                 !sessionCtx.stallKilled &&

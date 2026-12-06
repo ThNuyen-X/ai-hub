@@ -2948,7 +2948,7 @@
                 </svg>
               </button>
               <div id="agentEngineMenu" role="listbox" aria-label="Danh sách Agent Engine" hidden
-                   class="absolute bottom-full left-0 mb-1.5 z-50 w-60 max-w-[calc(100vw-2rem)] rounded-xl border shadow-xl p-1.5 space-y-0.5"
+                   class="fixed z-[9999] w-64 max-w-[calc(100vw-1rem)] max-h-[min(60vh,320px)] overflow-y-auto rounded-xl border shadow-2xl p-1.5 space-y-0.5"
                    style="background: var(--bg-card); border-color: var(--border);"></div>
             </div>
 
@@ -17273,12 +17273,38 @@
         };
       }
 
+      function positionEngineMenu() {
+        const { btn, menu } = getEls();
+        if (!btn || !menu || menu.hidden) return;
+        const rect = btn.getBoundingClientRect();
+        const menuRect = menu.getBoundingClientRect();
+        const vw = window.innerWidth || document.documentElement.clientWidth || 1024;
+        const vh = window.innerHeight || document.documentElement.clientHeight || 768;
+        const gap = 6;
+        const pad = 8;
+        const left = Math.max(pad, Math.min(rect.left, vw - menuRect.width - pad));
+        const spaceAbove = rect.top - gap - pad;
+        const spaceBelow = vh - rect.bottom - gap - pad;
+        const top = (spaceAbove >= menuRect.height || spaceAbove >= spaceBelow)
+          ? Math.max(pad, rect.top - menuRect.height - gap)
+          : Math.min(vh - menuRect.height - pad, rect.bottom + gap);
+        menu.style.left = Math.round(left) + 'px';
+        menu.style.top = Math.round(top) + 'px';
+      }
+
       function setMenuOpen(open) {
         const { btn, chevron, menu } = getEls();
         if (!btn || !menu) return;
+        if (open && menu.parentElement !== document.body) {
+          document.body.appendChild(menu);
+        }
         menu.hidden = !open;
         btn.setAttribute('aria-expanded', open ? 'true' : 'false');
         if (chevron) chevron.style.transform = open ? 'rotate(180deg)' : '';
+        if (open) {
+          positionEngineMenu();
+          requestAnimationFrame(positionEngineMenu);
+        }
       }
 
       function renderEnginePicker() {
@@ -17375,7 +17401,7 @@
           setMenuOpen(menu.hidden);
         });
         document.addEventListener('click', (ev) => {
-          if (!menu.hidden && !picker.contains(ev.target)) setMenuOpen(false);
+          if (!menu.hidden && !picker.contains(ev.target) && !menu.contains(ev.target)) setMenuOpen(false);
         });
         document.addEventListener('keydown', (ev) => {
           if (ev.key === 'Escape' && !menu.hidden) {
@@ -17383,6 +17409,8 @@
             btn.focus();
           }
         });
+        window.addEventListener('resize', positionEngineMenu);
+        window.addEventListener('scroll', positionEngineMenu, true);
 
         try {
           const res = await fetch('/api/engines');

@@ -181,8 +181,13 @@ agentEngines.register(createOpencodeEngine({
     if (terminalAvailable()) {
       mcp.hub_terminal = { type: "local", command: [process.execPath, path.join(__dirname, "terminal-mcp.cjs")], enabled: true };
     }
-    if (browserAvailable() && process.env.AI_HUB_OPENCODE_BROWSER === "1") {
-      mcp.chrome_devtools = { type: "local", command: [process.execPath, path.join(__dirname, "browser-mcp.cjs")], enabled: true };
+    if (browserAvailable()) {
+      const alwaysOn = process.env.AI_HUB_OPENCODE_BROWSER === "1";
+      mcp.chrome_devtools = { type: "local", command: [process.execPath, path.join(__dirname, "browser-mcp.cjs")], enabled: alwaysOn };
+      mcp.chrome_devtools_personal = { type: "local", command: [process.execPath, path.join(__dirname, "browser-personal.cjs")], enabled: false };
+      if (require("./browser-sso.cjs").ssoAvailable()) {
+        mcp.chrome_devtools_sso = { type: "local", command: [process.execPath, path.join(__dirname, "browser-sso.cjs")], enabled: false };
+      }
     }
     return mcp;
   }

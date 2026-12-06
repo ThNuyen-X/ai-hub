@@ -3497,9 +3497,31 @@ const server = http.createServer((req, res) => {
       ensureGooseModelCatalogVisionAliases([...AVAILABLE_MODELS, model]);
       console.log(`[SPAWN] engine=${activeEngine.id} model=${model} session=${sessionId} resume=${resume}${isAutoRetry ? " autoRetry=" + retryCountLog : ""}`);
       const acpMcpServers = [];
-      if (auxiliaryModel) acpMcpServers.push({ name: "auxiliary_model", command: process.execPath, args: [path.join(__dirname, "auxiliary-model.cjs")], env: [] });
+      if (auxiliaryModel) {
+        acpMcpServers.push({
+          name: "auxiliary_model",
+          command: process.execPath,
+          args: [path.join(__dirname, "auxiliary-model.cjs")],
+          env: [
+            { name: "AI_HUB_AUX_MODEL", value: String(env.AI_HUB_AUX_MODEL || auxiliaryModel) },
+            { name: "AI_HUB_AUX_CWD", value: String(env.AI_HUB_AUX_CWD || cwd) },
+            { name: "OPENAI_BASE_URL", value: String(env.OPENAI_BASE_URL || "") },
+            { name: "OPENAI_API_KEY", value: String(env.OPENAI_API_KEY || "") }
+          ]
+        });
+      }
       if (browserEnabled) acpMcpServers.push({ name: "chrome_devtools", command: process.execPath, args: [path.join(__dirname, "browser-mcp.cjs")], env: [] });
-      if (liveTerminalEnabled) acpMcpServers.push({ name: "hub_terminal", command: process.execPath, args: [path.join(__dirname, "terminal-mcp.cjs")], env: [] });
+      if (liveTerminalEnabled) {
+        acpMcpServers.push({
+          name: "hub_terminal",
+          command: process.execPath,
+          args: [path.join(__dirname, "terminal-mcp.cjs")],
+          env: [
+            { name: "AI_HUB_TERMINAL_URL", value: String(env.AI_HUB_TERMINAL_URL || "") },
+            { name: "AI_HUB_TERMINAL_TOKEN", value: String(env.AI_HUB_TERMINAL_TOKEN || "") }
+          ]
+        });
+      }
       if (personalBrowserEnabled) acpMcpServers.push({ name: "chrome_devtools_personal", command: process.execPath, args: [path.join(__dirname, "browser-personal.cjs")], env: [] });
       if (ssoBrowserEnabled) acpMcpServers.push({ name: "chrome_devtools_sso", command: process.execPath, args: [path.join(__dirname, "browser-sso.cjs")], env: [] });
       const child = activeEngine.startTurn({
@@ -3512,6 +3534,7 @@ const server = http.createServer((req, res) => {
         prompt: turnPrompt,
         resume,
         systemInstruction,
+        scratchSessionDir: scratch?.session || "",
         mcpServers: acpMcpServers
       });
       sessionCtx.process = child;

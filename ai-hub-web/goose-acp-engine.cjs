@@ -297,7 +297,7 @@ function createGooseAcpEngine({
 
   process.once("exit", shutdown);
 
-  function startTurn({ cwd, env, sessionId, model, prompt, resume, mcpServers = [] } = {}) {
+  function startTurn({ cwd, env, sessionId, model, prompt, resume, systemInstruction = "", scratchSessionDir = "", mcpServers = [] } = {}) {
     const handle = new EventEmitter();
     const stdout = new PassThrough();
     const stderr = new PassThrough();
@@ -371,10 +371,16 @@ function createGooseAcpEngine({
         }
         if (turn.cancelled) return;
 
+        const promptBlocks = [];
+        if (!resume && systemInstruction) {
+          const scratchNote = scratchSessionDir ? `\n[SESSION SCRATCH DIRECTORY]: ${scratchSessionDir}` : "";
+          promptBlocks.push({ type: "text", text: `<ai-hub-instructions>\n${systemInstruction}${scratchNote}\n</ai-hub-instructions>` });
+        }
+        promptBlocks.push({ type: "text", text: String(prompt || "") });
         // No hard RPC timeout on session/prompt: server.js stall watchdog owns idle detection.
         const result = await sendRpc("session/prompt", {
           sessionId: acpSid,
-          prompt: [{ type: "text", text: String(prompt || "") }]
+          prompt: promptBlocks
         }, 0);
 
         if (!turn.finished) {

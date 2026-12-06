@@ -173,7 +173,7 @@ function createOpencodeEngine({
   let daemonPort = null;
   let startPromise = null;
   const sessionIdMap = new Map(); // aiHubSessionId -> opencodeSessionId
-  const browserMcpNames = new Set(["chrome_devtools", "chrome_devtools_personal", "chrome_devtools_sso"]);
+  const browserMcpNames = new Set(["chrome_devtools", "chrome_devtools_personal", "chrome_devtools_sso", "auxiliary_model"]);
   const connectedOptInMcp = new Map(); // "dir|name" -> refCount
 
   async function waitForHealth(port, timeoutMs = 15000) {
@@ -243,7 +243,7 @@ function createOpencodeEngine({
 
   process.once("exit", shutdown);
 
-  function startTurn({ cwd, env, sessionId, model, prompt, resume, systemInstruction, title, mcpServers = [] } = {}) {
+  function startTurn({ cwd, env, sessionId, model, prompt, resume, systemInstruction, title, scratchSessionDir = "", mcpServers = [] } = {}) {
     const handle = new EventEmitter();
     const stdout = new PassThrough();
     const stderr = new PassThrough();
@@ -312,17 +312,38 @@ function createOpencodeEngine({
         const dirQ = cwd ? `?directory=${encodeURIComponent(cwd)}` : "";
         const base = `http://127.0.0.1:${activePort}`;
 
-        // Dynamically connect only the browser MCPs requested for this turn (0 tokens & 0 RAM when unused).
-        const wantedBrowserMcps = (Array.isArray(mcpServers) ? mcpServers : [])
-          .map(m => m && m.name)
-          .filter(name => browserMcpNames.has(name));
-        for (const mcpName of wantedBrowserMcps) {
-          const key = `${cwd || ""}|${mcpName}`;
-          const prev = connectedOptInMcp.get(key) || 0;
-          connectedOptInMcp.set(key, prev + 1);
-          acquiredMcp.push(mcpName);
-          if (prev === 0) {
-            await fetch(`${base}/mcp/${encodeURIComponent(mcpName)}/connect${dirQ}`, { method: "POST" }).catch(() => {});
+        // Sync dynamic MCPs (hub_terminal & auxiliary_model with per-session env, plus opt-in browser MCPs).
+        const serverList = Array.isArray(mcpServers) ? mcpServers : [];
+        for (const srv of serverList) {
+          if (!srv || !srv.name) continue;
+          const mcpName = srv.name;
+          const envObj = {};
+          if (Array.isArray(srv.env)) {
+            for (const kv of srv.env) { if (kv && kv.name) envObj[kv.name] = String(kv.value || ""); }
+          }
+          if (mcpName === "hub_terminal" || mcpName === "auxiliary_model") {
+            await fetch(`${base}/mcp${dirQ}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                name: mcpName,
+                config: {
+                  type: "local",
+                  command: [srv.command, ...(srv.args || [])],
+                  ...(Object.keys(envObj).length > 0 ? { environment: envObj } : {}),
+                  enabled: true
+                }
+              })
+            }).catch(() => {});
+          }
+          if (browserMcpNames.has(mcpName)) {
+            const key = `${cwd || ""}|${mcpName}`;
+            const prev = connectedOptInMcp.get(key) || 0;
+            connectedOptInMcp.set(key, prev + 1);
+            acquiredMcp.push(mcpName);
+            if (prev === 0 && mcpName !== "auxiliary_model") {
+              await fetch(`${base}/mcp/${encodeURIComponent(mcpName)}/connect${dirQ}`, { method: "POST" }).catch(() => {});
+            }
           }
         }
 
@@ -399,7 +420,10 @@ function createOpencodeEngine({
           parts: [{ type: "text", text: String(prompt || "") }]
         };
         if (systemInstruction && typeof systemInstruction === "string") {
-          msgPayload.system = systemInstruction;
+          const scratchNote = scratchSessionDir
+            ? `\n\n[SESSION SCRATCH DIRECTORY]: ${scratchSessionDir} (use this persistent session scratch folder for temporary scripts/files instead of the project workspace).`
+            : "";
+          msgPayload.system = systemInstruction + scratchNote;
         }
         const mRes = await fetch(`${base}/session/${ocSessionId}/message${dirQ}`, {
           method: "POST",

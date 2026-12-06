@@ -94,8 +94,19 @@ if ((Test-Path -LiteralPath $oldPath) -and -not (Test-Path -LiteralPath $shortcu
     Move-Item -LiteralPath $oldPath -Destination $shortcutPath
 }
 $shortcut = $shell.CreateShortcut($shortcutPath)
-$shortcut.TargetPath = Join-Path $PSScriptRoot 'ai-hub.exe'
-$shortcut.Arguments = ''
+$controlExe = Join-Path $PSScriptRoot 'ai-hub.exe'
+$vbsLauncher = Join-Path $PSScriptRoot 'launch-web.vbs'
+if (Test-Path -LiteralPath $controlExe) {
+    $shortcut.TargetPath = $controlExe
+    $shortcut.Arguments = ''
+} elseif (Test-Path -LiteralPath $vbsLauncher) {
+    $shortcut.TargetPath = Join-Path $env:WINDIR 'System32\wscript.exe'
+    $shortcut.Arguments = '"' + $vbsLauncher + '"'
+    Write-Warning 'ai-hub.exe not found; shortcut points to launch-web.vbs. Run build-control.ps1 to build the Control Panel.'
+} else {
+    $shortcut.TargetPath = $launcherPath
+    $shortcut.Arguments = ''
+}
 $shortcut.WorkingDirectory = $PSScriptRoot
 $shortcut.IconLocation = "$iconPath,0"
 $shortcut.Description = 'AI Hub'

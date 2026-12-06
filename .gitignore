@@ -50,3 +50,4 @@ ai-hub-web/public/vendor/
 /ai-hub-data/
 .goose/
 .gooseignore
+.serena/

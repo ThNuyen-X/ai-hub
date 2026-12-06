@@ -1,5 +1,5 @@
 # ========================================================
-# 9ROUTER & AI AGENT CLI HUB (TAILSCALE VPN)
+# AI HUB CLI LAUNCHER (9ROUTER / GOOSE)
 # ========================================================
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -18,6 +18,10 @@ foreach ($line in $envLines) {
     }
 }
 
+$WebPort = if ($env:PORT) { $env:PORT } else { '39999' }
+$GooseBin = if ($env:GOOSE_PATH -and (Test-Path -LiteralPath $env:GOOSE_PATH)) { $env:GOOSE_PATH } else { 'goose' }
+$LessonsPath = Join-Path $PSScriptRoot 'lessons.md'
+
 # Che do gon gang cho Goose (An cac log doc file, dump code thua tren terminal)
 $env:GOOSE_CLI_MIN_PRIORITY = "0.8"
 $env:GOOSE_SHOW_FULL_OUTPUT = "false"
@@ -29,18 +33,18 @@ QUY TAC BAT BUOC:
 - Truoc khi goi lenh shell quan trong (build, deploy, sua file lon, tac dong he thong), BAT BUOC viet 1 cau sieu ngan (duoi 15 tu) thong bao muc dich cho nguoi dung truoc khi goi tool.
 - Voi cac thao tac doc nhe (ls, cat, grep nho), hay goi thang lenh va gop thao tac de toi uu toc do phan hoi.
 - QUY CHUAN TOI UU TAI NGUYEN & DO MUOT:
-  + Khong doc toan bo file lon (>500 dong) khi chi sua doan nho; CAM dung [System.IO.File]::ReadAllText(...) | Select-String gay tran context, hay dung Select-String -Path hoac doc theo khoang dong; luu y chuan dong CRLF tren Windows.
+  + Khong doc toan bo file lon (>500 dong) khi chi sua doan nho; CAM dung [System.IO.File]::ReadAllText(...) | Select-String gay tran context, hay dung git grep -n -I hoac Select-String -Path; luu y chuan dong CRLF tren Windows.
   + Backend/DB: Tranh execSync/spawn trong hot-path API; tranh loi N+1 query; doc SQLite che do readOnly va dong ket noi trong finally; dung TTL cache.
   + Frontend/Stream: Chong goi trung (coalesce/debounce); don sach EventSource/timer/.streaming-cursor khi ket thuc hoac chuyen phien; thanh tien trinh (.live-progress-container) luon dat duoi .ai-content-body.
-  + Kiem chung & Tu hoc: Luon chay node --check hoac test lien quan sau khi sua code. Tham khao .goosehints tai workspace va cap nhat bai hoc moi vao D:\ai-hub\lessons.md.
+  + Kiem chung & Tu hoc: Luon chay node --check hoac test lien quan sau khi sua code. Tham khao .goosehints tai workspace va cap nhat bai hoc moi vao $LessonsPath.
 "@
 
 Clear-Host
 Write-Host "========================================================" -ForegroundColor Cyan
-Write-Host "       9ROUTER & AI AGENT CLI HUB (TAILSCALE VPN)       " -ForegroundColor Yellow
+Write-Host "          AI HUB CLI LAUNCHER (9ROUTER / GOOSE)         " -ForegroundColor Yellow
 Write-Host "========================================================" -ForegroundColor Cyan
 Write-Host "Thu muc hien tai: $CurrentDir" -ForegroundColor Green
-Write-Host "Endpoint VPS    : $env:OPENAI_API_BASE"
+Write-Host "Endpoint Router : $env:OPENAI_API_BASE"
 
 # Kiem tra thu muc hien tai co phai la Git Repo khong
 $isGit = $false
@@ -78,13 +82,13 @@ Write-Host "$([char]27)]0;$TabTitle$([char]7)" -NoNewline
 Write-Host "========================================================" -ForegroundColor Cyan
 Write-Host "CHON AGENT & MODEL BAN MUON DUNG:" -ForegroundColor White
 Write-Host ""
-Write-Host "  [1] Claude Code (Anthropic)    - Agent tu hanh dinh nhat (chinh chu Claude)" -ForegroundColor Green
-Write-Host "  [2] Goose + Codex/ChatGPT      - Agent tu hanh qua 9Router (cx/gpt-6.1-sol)" -ForegroundColor Yellow
-Write-Host "  [3] Goose + Gemini 3.8 Flash   - Agent tu hanh qua 9Router (ag/gemini-3.8-flash)" -ForegroundColor Cyan
-Write-Host "  [4] Goose + Claude Sonnet      - Agent tu hanh qua 9Router (ag/claude-sonnet-5-5-high)" -ForegroundColor Magenta
-Write-Host "  [5] Goose + Gemini 4 Argon     - Agent tu hanh qua 9Router (ag/gemini-4-argon-high)" -ForegroundColor Red
-Write-Host "  [6] Aider (Pair Programming)   - Aider truyen thong (--yes-always)" -ForegroundColor Gray
-Write-Host "  [7] Mo giao dien Web Pro UI    - Chay tren trinh duyet (http://localhost:39999)" -ForegroundColor Blue
+Write-Host "  [1] Claude Code (Anthropic)    - Agent chinh chu Claude CLI" -ForegroundColor Green
+Write-Host "  [2] Goose + GPT-6.1 Sol        - Codex qua 9Router (cx/gpt-6.1-sol)" -ForegroundColor Yellow
+Write-Host "  [3] Goose + Claude Sonnet 5.5  - Anthropic qua 9Router (cc/claude-sonnet-5-5)" -ForegroundColor Magenta
+Write-Host "  [4] Goose + Gemini 4 Neon      - Antigravity qua 9Router (ag/gemini-4-neon-high)" -ForegroundColor Cyan
+Write-Host "  [5] Goose + Gemini 4 Argon     - Antigravity qua 9Router (ag/gemini-4-argon-high)" -ForegroundColor Red
+Write-Host "  [6] Aider (Pair Programming)   - Aider (--yes-always, openai/cx/gpt-6.1-sol)" -ForegroundColor Gray
+Write-Host "  [7] Mo giao dien Web Pro UI    - Chay tren trinh duyet (http://localhost:$WebPort)" -ForegroundColor Blue
 Write-Host "  [0] Thoat" -ForegroundColor White
 Write-Host "========================================================" -ForegroundColor Cyan
 
@@ -101,33 +105,33 @@ switch ($choice) {
         $env:GOOSE_PROVIDER = "openai"
         $env:GOOSE_MODEL = "cx/gpt-6.1-sol"
         Write-Host ""
-        Write-Host "Dang khoi chay Goose (Codex 9Router) tai: $CurrentDir" -ForegroundColor Yellow
+        Write-Host "Dang khoi chay Goose (GPT-6.1 Sol) tai: $CurrentDir" -ForegroundColor Yellow
         Write-Host "--------------------------------------------------------" -ForegroundColor Gray
-        goose session --system $SystemInstruction
+        & $GooseBin session --system $SystemInstruction
     }
     "3" {
         $env:GOOSE_PROVIDER = "openai"
-        $env:GOOSE_MODEL = "ag/gemini-3.8-flash"
+        $env:GOOSE_MODEL = "cc/claude-sonnet-5-5"
         Write-Host ""
-        Write-Host "Dang khoi chay Goose (Gemini Flash 9Router) tai: $CurrentDir" -ForegroundColor Cyan
+        Write-Host "Dang khoi chay Goose (Claude Sonnet 5.5) tai: $CurrentDir" -ForegroundColor Magenta
         Write-Host "--------------------------------------------------------" -ForegroundColor Gray
-        goose session --system $SystemInstruction
+        & $GooseBin session --system $SystemInstruction
     }
     "4" {
         $env:GOOSE_PROVIDER = "openai"
-        $env:GOOSE_MODEL = "ag/claude-sonnet-5-5-high"
+        $env:GOOSE_MODEL = "ag/gemini-4-neon-high"
         Write-Host ""
-        Write-Host "Dang khoi chay Goose (Claude Sonnet 9Router) tai: $CurrentDir" -ForegroundColor Magenta
+        Write-Host "Dang khoi chay Goose (Gemini 4 Neon) tai: $CurrentDir" -ForegroundColor Cyan
         Write-Host "--------------------------------------------------------" -ForegroundColor Gray
-        goose session --system $SystemInstruction
+        & $GooseBin session --system $SystemInstruction
     }
     "5" {
         $env:GOOSE_PROVIDER = "openai"
         $env:GOOSE_MODEL = "ag/gemini-4-argon-high"
         Write-Host ""
-        Write-Host "Dang khoi chay Goose (Gemini 4 Argon 9Router) tai: $CurrentDir" -ForegroundColor Red
+        Write-Host "Dang khoi chay Goose (Gemini 4 Argon) tai: $CurrentDir" -ForegroundColor Red
         Write-Host "--------------------------------------------------------" -ForegroundColor Gray
-        goose session --system $SystemInstruction
+        & $GooseBin session --system $SystemInstruction
     }
     "6" {
         $selectedModel = "openai/cx/gpt-6.1-sol"
@@ -147,10 +151,10 @@ switch ($choice) {
     }
     "7" {
         Write-Host ""
-        Write-Host "Dang mo giao dien Web Pro tren trinh duyet..." -ForegroundColor Cyan
-        Start-Process "http://localhost:39999"
-        $serverJs = "$PSScriptRoot\server.js"
-        if (-not (Test-Path $serverJs)) { $serverJs = "$PSScriptRoot\ai-hub-web\server.js" }
+        Write-Host "Dang mo giao dien Web Pro tren trinh duyet (http://localhost:$WebPort)..." -ForegroundColor Cyan
+        Start-Process "http://localhost:$WebPort"
+        $serverJs = Join-Path $PSScriptRoot 'ai-hub-web\server.js'
+        if (-not (Test-Path $serverJs)) { $serverJs = Join-Path $PSScriptRoot 'server.js' }
         node $serverJs
     }
     "0" { exit }

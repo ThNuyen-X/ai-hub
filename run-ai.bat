@@ -7,6 +7,10 @@ if not exist "%~dp0start-web.bat" (
     exit /b 1
 )
 call "%~dp0start-web.bat" --export-env
+if not defined PORT set "PORT=39999"
+
+set "GOOSE_BIN=goose"
+if defined GOOSE_PATH if exist "%GOOSE_PATH%" set "GOOSE_BIN=%GOOSE_PATH%"
 
 REM Che do gon gang cho Goose (An log doc file va lenh shell dai dong)
 set GOOSE_CLI_MIN_PRIORITY=0.8
@@ -14,7 +18,8 @@ set GOOSE_SHOW_FULL_OUTPUT=false
 set GOOSE_CONTEXT_LIMIT=400000
 
 REM Chi thi he thong (System Prompt) toan cuc cho Goose Agent
-set SYSTEM_INSTRUCTION=QUY TAC BAT BUOC: (1) Truoc khi goi lenh shell quan trong (build, deploy, sua file lon, tac dong he thong), BAT BUOC viet 1 cau sieu ngan (duoi 15 tu) thong bao muc dich truoc khi goi tool. (2) Voi thao tac doc nhe (ls, cat, grep nho), goi thang lenh va gop thao tac de toi uu toc do. (3) QUY CHUAN TOI UU TAI NGUYEN: Khong doc toan bo file lon (>500 dong) khi chi sua doan nho, CAM dung [System.IO.File]::ReadAllText(...) ^| Select-String gay tran context, hay dung Select-String -Path hoac doc theo khoang dong; luu y CRLF tren Windows; tranh execSync/N+1 query; doc SQLite che do readOnly va dong trong finally; dung TTL cache; chong goi trung (coalesce) va don sach EventSource/timer tren UI; luon chay node --check hoac test sau khi sua code. (4) Tu dong doc .goosehints tai workspace va cap nhat bai hoc moi vao D:\ai-hub\lessons.md.
+set "LESSONS_PATH=%~dp0lessons.md"
+set SYSTEM_INSTRUCTION=QUY TAC BAT BUOC: (1) Truoc khi goi lenh shell quan trong (build, deploy, sua file lon, tac dong he thong), BAT BUOC viet 1 cau sieu ngan (duoi 15 tu) thong bao muc dich truoc khi goi tool. (2) Voi thao tac doc nhe (ls, cat, grep nho), goi thang lenh va gop thao tac de toi uu toc do. (3) QUY CHUAN TOI UU TAI NGUYEN: Khong doc toan bo file lon (>500 dong) khi chi sua doan nho, CAM dung [System.IO.File]::ReadAllText(...) ^| Select-String gay tran context, hay dung git grep -n -I hoac Select-String -Path; luu y CRLF tren Windows; tranh execSync/N+1 query; doc SQLite che do readOnly va dong trong finally; dung TTL cache; chong goi trung (coalesce) va don sach EventSource/timer tren UI; luon chay node --check hoac test sau khi sua code. (4) Tu dong doc .goosehints tai workspace va cap nhat bai hoc moi vao %LESSONS_PATH%.
 
 :CHECK_DIR
 for %%I in ("%CD%") do set "WORKSPACE_NAME=%%~nxI"
@@ -24,10 +29,10 @@ title %WORKSPACE_NAME% - AI Hub
 
 cls
 echo ========================================================
-echo        9ROUTER & AI AGENT CLI HUB (TAILSCALE VPN)
+echo          AI HUB CLI LAUNCHER (9ROUTER / GOOSE)
 echo ========================================================
 echo Thu muc hien tai: %CD%
-echo Endpoint VPS    : %OPENAI_API_BASE%
+echo Endpoint Router : %OPENAI_API_BASE%
 
 REM Kiem tra Git
 git rev-parse --is-inside-work-tree >nul 2>&1
@@ -51,21 +56,21 @@ echo ========================================================
 echo.
 echo CHON AGENT & MODEL BAN MUON DUNG:
 echo.
-echo  [1] Claude Code (Anthropic)    - Agent tu hanh dinh nhat (chinh chu Claude)
-echo  [2] Goose + Codex/ChatGPT      - Agent tu hanh qua 9Router (cx/gpt-6.1-sol)
-echo  [3] Goose + Gemini 3.8 Flash   - Agent tu hanh qua 9Router (ag/gemini-3.8-flash)
-echo  [4] Goose + Claude Sonnet      - Agent tu hanh qua 9Router (ag/claude-sonnet-5-5-high)
-echo  [5] Goose + Gemini 4 Argon     - Agent tu hanh qua 9Router (ag/gemini-4-argon-high)
-echo  [6] Aider (Pair Programming)   - Aider truyen thong (--yes-always)
-echo  [7] Mo giao dien Web Pro UI    - Chay tren trinh duyet (http://localhost:39999)
+echo  [1] Claude Code (Anthropic)    - Agent chinh chu Claude CLI
+echo  [2] Goose + GPT-6.1 Sol        - Codex qua 9Router (cx/gpt-6.1-sol)
+echo  [3] Goose + Claude Sonnet 5.5  - Anthropic qua 9Router (cc/claude-sonnet-5-5)
+echo  [4] Goose + Gemini 4 Neon      - Antigravity qua 9Router (ag/gemini-4-neon-high)
+echo  [5] Goose + Gemini 4 Argon     - Antigravity qua 9Router (ag/gemini-4-argon-high)
+echo  [6] Aider (Pair Programming)   - Aider (--yes-always, openai/cx/gpt-6.1-sol)
+echo  [7] Mo giao dien Web Pro UI    - Chay tren trinh duyet (http://localhost:%PORT%)
 echo  [0] Thoat
 echo ========================================================
 set /p CHOICE="Nhap so lua chon (0-7): "
 
 if "%CHOICE%"=="1" goto RUN_CLAUDE
 if "%CHOICE%"=="2" goto RUN_GOOSE_CODEX
-if "%CHOICE%"=="3" goto RUN_GOOSE_GEMINI
-if "%CHOICE%"=="4" goto RUN_GOOSE_CLAUDE
+if "%CHOICE%"=="3" goto RUN_GOOSE_CLAUDE
+if "%CHOICE%"=="4" goto RUN_GOOSE_NEON
 if "%CHOICE%"=="5" goto RUN_GOOSE_ARGON
 if "%CHOICE%"=="6" goto RUN_AIDER
 if "%CHOICE%"=="7" goto RUN_WEB
@@ -83,36 +88,36 @@ goto END
 set GOOSE_PROVIDER=openai
 set GOOSE_MODEL=cx/gpt-6.1-sol
 echo.
-echo Dang khoi chay Goose (Codex 9Router) tai: %CD%
+echo Dang khoi chay Goose (GPT-6.1 Sol) tai: %CD%
 echo --------------------------------------------------------
-goose session --system "%SYSTEM_INSTRUCTION%"
-goto END
-
-:RUN_GOOSE_GEMINI
-set GOOSE_PROVIDER=openai
-set GOOSE_MODEL=ag/gemini-3.8-flash
-echo.
-echo Dang khoi chay Goose (Gemini Flash 9Router) tai: %CD%
-echo --------------------------------------------------------
-goose session --system "%SYSTEM_INSTRUCTION%"
+"%GOOSE_BIN%" session --system "%SYSTEM_INSTRUCTION%"
 goto END
 
 :RUN_GOOSE_CLAUDE
 set GOOSE_PROVIDER=openai
-set GOOSE_MODEL=ag/claude-sonnet-5-5-high
+set GOOSE_MODEL=cc/claude-sonnet-5-5
 echo.
-echo Dang khoi chay Goose (Claude Sonnet 9Router) tai: %CD%
+echo Dang khoi chay Goose (Claude Sonnet 5.5) tai: %CD%
 echo --------------------------------------------------------
-goose session --system "%SYSTEM_INSTRUCTION%"
+"%GOOSE_BIN%" session --system "%SYSTEM_INSTRUCTION%"
+goto END
+
+:RUN_GOOSE_NEON
+set GOOSE_PROVIDER=openai
+set GOOSE_MODEL=ag/gemini-4-neon-high
+echo.
+echo Dang khoi chay Goose (Gemini 4 Neon) tai: %CD%
+echo --------------------------------------------------------
+"%GOOSE_BIN%" session --system "%SYSTEM_INSTRUCTION%"
 goto END
 
 :RUN_GOOSE_ARGON
 set GOOSE_PROVIDER=openai
 set GOOSE_MODEL=ag/gemini-4-argon-high
 echo.
-echo Dang khoi chay Goose (Gemini 4 Argon 9Router) tai: %CD%
+echo Dang khoi chay Goose (Gemini 4 Argon) tai: %CD%
 echo --------------------------------------------------------
-goose session --system "%SYSTEM_INSTRUCTION%"
+"%GOOSE_BIN%" session --system "%SYSTEM_INSTRUCTION%"
 goto END
 
 :RUN_AIDER
@@ -124,10 +129,10 @@ goto END
 
 :RUN_WEB
 echo.
-echo Dang mo Web Pro UI tren trinh duyet...
-start http://localhost:39999
-set "SERVER_JS=%~dp0server.js"
-if not exist "%SERVER_JS%" set "SERVER_JS=%~dp0ai-hub-web\server.js"
+echo Dang mo Web Pro UI tren trinh duyet (http://localhost:%PORT%)...
+start "" "http://localhost:%PORT%"
+set "SERVER_JS=%~dp0ai-hub-web\server.js"
+if not exist "%SERVER_JS%" set "SERVER_JS=%~dp0server.js"
 node "%SERVER_JS%"
 goto END
 

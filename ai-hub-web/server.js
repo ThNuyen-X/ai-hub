@@ -3290,8 +3290,10 @@ const server = http.createServer((req, res) => {
       broadcastToSession(sessionCtx, "status", { status: "starting", model, cwd, sessionId, session_id: sessionId, text: "Đang kết nối Agent..." });
 
       const localProxyAddr = (server && typeof server.address === "function") ? server.address() : null;
+      // Avoid a more-specific localhost listener shadowing the wildcard Hub listener on Windows.
+      const internalHost = localProxyAddr?.address === "0.0.0.0" ? "127.0.0.2" : "127.0.0.1";
       const llmHostBase = (localProxyAddr && typeof localProxyAddr.port === "number" && localProxyAddr.port > 0)
-        ? `http://127.0.0.1:${localProxyAddr.port}`
+        ? `http://${internalHost}:${localProxyAddr.port}`
         : `http://${NINE_ROUTER_IP}:${NINE_ROUTER_PORT}`;
 
       const env = {
@@ -3331,7 +3333,7 @@ const server = http.createServer((req, res) => {
       }
       const liveTerminalEnabled = !!localProxyAddr?.port && terminalAvailable();
       if (liveTerminalEnabled) {
-        env.AI_HUB_TERMINAL_URL = `http://127.0.0.1:${localProxyAddr.port}`;
+        env.AI_HUB_TERMINAL_URL = `http://${internalHost}:${localProxyAddr.port}`;
         env.AI_HUB_TERMINAL_TOKEN = terminalRuntime.register(sessionCtx, env);
       }
       const browserEnabled = browserAvailable();
@@ -3951,7 +3953,8 @@ server.listen(PORT, process.env.AI_HUB_HOST || "127.0.0.1", () => {
   console.log("       AI AGENT HUB - PRO SERVER DANG CHAY");
   console.log("========================================================");
   restartRecovery.recover(async payload => {
-    const response = await fetch(`http://127.0.0.1:${PORT}/api/chat`, {
+    const recoveryHost = server.address()?.address === "0.0.0.0" ? "127.0.0.2" : "127.0.0.1";
+    const response = await fetch(`http://${recoveryHost}:${PORT}/api/chat`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload), signal: AbortSignal.timeout(30000)
     });

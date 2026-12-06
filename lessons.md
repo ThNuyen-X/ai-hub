@@ -19,6 +19,8 @@
 
 ## 2. 
 
+- **Windows file diffs:** Fast same-size writes can preserve mtime and ctime. Compare contents when finalizing, and test with a preserved mtime.
+
 - **Oracle API regression:** Run the actual Spring Data repository over a read-only Oracle transaction: native SQL may parse but JDBC tuple aliases/types and Boolean ORDER BY predicates can still fail at runtime.
 - **Mixed-node Java rollout:** After an SSH timeout, recheck image digest, in-container JAR hash and readiness before retrying; a legacy bind mount can override the image JAR.
 - **Oracle menu pagination:** DISTINCT DTO projections cannot sort by unselected columns; remove DISTINCT only after verifying join keys are unique, and test filtered results and subsequent pages on Oracle.
@@ -393,3 +395,22 @@
 - **UC14:** Distinguish proxy failure from an empty candidate response; verify periods with calculateIfMissing=false to avoid triggering fee generation during diagnostics.
 - **ai-remote model 401 api.openai.com (2026-12-05):** execSync already runs via cmd.exe; wrapping the call in cmd.exe /c with backslash-escaped quotes breaks quoting, so start-web.bat env never loads and goose falls back to api.openai.com. Use plain call quoted-bat --export-env and set.
 - **Redis Sentinel bind-mount 1 file:** sentinel.conf mount dạng file lẻ -> Sentinel không lưu được config (Resource busy), SENTINEL SET báo ERR nhưng vẫn áp dụng trong RAM; phải ghi đè giữ inode (cat tmp > file, không sed -i) và cập nhật luôn dòng monitor về master hiện tại. down-after 5s quá nhạy khi đĩa VM chậm -> failover oan, dùng 15s.
+- **VNTA file-service (Spring Boot 2.5/JDK 21):** Run with Lombok 1.18.30 or newer; if Hikari binds auto-commit after the pool is sealed, a local config without the Hikari overrides can unblock startup. Verify the download route returns HTTP rather than a connection error.
+- **VNTA dispatch diagnostics:** Auth login replaces the per-account JTI; verify a fresh token matches the DB and call preview immediately, then use its sendEnabled field to distinguish authentication from the running service config.
+- **VNTA email worker:** For a local E2E test on shared RabbitMQ, set a dedicated queue with the JVM property `-Dnotify.email.queue=...`, verify one consumer passively, and confirm a fresh dispatch reaches SENT in the DB before changing or retrying older PENDING records.
+- UC14: use NOT EXISTS for active batch membership; soft-deleted memberships can duplicate fee rows in LEFT JOIN results. Test draft removals and edits as one transaction, including rollback.
+- **Windows wildcard listener shadowing:** A dev server on 127.0.0.1:20130 can shadow Hub on 0.0.0.0:20130. Use isolated loopback 127.0.0.2 for Hub internal LLM/terminal/recovery calls when bound to wildcard; never stop a foreign workspace process.
+- **Oracle data sync:** Bind Python datetime values as DB_TYPE_TIMESTAMP for TIMESTAMP columns; default DATE binds can truncate fractional seconds. Compare rows before commit.
+- **UAT Spring Boot:** Verify readiness and Oracle DB health separately from Redis; Docker Compose overrides must preserve matching JWT and encryption keys when moving them from packaged YAML to environment variables.
+
+- **Redis UAT:** TCP success can come from endpoint security TPROXY, not Redis. Compare RESP PING from both hosts and check TPROXY counters/listeners before changing Spring config or restarting services.
+
+- CAS WAR overlays: Maven WAR packagingExcludes filters merged JARs, but Spring Boot repackage needs a separate exclusion for the original overlay WAR; verify the final archive and Trivy PkgPath.
+
+- Browser-session UAT: CORS preflight 200 does not validate the separate gateway origin allowlist. Verify the exact FE origin gives 401 without a session, and an untrusted origin still gives 403.
+- **Late-fee accrual:** Preserve accrued fees on principal settlement; use per-charge allocations, start after the due date, and distinguish missing calculations from zero.
+- UC41/UC45: A partial late-fee collection must not freeze accrual on unpaid principal; serialize balance validation and test persistence, commit/rollback, and races on isolated MySQL.
+- VNTA dunning: Do not use demo balances as historical proof when payment/allocation timestamps and matching ledger entries are missing; post through UC18 on isolated MySQL and verify allocation and ledger precede the draft.
+
+- QT05 dunning: verify committed payment allocation and UC40 ledger timestamps before creating the draft; freeze the exact eligible charge lines used for the total and reuse them when recomposing.
+- E-receipts: keep uncertain provider results non-retryable, checkpoint confirmed metadata before local finalization, and recover artifacts without resubmitting issuance.

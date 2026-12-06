@@ -1,6 +1,6 @@
 # Safe self-restart
 
-Use `node D:\ai-hub\ai-hub-web\restart.cjs` only after restart authorization.
+Use `node ai-hub-web/restart.cjs` (from the repository root) only after restart authorization.
 The running server must already contain the checkpoint endpoint. Initial installation
 requires a normal manual restart; the helper refuses to stop a server when checkpointing fails.
 

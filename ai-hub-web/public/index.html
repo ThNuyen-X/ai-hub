@@ -14388,6 +14388,10 @@
 
     // MESSAGE BUBBLE BUILDERS
     function appendUserMessage(text) {
+      const handoffMatch = String(text || '').match(/<cross-engine-handoff\b[^>]*from="([^"]+)"[^>]*to="([^"]+)"[^>]*>[\s\S]*?<\/cross-engine-handoff>\s*/i);
+      if (handoffMatch) {
+        text = String(text || '').replace(/<cross-engine-handoff\b[^>]*>[\s\S]*?<\/cross-engine-handoff>\s*/gi, '').trim();
+      }
       const banner = document.getElementById('welcomeBanner');
       if (banner) banner.remove();
 
@@ -17218,7 +17222,7 @@
 
       function detectSessionFamily(sid) {
         const s = String(sid || '').trim();
-        if (!s || s.startsWith('new-') || s.startsWith('web_')) return null;
+        if (!s || s.startsWith('new-') || s.startsWith('web_') || s.startsWith('session_')) return null;
         if (/^ses_[A-Za-z0-9_-]+$/.test(s)) return 'opencode';
         return 'goose';
       }
@@ -17297,14 +17301,12 @@
         for (const eng of availableEngines) {
           const m = ENGINE_META[eng.id] || { short: eng.label, badge: eng.mode === 'client-server' ? 'C-S' : 'CLI', desc: '' };
           const isSelected = eng.id === selectedEngineId;
-          const allowed = isEngineAllowedForFamily(eng.id, activeSessionFamily);
+          const isCrossFamily = !isEngineAllowedForFamily(eng.id, activeSessionFamily);
           const item = document.createElement('button');
           item.type = 'button';
-          item.disabled = !allowed;
           item.setAttribute('role', 'option');
           item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-          item.setAttribute('aria-disabled', allowed ? 'false' : 'true');
-          item.className = 'w-full text-left px-2.5 py-2 rounded-lg flex items-start gap-2 transition-colors ' + (allowed ? 'hover:bg-[var(--bg-hover)]' : 'opacity-45 cursor-not-allowed');
+          item.className = 'w-full text-left px-2.5 py-2 rounded-lg flex items-start gap-2 transition-colors hover:bg-[var(--bg-hover)]';
           if (isSelected) item.style.background = 'var(--bg-hover)';
 
           const left = document.createElement('div');
@@ -17328,8 +17330,8 @@
           top.appendChild(badgeEl);
           left.appendChild(top);
 
-          const hintText = !allowed
-            ? (activeSessionFamily === 'opencode' ? 'Tạo phiên mới để dùng Goose' : 'Tạo phiên mới để dùng OpenCode')
+          const hintText = isCrossFamily
+            ? (activeSessionFamily === 'opencode' ? 'Đổi sang Goose (tự mang theo ngữ cảnh phiên này)' : 'Đổi sang OpenCode (tự mang theo ngữ cảnh phiên này)')
             : m.desc;
           if (hintText) {
             const descEl = document.createElement('div');
@@ -17351,7 +17353,9 @@
 
           item.addEventListener('click', (ev) => {
             ev.stopPropagation();
-            if (!allowed) return;
+            if (isCrossFamily && typeof showToast === 'function') {
+              showToast('Lượt gửi tiếp theo sẽ tự chuyển ngữ cảnh sang ' + m.short, 'info', 3000);
+            }
             selectedEngineId = eng.id;
             try { localStorage.setItem(STORAGE_KEY, eng.id); } catch {}
             renderEnginePicker();

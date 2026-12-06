@@ -7,6 +7,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const net = require("node:net");
 
+const { isOpencodeSessionId } = require("./opencode-store.cjs");
+
 const ENGINE_ID = "opencode-server";
 
 function resolveOpencodeBinary(customPath) {
@@ -49,13 +51,13 @@ function findFreePort(preferredPort = 4096) {
   });
 }
 
-function buildOpencodeConfig({ baseURL, apiKey, models = [], enableLsp = false } = {}) {
+function buildOpencodeConfig({ baseURL, apiKey, models = [], enableLsp = false, mcp = null } = {}) {
   const modelMap = {};
   for (const m of models) {
     const id = String(m || "").trim();
     if (id) modelMap[id] = { name: id };
   }
-  return {
+  const cfg = {
     "$schema": "https://opencode.ai/config.json",
     "lsp": enableLsp ? {} : false,
     "provider": {
@@ -70,6 +72,10 @@ function buildOpencodeConfig({ baseURL, apiKey, models = [], enableLsp = false }
       }
     }
   };
+  if (mcp && typeof mcp === "object" && Object.keys(mcp).length > 0) {
+    cfg.mcp = mcp;
+  }
+  return cfg;
 }
 
 function mapOpencodeEventToGooseLines(ev, state) {
@@ -157,6 +163,7 @@ function createOpencodeEngine({
   binaryPath,
   getModels = () => [],
   getLlmConfig = () => ({ baseURL: "http://127.0.0.1:20128/v1", apiKey: "dummy" }),
+  getMcpConfig = () => null,
   preferredPort = Number(process.env.AI_HUB_OPENCODE_PORT || 4096),
   enableLsp = process.env.AI_HUB_OPENCODE_LSP === "1",
   spawnImpl = spawn
@@ -194,7 +201,8 @@ function createOpencodeEngine({
           baseURL: turnEnv?.OPENAI_BASE_URL || llmCfg.baseURL,
           apiKey: turnEnv?.OPENAI_API_KEY || llmCfg.apiKey,
           models,
-          enableLsp
+          enableLsp,
+          mcp: getMcpConfig(turnEnv)
         });
         const useShell = process.platform === "win32" && /\.cmd$/i.test(resolvedBin);
         daemonProc = spawnImpl(
@@ -233,7 +241,7 @@ function createOpencodeEngine({
 
   process.once("exit", shutdown);
 
-  function startTurn({ cwd, env, sessionId, model, prompt, resume } = {}) {
+  function startTurn({ cwd, env, sessionId, model, prompt, resume, systemInstruction, title } = {}) {
     const handle = new EventEmitter();
     const stdout = new PassThrough();
     const stderr = new PassThrough();
@@ -281,15 +289,17 @@ function createOpencodeEngine({
         const dirQ = cwd ? `?directory=${encodeURIComponent(cwd)}` : "";
         const base = `http://127.0.0.1:${activePort}`;
 
-        // Reuse mapped OpenCode session on resume when available.
-        if (resume && sessionId && sessionIdMap.has(sessionId)) {
+        // Reuse persistent OpenCode session ID directly on resume (survives restarts & page reloads).
+        if (resume && isOpencodeSessionId(sessionId)) {
+          ocSessionId = sessionId;
+        } else if (resume && sessionId && sessionIdMap.has(sessionId)) {
           ocSessionId = sessionIdMap.get(sessionId);
         }
         if (!ocSessionId) {
           const sRes = await fetch(`${base}/session${dirQ}`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ title: String(sessionId || "ai-hub-session") })
+            body: JSON.stringify({ title: String(title || sessionId || "OpenCode Session").slice(0, 120) })
           });
           if (!sRes.ok) throw new Error(`OpenCode create session failed (${sRes.status}): ${await sRes.text()}`);
           const sJson = await sRes.json();
@@ -297,6 +307,7 @@ function createOpencodeEngine({
           if (!ocSessionId) throw new Error("OpenCode did not return session id");
           if (sessionId) sessionIdMap.set(sessionId, ocSessionId);
         }
+        handle.resolvedSessionId = ocSessionId;
         if (cancelled) return;
 
         const state = {
@@ -346,14 +357,18 @@ function createOpencodeEngine({
         await sseReady;
         if (cancelled) return;
 
+        const msgPayload = {
+          model: { providerID: "aihub", modelID: String(model || "ag/gemini-4-neon-medium") },
+          parts: [{ type: "text", text: String(prompt || "") }]
+        };
+        if (systemInstruction && typeof systemInstruction === "string") {
+          msgPayload.system = systemInstruction;
+        }
         const mRes = await fetch(`${base}/session/${ocSessionId}/message${dirQ}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           signal: msgAbort.signal,
-          body: JSON.stringify({
-            model: { providerID: "aihub", modelID: String(model || "ag/gemini-4-neon-medium") },
-            parts: [{ type: "text", text: String(prompt || "") }]
-          })
+          body: JSON.stringify(msgPayload)
         });
         if (!mRes.ok) {
           throw new Error(`OpenCode message failed (${mRes.status}): ${await mRes.text()}`);

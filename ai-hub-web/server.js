@@ -82,7 +82,34 @@ const {
 // Tu dong ghi log vao server.log va ghi server.pid
 const LOG_DIR = path.join(process.env.LOCALAPPDATA || process.env.USERPROFILE || ".", "ai-hub", "logs");
 const { installRuntimeDiagnostics } = require("./runtime-diagnostics.cjs");
-const runtimeDiagnostics = installRuntimeDiagnostics(LOG_DIR);
+const runtimeDiagnostics = installRuntimeDiagnostics(LOG_DIR, process, {
+  extra: () => ({
+    activeSessions: typeof activeSessions !== "undefined" ? activeSessions.size : 0,
+    terminals: typeof terminalRuntime !== "undefined" ? terminalRuntime.terminals.size : 0
+  })
+});
+// Gzip text assets for remote (Tailscale/mobile) clients. Compressed bytes are cached per file
+// and invalidated by size+mtime, so index.html edits are picked up without a restart.
+const STATIC_GZIP_EXTS = new Set([".html", ".js", ".css", ".json", ".svg", ".webmanifest", ".map"]);
+const staticGzipCache = new Map();
+function staticGzip(filePath, ext, content, acceptEncoding) {
+  if (!STATIC_GZIP_EXTS.has(ext) || content.length < 1024 || !/\bgzip\b/i.test(String(acceptEncoding || ""))) return null;
+  try {
+    const st = fs.statSync(filePath);
+    const key = `${st.size}:${st.mtimeMs}`;
+    const hit = staticGzipCache.get(filePath);
+    if (hit && hit.key === key) return hit.data;
+    const data = require("node:zlib").gzipSync(content, { level: 6 });
+    if (staticGzipCache.size >= 64) staticGzipCache.delete(staticGzipCache.keys().next().value);
+    staticGzipCache.set(filePath, { key, data });
+    return data;
+  } catch { return null; }
+}
+// Personal-browser opt-in detector (accent-insensitive). Keep in sync with BROWSER_INSTRUCTION wording.
+function wantsPersonalBrowser(text) {
+  const s = String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+  return /chrome_devtools_personal|personal (chrome|browser)|(chrome|trinh duyet|browser) (ca nhan|cua (toi|minh|em|anh))/.test(s);
+}
 try {
   fs.mkdirSync(LOG_DIR, { recursive: true });
   fs.writeFileSync(path.join(LOG_DIR, "server.pid"), String(process.pid));
@@ -3380,11 +3407,13 @@ const server = http.createServer((req, res) => {
         args.push("--with-extension", `hub_terminal:"${process.execPath}" "${path.join(__dirname, "terminal-mcp.cjs")}"`);
       }
 
-      const personalBrowserEnabled = browserEnabled;
-      const savedPersonalBrowser = personalBrowserEnabled && resume && hasSessionExtension(
+      // Personal Chrome is opt-in: attaching it to every turn spawns an idle ~50 MB MCP proxy per session.
+      // Resumed sessions that already saved it keep it (goose restores saved extensions itself).
+      const savedPersonalBrowser = browserEnabled && resume && hasSessionExtension(
         path.join(process.env.APPDATA, 'Block', 'goose', 'data', 'sessions', 'sessions.db'),
         sessionId, 'chrome_devtools_personal'
       );
+      const personalBrowserEnabled = browserEnabled && (savedPersonalBrowser || wantsPersonalBrowser(turnPrompt));
       if (personalBrowserEnabled && !savedPersonalBrowser) {
         args.push('--with-extension', `chrome_devtools_personal:"${process.execPath}" "${path.join(__dirname, 'browser-personal.cjs')}"`);
       }
@@ -3938,10 +3967,20 @@ const server = http.createServer((req, res) => {
       res.end("Not Found");
     } else {
       const noCache = (ext === ".html" || ext === ".js" || ext === ".css" || ext === ".json" || ext === ".webmanifest");
-      res.writeHead(200, {
+      const headers = {
         "Content-Type": mimeTypes[ext] || "application/octet-stream",
         "Cache-Control": noCache ? "no-cache, must-revalidate" : "public, max-age=86400"
-      });
+      };
+      const gz = staticGzip(filePath, ext, content, req.headers["accept-encoding"]);
+      if (gz) {
+        headers["Content-Encoding"] = "gzip";
+        headers["Vary"] = "Accept-Encoding";
+        headers["Content-Length"] = gz.length;
+        res.writeHead(200, headers);
+        res.end(req.method === "HEAD" ? undefined : gz);
+        return;
+      }
+      res.writeHead(200, headers);
       res.end(content);
     }
   });

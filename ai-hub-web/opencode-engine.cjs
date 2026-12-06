@@ -173,6 +173,8 @@ function createOpencodeEngine({
   let daemonPort = null;
   let startPromise = null;
   const sessionIdMap = new Map(); // aiHubSessionId -> opencodeSessionId
+  const browserMcpNames = new Set(["chrome_devtools", "chrome_devtools_personal", "chrome_devtools_sso"]);
+  const connectedOptInMcp = new Map(); // "dir|name" -> refCount
 
   async function waitForHealth(port, timeoutMs = 15000) {
     const deadline = Date.now() + timeoutMs;
@@ -241,7 +243,7 @@ function createOpencodeEngine({
 
   process.once("exit", shutdown);
 
-  function startTurn({ cwd, env, sessionId, model, prompt, resume, systemInstruction, title } = {}) {
+  function startTurn({ cwd, env, sessionId, model, prompt, resume, systemInstruction, title, mcpServers = [] } = {}) {
     const handle = new EventEmitter();
     const stdout = new PassThrough();
     const stderr = new PassThrough();
@@ -257,9 +259,30 @@ function createOpencodeEngine({
     const sseAbort = new AbortController();
     const msgAbort = new AbortController();
 
+    const acquiredMcp = [];
+    const releaseOptInMcp = () => {
+      if (!activePort || acquiredMcp.length === 0) return;
+      const dirQ = cwd ? `?directory=${encodeURIComponent(cwd)}` : "";
+      const base = `http://127.0.0.1:${activePort}`;
+      while (acquiredMcp.length > 0) {
+        const name = acquiredMcp.pop();
+        const key = `${cwd || ""}|${name}`;
+        const next = Math.max(0, (connectedOptInMcp.get(key) || 1) - 1);
+        if (next === 0) {
+          connectedOptInMcp.delete(key);
+          if (process.env.AI_HUB_OPENCODE_BROWSER !== "1") {
+            fetch(`${base}/mcp/${encodeURIComponent(name)}/disconnect${dirQ}`, { method: "POST" }).catch(() => {});
+          }
+        } else {
+          connectedOptInMcp.set(key, next);
+        }
+      }
+    };
+
     const finish = (code = 0) => {
       if (finished) return;
       finished = true;
+      releaseOptInMcp();
       try { sseAbort.abort(); } catch {}
       stdout.end();
       stderr.end();
@@ -288,6 +311,20 @@ function createOpencodeEngine({
 
         const dirQ = cwd ? `?directory=${encodeURIComponent(cwd)}` : "";
         const base = `http://127.0.0.1:${activePort}`;
+
+        // Dynamically connect only the browser MCPs requested for this turn (0 tokens & 0 RAM when unused).
+        const wantedBrowserMcps = (Array.isArray(mcpServers) ? mcpServers : [])
+          .map(m => m && m.name)
+          .filter(name => browserMcpNames.has(name));
+        for (const mcpName of wantedBrowserMcps) {
+          const key = `${cwd || ""}|${mcpName}`;
+          const prev = connectedOptInMcp.get(key) || 0;
+          connectedOptInMcp.set(key, prev + 1);
+          acquiredMcp.push(mcpName);
+          if (prev === 0) {
+            await fetch(`${base}/mcp/${encodeURIComponent(mcpName)}/connect${dirQ}`, { method: "POST" }).catch(() => {});
+          }
+        }
 
         // Reuse persistent OpenCode session ID directly on resume (survives restarts & page reloads).
         if (resume && isOpencodeSessionId(sessionId)) {

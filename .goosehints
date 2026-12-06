@@ -1,0 +1,25 @@
+# AI Hub Workspace Architecture & Rules (.goosehints)
+
+## 1. Cấu Trúc Trọng Tâm
+- **Web Server Backend**: `D:\ai-hub\ai-hub-web\server.js` (Node.js HTTP + SSE server, chạy mặc định trên `PORT=39999`, kết nối 9Router & điều phối tiến trình `goose.exe` đa phiên qua `activeSessions`).
+- **Web Pro UI Frontend**: `D:\ai-hub\ai-hub-web\public\index.html` (Single-page UI hỗ trợ chạy nhiều phiên song song, quản lý workspace, Git, file preview, terminal log).
+- **CLI Launchers**: `D:\ai-hub\run-ai.bat`, `D:\ai-hub\run-ai.ps1`, `D:\ai-hub\start-web.bat`.
+- **Cơ Sở Dữ Liệu Phiên Goose**: `%APPDATA%\Block\goose\data\sessions\sessions.db` (SQLite, đọc trực tiếp bằng `node:sqlite` ở chế độ `{ readOnly: true }`).
+- **Bộ Nhớ Bài Học Chung**: `D:\ai-hub\lessons.md` (Chứa quy chuẩn tối ưu tài nguyên và kinh nghiệm khắc phục lỗi).
+
+## 2. Quy Tắc Bắt Buộc Khi Sửa Đổi AI Hub
+- **Đa phiên (Multi-session)**: Luôn bảo toàn trạng thái `activeSessions` khi chuyển đổi qua lại giữa các phiên; không gửi lại prompt gây nhân đôi tin nhắn khi phiên đang chạy.
+- **Chỉ báo tiến trình (`.live-progress-container`)**: Phải đặt **dưới** `.ai-content-body` và hiển thị đúng trạng thái từng pha (`Đang suy luận...`, `Đang thực thi: ...`, `Đang xử lý kết quả & tiếp tục...`, `Đang phản hồi...`).
+- **Kiểm thử hồi quy**: Sau khi sửa `server.js` hoặc `public/index.html`, bắt buộc chạy tại `D:\ai-hub\ai-hub-web`:
+  - `cd /d D:\ai-hub\ai-hub-web & node --check server.js & for %f in (test_*.cjs) do @node "%f"`
+
+## 3. Kiểm Chứng Không Đồng Nghĩa Với Tạo Test Mới
+- Ưu tiên kiểm tra cú pháp, build và chạy test có sẵn; không mặc định tạo thêm file test sau mỗi thay đổi.
+- Chỉ thêm file test lâu dài khi người dùng yêu cầu hoặc có giá trị hồi quy rõ ràng, phù hợp cấu trúc dự án. Với sửa đổi nhỏ, cấu hình hoặc giao diện đơn giản, không thêm test hình thức chỉ để đủ quy trình.
+- Script kiểm chứng tạm phải đặt trong thư mục scratch được cấp cho phiên, không để thành file thừa trong dự án.
+- Nếu không thể kiểm chứng, nêu rõ giới hạn; không tạo test hình thức để thay thế việc kiểm chứng thực tế.
+- Không tự xóa hoặc sửa test hiện có ngoài phạm vi tác vụ.
+
+## 4. Ranh Giới Workspace (Workspace Ownership)
+- **Đúng workspace, đúng rule**: Nếu tác vụ cần sửa đổi, cấu hình, deploy hoặc vận hành hạ tầng/dịch vụ thuộc về một workspace khác (ví dụ: dịch vụ hạ tầng chạy trên VPS hoặc ứng dụng thuộc một workspace khác), **KHÔNG** tự ý chỉnh sửa hay thao tác thay đổi trực tiếp từ workspace `ai-hub`.
+- **Chuyển giao đúng nơi**: Chỉ nên kiểm tra read-only khi cần chẩn đoán; mọi thao tác thay đổi thuộc workspace khác phải giao lại cho phiên của workspace đó thực hiện (đề xuất nội dung bàn giao hoặc tạo phiên mới trong đúng workspace đó khi người dùng yêu cầu) để tuân thủ đầy đủ `.goosehints`, cấu hình và quy chuẩn riêng của workspace chủ quản.

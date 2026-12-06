@@ -1,0 +1,3899 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Bò Tót">
+  <meta name="theme-color" content="#16181d" id="meta-theme-color">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+
+  <link rel="manifest" href="/manifest.json?v=25">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=25">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg?v=25">
+  <link rel="apple-touch-icon" href="/icon-192.png?v=25">
+  <title>Bò Tót Remote</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    /* =============================================================
+       DESIGN SYSTEM — BALANCED LOW-GLARE (DARK / LIGHT / WARM)
+       ============================================================= */
+    :root, [data-theme="dark"] {
+      --font: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
+      --mono: 'JetBrains Mono', ui-monospace, monospace;
+
+      --bg: #16181d;
+      --card-bg: #1e2128;
+      --card-inner: #262a33;
+      --card-hover: #2f3440;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --hairline-top: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+
+      --text-main: #e9edf3;
+      --text-sub: #adb5c2;
+      --text-dim: #828b99;
+
+      --primary: #e4e9f2;
+      --primary-fg: #16181d;
+      --accent: #60a5fa;
+      --accent-bg: rgba(96, 165, 250, 0.15);
+
+      --emerald: #34d399;
+      --emerald-bg: rgba(52, 211, 153, 0.14);
+      --amber: #fbbf24;
+      --amber-bg: rgba(251, 191, 36, 0.14);
+      --rose: #f87171;
+      --rose-bg: rgba(248, 113, 113, 0.14);
+      --rose-solid: #dc2626;
+      --amber-solid: #d97706;
+
+      --seg-bg: #22262f;
+      --overlay-bg: rgba(10, 12, 16, 0.62);
+      --nav-glass: rgba(26, 29, 36, 0.88);
+      --console-bg: #13161c;
+      --console-text: #d5dbe5;
+      --card-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+      --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.42);
+      --radius-xl: 22px;
+      --radius-lg: 18px;
+      --radius-md: 13px;
+      --radius-sm: 10px;
+    }
+
+    [data-theme="light"] {
+      --bg: #e6e9ef;
+      --card-bg: #f2f4f7;
+      --card-inner: #e7ebf0;
+      --card-hover: #dde2e9;
+      --border: rgba(15, 23, 42, 0.09);
+      --border-strong: rgba(15, 23, 42, 0.16);
+      --hairline-top: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+
+      --text-main: #1e2430;
+      --text-sub: #4b5565;
+      --text-dim: #6b7485;
+
+      --primary: #27303f;
+      --primary-fg: #f4f6f9;
+      --accent: #2563eb;
+      --accent-bg: rgba(37, 99, 235, 0.11);
+
+      --emerald: #059669;
+      --emerald-bg: rgba(5, 150, 105, 0.11);
+      --amber: #c27803;
+      --amber-bg: rgba(194, 120, 3, 0.11);
+      --rose: #dc2626;
+      --rose-bg: rgba(220, 38, 38, 0.11);
+      --rose-solid: #dc2626;
+      --amber-solid: #d97706;
+
+      --seg-bg: #dce0e8;
+      --overlay-bg: rgba(15, 23, 42, 0.38);
+      --nav-glass: rgba(238, 240, 245, 0.90);
+      --console-bg: #1d2129;
+      --console-text: #e2e6ee;
+      --card-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+      --shadow-float: 0 14px 36px rgba(15, 23, 42, 0.14);
+    }
+
+    [data-theme="warm"] {
+      --bg: #e9e3d7;
+      --card-bg: #f3eee4;
+      --card-inner: #e7e0d2;
+      --card-hover: #ddd4c3;
+      --border: rgba(41, 35, 29, 0.09);
+      --border-strong: rgba(41, 35, 29, 0.16);
+      --hairline-top: inset 0 1px 0 rgba(255, 253, 248, 0.5);
+
+      --text-main: #29231d;
+      --text-sub: #5c5349;
+      --text-dim: #7d7265;
+
+      --primary: #383028;
+      --primary-fg: #f7f4ee;
+      --accent: #b45309;
+      --accent-bg: rgba(180, 83, 9, 0.12);
+
+      --emerald: #047857;
+      --emerald-bg: rgba(4, 120, 87, 0.11);
+      --amber: #b45309;
+      --amber-bg: rgba(180, 83, 9, 0.12);
+      --rose: #b91c1c;
+      --rose-bg: rgba(185, 28, 28, 0.11);
+      --rose-solid: #b91c1c;
+      --amber-solid: #b45309;
+
+      --seg-bg: #dfd7c8;
+      --overlay-bg: rgba(28, 25, 23, 0.44);
+      --nav-glass: rgba(241, 236, 226, 0.90);
+      --console-bg: #231f1b;
+      --console-text: #e7e2da;
+      --card-shadow: 0 1px 3px rgba(41, 35, 29, 0.06);
+      --shadow-float: 0 14px 36px rgba(41, 35, 29, 0.14);
+    }
+
+    /* =============================================================
+       BASE
+       ============================================================= */
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html {
+      overflow-x: hidden;
+      background: var(--bg);
+      color: var(--text-main);
+      font-family: var(--font);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      width: 100%;
+      max-width: 680px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text-main);
+      padding: max(12px, env(safe-area-inset-top)) 16px calc(98px + env(safe-area-inset-bottom));
+      line-height: 1.48;
+    }
+
+    button, input, select, a { font-family: inherit; color: inherit; touch-action: manipulation; }
+    button { background: none; border: none; cursor: pointer; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
+
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+    .icon {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      fill: none;
+    }
+
+    /* =============================================================
+       HEADER & COMPACT LIVE STRIP (SHOWN ON SUB-VIEWS)
+       ============================================================= */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .brand-title-box {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .brand-logo {
+      width: 28px;
+      height: 28px;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .brand-texts h1 {
+      font-size: 15.5px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+    }
+
+    .top-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .conn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 999px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-sub);
+      cursor: pointer;
+      user-select: none;
+      transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+    }
+
+    .conn-pill:active { transform: scale(0.95); background: var(--card-hover); }
+
+    .conn-pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--emerald);
+      box-shadow: 0 0 0 3px var(--emerald-bg);
+      flex-shrink: 0;
+    }
+
+    .conn-pill.offline {
+      color: var(--rose);
+      border-color: rgba(248, 113, 113, 0.28);
+      background: var(--rose-bg);
+    }
+
+    .conn-pill.offline .conn-pill-dot {
+      background: var(--rose);
+      box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.22);
+    }
+
+    .conn-pill.syncing .conn-pill-dot {
+      background: var(--amber);
+      box-shadow: 0 0 0 3px var(--amber-bg);
+    }
+
+    .theme-cycle-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      color: var(--text-sub);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.16s ease, color 0.16s ease, transform 0.12s ease;
+    }
+
+    .theme-cycle-btn:active { transform: scale(0.93); background: var(--card-hover); color: var(--text-main); }
+    .theme-cycle-btn .icon { width: 15px; height: 15px; }
+
+    /* Pull-to-Refresh indicator */
+    .ptr-indicator {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translate(-50%, -64px);
+      z-index: 95;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--card-bg);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow-float);
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 600;
+      pointer-events: none;
+      opacity: 0;
+      transition: transform 0.18s ease, opacity 0.18s ease;
+    }
+
+    .ptr-indicator.visible { opacity: 1; }
+    .ptr-indicator .icon { width: 14px; height: 14px; color: var(--amber); transition: transform 0.18s ease; }
+    .ptr-indicator.ready .icon { transform: rotate(180deg); }
+    .ptr-indicator.loading .icon { animation: ptrSpin 0.8s linear infinite; }
+    @keyframes ptrSpin { to { transform: rotate(360deg); } }
+
+    /* Offline visual state */
+    body.is-offline .status-card {
+      border-color: rgba(248, 113, 113, 0.24);
+    }
+    body.is-offline .status-metrics {
+      opacity: 0.56;
+      filter: grayscale(0.35);
+    }
+    body.is-offline .quick-power-grid {
+      opacity: 0.58;
+    }
+
+    /* Smooth tab view transition */
+    @keyframes viewFadeIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .app-view.active {
+      animation: viewFadeIn 0.18s ease-out;
+    }
+
+    /* Alarm-Clock Style Schedule Cards */
+    .alarm-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .alarm-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 15px 16px 14px;
+      box-shadow: var(--hairline-top), var(--card-shadow);
+      cursor: pointer;
+      transition: border-color 0.18s ease, background 0.18s ease, transform 0.12s ease;
+      user-select: none;
+    }
+
+    .alarm-card:active { transform: scale(0.985); }
+
+    .alarm-card.enabled {
+      border-color: rgba(251, 191, 36, 0.34);
+    }
+
+    .alarm-card.enabled.wake-card {
+      border-color: rgba(52, 211, 153, 0.34);
+    }
+
+    .alarm-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    .alarm-card-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-sub);
+    }
+
+    .alarm-card-label .icon {
+      width: 15px;
+      height: 15px;
+      color: var(--amber);
+    }
+
+    .alarm-card.wake-card .alarm-card-label .icon {
+      color: var(--emerald);
+    }
+
+    .alarm-card-main {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .alarm-clock {
+      font-family: var(--mono);
+      font-size: 32px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 1.08;
+      color: var(--text-dim);
+      font-variant-numeric: tabular-nums;
+      transition: color 0.18s ease;
+    }
+
+    .alarm-card.enabled .alarm-clock {
+      color: var(--text-main);
+    }
+
+    .alarm-edit-cue {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-dim);
+    }
+
+    .alarm-edit-cue .icon { width: 14px; height: 14px; }
+
+    .alarm-meta {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--text-sub);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .alarm-card:not(.enabled) .alarm-meta {
+      color: var(--text-dim);
+    }
+
+    .alarm-warning-box {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 13px;
+      border-radius: var(--radius-md);
+      background: var(--amber-bg);
+      border: 1px solid rgba(251, 191, 36, 0.28);
+      color: var(--amber);
+      font-size: 12px;
+      line-height: 1.45;
+      font-weight: 500;
+    }
+
+    .schedule-sheet-body {
+      padding: 6px 18px 18px;
+    }
+
+    .schedule-sheet-body .form-row:first-child {
+      padding-top: 6px;
+    }
+
+    .schedule-sheet-done {
+      width: 100%;
+      margin-top: 14px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--primary);
+      color: var(--primary-fg);
+      font-size: 14px;
+      font-weight: 700;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+
+    .schedule-sheet-done:active { transform: scale(0.98); }
+
+    /* Compact telemetry strip when on sub-tabs (saves ~160px on phone!) */
+    .compact-status-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 7px 12px;
+      margin-bottom: 14px;
+      box-shadow: var(--card-shadow);
+      cursor: pointer;
+    }
+
+    body:not([data-view="home"]) .compact-status-bar { display: flex; }
+    body:not([data-view="home"]) .status-card { display: none; }
+
+    .compact-status-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .compact-host {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .compact-metrics {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-sub);
+      flex-shrink: 0;
+    }
+
+    .compact-metrics span { white-space: nowrap; }
+
+    /* =============================================================
+       PWA INSTALL BANNER
+       ============================================================= */
+    .install-app-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      margin-bottom: 12px;
+      box-shadow: var(--card-shadow);
+    }
+
+    .install-app-banner.visible { display: flex; }
+    .install-banner-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .install-banner-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--card-inner);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .install-banner-title { font-size: 13px; font-weight: 600; }
+    .install-banner-desc { font-size: 11px; color: var(--text-dim); }
+    .btn-install-pwa {
+      background: var(--primary);
+      color: var(--primary-fg);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 13px;
+      border-radius: 9px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* =============================================================
+       HERO STATUS CARD (HOME VIEW)
+       ============================================================= */
+    .status-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: var(--hairline-top), var(--card-shadow);
+    }
+
+    .status-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .status-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--emerald);
+      box-shadow: 0 0 0 3px var(--emerald-bg);
+      flex-shrink: 0;
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .live-dot.offline {
+      background: var(--rose);
+      box-shadow: 0 0 0 3px var(--rose-bg);
+    }
+
+    .host-stack { min-width: 0; }
+
+    .host-name {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-main);
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .host-sub {
+      font-size: 11px;
+      color: var(--text-dim);
+      font-weight: 500;
+      margin-top: 1px;
+    }
+
+    .ip-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-sub);
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .ip-badge:active { background: var(--card-hover); color: var(--text-main); }
+    .ip-badge .icon { width: 12px; height: 12px; color: var(--text-dim); }
+
+    .status-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .stat-pill {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      background: var(--card-inner);
+      border: 1px solid transparent;
+      border-radius: 13px;
+      padding: 10px 11px 9px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .stat-pill.uptime { cursor: pointer; }
+    .stat-pill.uptime:active { background: var(--card-hover); }
+    .stat-pill.uptime.warn {
+      background: var(--amber-bg);
+      border-color: rgba(251, 191, 36, 0.26);
+    }
+    .stat-pill.uptime.warn .stat-val { color: var(--amber); }
+
+    .stat-label {
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--text-dim);
+    }
+
+    .stat-val {
+      font-family: var(--mono);
+      font-size: 13.5px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stat-bar-track {
+      height: 3px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      overflow: hidden;
+      margin-top: 3px;
+    }
+
+    .stat-bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: var(--text-sub);
+      transition: width 0.35s ease, background 0.25s ease;
+    }
+
+    .stat-bar-fill.good { background: var(--emerald); }
+    .stat-bar-fill.warn { background: var(--amber); }
+    .stat-bar-fill.high { background: var(--rose); }
+
+    .status-sub-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+      padding: 9px 11px;
+      border-radius: 11px;
+      background: var(--card-inner);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .status-sub-row:active { background: var(--card-hover); }
+
+    .status-sub-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: var(--text-sub);
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+
+    .status-sub-left .icon { width: 14px; height: 14px; color: var(--text-dim); }
+
+    .status-sub-right {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .status-sub-badge {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-sub-badge.active-timer { color: var(--amber); }
+
+    /* =============================================================
+       EMERGENCY SHUTDOWN HUD & UPTIME ALERT BANNER
+       ============================================================= */
+    .emergency-hud {
+      display: none;
+      background: var(--card-bg);
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      border-radius: var(--radius-xl);
+      padding: 18px 16px;
+      margin-bottom: 14px;
+      text-align: center;
+      box-shadow: 0 0 0 3px var(--rose-bg);
+    }
+
+    .emergency-hud h3 {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--rose);
+      margin-bottom: 4px;
+    }
+
+    .emergency-hud .num {
+      font-family: var(--mono);
+      font-size: 40px;
+      font-weight: 700;
+      line-height: 1.1;
+      color: var(--text-main);
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 14px;
+    }
+
+    .emergency-hud button {
+      width: 100%;
+      min-height: 46px;
+      background: var(--rose-solid);
+      color: #ffffff;
+      border-radius: var(--radius-md);
+      font-size: 14px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .uptime-alert-banner {
+      display: none;
+      background: var(--card-bg);
+      border: 1px solid rgba(251, 191, 36, 0.32);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      margin-bottom: 14px;
+      box-shadow: var(--card-shadow);
+    }
+
+    .uptime-alert-banner.visible { display: block; }
+
+    .uptime-alert-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--amber);
+      margin-bottom: 5px;
+    }
+
+    .uptime-alert-title-left { display: flex; align-items: center; gap: 7px; }
+    .uptime-alert-desc { font-size: 12.5px; color: var(--text-sub); line-height: 1.5; margin-bottom: 12px; }
+
+    .uptime-alert-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn-alert-shutdown, .btn-alert-snooze {
+      min-height: 40px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 0 12px;
+      transition: background 0.15s ease;
+    }
+
+    .btn-alert-shutdown {
+      background: var(--rose-bg);
+      color: var(--rose);
+      border: 1px solid rgba(248, 113, 113, 0.26);
+    }
+
+    .btn-alert-snooze {
+      background: var(--card-inner);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+    }
+
+    /* =============================================================
+       SPA VIEWS & PAGE HEADERS
+       ============================================================= */
+    .app-view { display: none; }
+    .app-view.active { display: block; animation: viewEnter 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    @keyframes viewEnter {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .page-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 2px 2px 14px;
+    }
+
+    .page-title {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.2;
+    }
+
+    .page-subtitle {
+      font-size: 12px;
+      color: var(--text-dim);
+      margin-top: 2px;
+    }
+
+    .group-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin: 16px 4px 8px;
+    }
+
+    .group-label:first-child { margin-top: 2px; }
+
+    /* =============================================================
+       HOME DASHBOARD — 1-TAP ACTIONABLE CONTROLS
+       ============================================================= */
+    .quick-power-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .quick-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 82px;
+      padding: 12px 6px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--hairline-top), var(--card-shadow);
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .quick-tile:active { transform: scale(0.95); background: var(--card-inner); }
+
+    .quick-tile-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--card-inner);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-main);
+    }
+
+    .quick-tile-icon .icon { width: 17px; height: 17px; }
+    .quick-tile.tone-warn .quick-tile-icon { color: var(--amber); background: var(--amber-bg); }
+    .quick-tile.tone-danger .quick-tile-icon { color: var(--rose); background: var(--rose-bg); }
+
+    .quick-tile-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-sub);
+      text-align: center;
+      line-height: 1.2;
+    }
+
+    .quick-tile.disabled { opacity: 0.4; pointer-events: none; }
+
+    /* Quick 1-tap sleep timer bar */
+    .quick-timer-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 13px 14px;
+      margin-bottom: 12px;
+      box-shadow: var(--hairline-top), var(--card-shadow);
+    }
+
+    .quick-timer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .quick-timer-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .quick-timer-title .icon { width: 15px; height: 15px; color: var(--text-dim); }
+
+    .text-link-btn {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-sub);
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 4px;
+    }
+
+    .text-link-btn .icon { width: 14px; height: 14px; }
+
+    .quick-timer-chips {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 7px;
+    }
+
+    .mini-chip {
+      min-height: 36px;
+      border-radius: 10px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-main);
+      transition: background 0.14s ease, transform 0.1s ease;
+    }
+
+    .mini-chip:active { transform: scale(0.96); background: var(--card-hover); }
+
+    /* Grouped Services Card on Home */
+    .service-group-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--hairline-top), var(--card-shadow);
+    }
+
+    .service-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 14px;
+      cursor: pointer;
+      transition: background 0.14s ease;
+      position: relative;
+    }
+
+    .service-row + .service-row::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 60px;
+      right: 14px;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .service-row:active { background: var(--card-inner); }
+
+    .service-row-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .service-icon-box {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-main);
+      flex-shrink: 0;
+    }
+
+    .service-icon-box .icon { width: 17px; height: 17px; }
+
+    .service-texts { min-width: 0; flex: 1; }
+
+    .service-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-main);
+      letter-spacing: -0.01em;
+    }
+
+    .service-sub {
+      font-size: 11.5px;
+      color: var(--text-dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+
+    .service-row-right {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .pill-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--card-inner);
+      color: var(--text-sub);
+      white-space: nowrap;
+    }
+
+    .chevron { width: 15px; height: 15px; color: var(--text-dim); }
+
+    /* =============================================================
+       SECTION CARDS (SUB-VIEWS)
+       ============================================================= */
+    .section-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      margin-bottom: 12px;
+      box-shadow: var(--hairline-top), var(--card-shadow);
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .section-title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .section-title-group .icon { width: 16px; height: 16px; color: var(--text-dim); }
+
+    .section-title {
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .status-tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--card-inner);
+      color: var(--text-sub);
+      white-space: nowrap;
+    }
+
+    .status-tag.online { background: var(--emerald-bg); color: var(--emerald); }
+    .status-tag.offline { background: var(--rose-bg); color: var(--rose); }
+    .status-tag.warn { background: var(--amber-bg); color: var(--amber); }
+
+    .sub-hint {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-dim);
+      margin-bottom: 9px;
+    }
+
+    /* =============================================================
+       SCHEDULE CONTROLS
+       ============================================================= */
+    .countdown-active-box {
+      display: none;
+      background: var(--card-inner);
+      border: 1px solid rgba(251, 191, 36, 0.30);
+      border-radius: 15px;
+      padding: 16px 14px;
+      margin-bottom: 14px;
+      text-align: center;
+    }
+
+    .countdown-active-box.visible { display: block; }
+
+    .countdown-time-big {
+      font-family: var(--mono);
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--amber);
+      line-height: 1.1;
+    }
+
+    .countdown-sub-text {
+      font-size: 12.5px;
+      color: var(--text-sub);
+      margin: 6px 0 13px;
+    }
+
+    .countdown-btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1.15fr;
+      gap: 8px;
+    }
+
+    .chip-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+
+    .chip-btn {
+      min-height: 40px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
+    }
+
+    .chip-btn:active { transform: scale(0.97); }
+
+    .chip-btn.selected, .chip-btn.accent-selected {
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-color: var(--primary);
+    }
+
+    .custom-timer-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .custom-timer-row input { grid-column: 1 / -1; }
+
+    .form-input, .form-select {
+      width: 100%;
+      min-height: 42px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0 12px;
+      font-size: 14px;
+      color: var(--text-main);
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .form-input:focus, .form-select:focus { border-color: var(--accent); }
+    .form-select option { background: var(--card-bg); color: var(--text-main); }
+
+    .btn-small-action {
+      min-height: 42px;
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-radius: var(--radius-sm);
+      padding: 0 14px;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn-small-action:active { transform: scale(0.97); opacity: 0.9; }
+
+    .btn-danger-subtle {
+      background: var(--rose-bg);
+      color: var(--rose);
+      border: 1px solid rgba(248, 113, 113, 0.25);
+    }
+
+    .uptime-hero-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 13px 14px;
+      margin-bottom: 14px;
+    }
+
+    .uptime-hero-box.over-threshold {
+      background: var(--amber-bg);
+      border-color: rgba(251, 191, 36, 0.28);
+    }
+
+    .uptime-hero-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .uptime-hero-value {
+      font-family: var(--mono);
+      font-size: 21px;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .uptime-hero-box.over-threshold .uptime-hero-value { color: var(--amber); }
+    .uptime-hero-sub { font-size: 11.5px; color: var(--text-sub); margin-top: 2px; }
+
+    .form-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .form-row:first-of-type { border-top: none; padding-top: 2px; }
+    .form-row:last-child { padding-bottom: 2px; }
+
+    .form-label-box { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+    .form-label { font-size: 13.5px; font-weight: 600; color: var(--text-main); }
+    .form-desc { font-size: 11.5px; color: var(--text-dim); line-height: 1.4; }
+
+    .form-row .form-select,
+    .form-row .form-input {
+      width: auto;
+      min-width: 126px;
+      max-width: 170px;
+      flex-shrink: 0;
+    }
+
+    /* Clean iOS Switch */
+    .switch-toggle {
+      position: relative;
+      display: inline-block;
+      width: 44px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+
+    .switch-toggle input { opacity: 0; width: 0; height: 0; }
+
+    .switch-slider {
+      position: absolute;
+      inset: 0;
+      cursor: pointer;
+      background: var(--card-hover);
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .switch-slider:before {
+      content: "";
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      left: 2px;
+      top: 2px;
+      border-radius: 999px;
+      background: var(--text-main);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease;
+    }
+
+    .switch-toggle input:checked + .switch-slider {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .switch-toggle input:checked + .switch-slider:before {
+      transform: translateX(18px);
+      background: #ffffff;
+    }
+
+    /* =============================================================
+       AI HUB CONTROLS
+       ============================================================= */
+    .grid-3-col {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .big-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 82px;
+      padding: 12px 8px;
+      border-radius: 14px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+
+    .big-btn:active { transform: scale(0.96); background: var(--card-hover); }
+    .big-btn svg { width: 20px; height: 20px; }
+    .big-btn.btn-start svg { color: var(--emerald); }
+    .big-btn.btn-restart svg { color: var(--amber); }
+    .big-btn.btn-stop svg { color: var(--rose); }
+
+    .open-web-button {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      min-height: 48px;
+      padding: 12px 15px;
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-radius: var(--radius-md);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 600;
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+
+    .open-web-button:active { transform: scale(0.985); opacity: 0.92; }
+    .open-web-button > div { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .open-web-button svg { width: 17px; height: 17px; flex-shrink: 0; }
+
+    .open-web-button.disabled {
+      background: var(--card-inner);
+      color: var(--text-dim);
+      border: 1px solid var(--border);
+      pointer-events: none;
+    }
+
+    /* =============================================================
+       LAPTOP POWER CONTROLS
+       ============================================================= */
+    .grid-2-col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .hw-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 16px 14px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      cursor: pointer;
+      user-select: none;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+
+    .hw-btn:active { transform: scale(0.97); background: var(--card-hover); }
+    .hw-btn.disabled { opacity: 0.4; pointer-events: none; }
+
+    .hw-icon-box {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-main);
+    }
+
+    .hw-icon-box svg { width: 19px; height: 19px; }
+    .hw-btn.tone-warn .hw-icon-box { color: var(--amber); background: var(--amber-bg); border-color: transparent; }
+    .hw-btn.tone-danger .hw-icon-box { color: var(--rose); background: var(--rose-bg); border-color: transparent; }
+
+    .hw-text-title { font-size: 14px; font-weight: 600; color: var(--text-main); margin-bottom: 2px; }
+    .hw-text-desc { font-size: 11.5px; color: var(--text-dim); line-height: 1.4; }
+
+    .btn-secondary-full {
+      width: 100%;
+      min-height: 44px;
+      margin-top: 12px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      color: var(--text-sub);
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+    }
+
+    .btn-secondary-full:active { background: var(--card-hover); color: var(--text-main); }
+
+    /* =============================================================
+       PROMPT RUNNER & TERMINAL
+       ============================================================= */
+    .model-trigger-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      cursor: pointer;
+    }
+
+    .model-trigger-card:active { background: var(--card-hover); }
+    .model-trigger-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+
+    .model-avatar-box, .modal-avatar-box {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: var(--text-main);
+    }
+
+    .model-avatar-box svg, .modal-avatar-box svg { width: 18px; height: 18px; }
+
+    .model-trigger-info { min-width: 0; flex: 1; }
+    .model-trigger-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .model-trigger-name { font-size: 13.5px; font-weight: 600; color: var(--text-main); }
+    .model-trigger-badge {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-sub);
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+    .model-trigger-tag { font-size: 11.5px; color: var(--text-dim); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .model-trigger-action { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; font-weight: 600; color: var(--text-sub); flex-shrink: 0; }
+    .model-trigger-action svg { width: 14px; height: 14px; }
+
+    .console-shell {
+      background: var(--console-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+
+    .console-header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .console-title {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #a1a1aa;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .console-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+    .btn-clear-console {
+      font-size: 11px;
+      font-weight: 600;
+      color: #a1a1aa;
+      padding: 4px 8px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .console-display {
+      color: var(--console-text);
+      padding: 12px;
+      height: min(46vh, 390px);
+      overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.65;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .prompt-box-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .prompt-input-field {
+      flex: 1;
+      min-height: 44px;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 0 13px;
+      font-size: 14px;
+      color: var(--text-main);
+      outline: none;
+    }
+
+    .prompt-input-field:focus { border-color: var(--accent); }
+
+    .btn-submit-prompt, .btn-abort-prompt {
+      min-height: 44px;
+      padding: 0 16px;
+      border-radius: var(--radius-md);
+      font-size: 13.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .btn-submit-prompt { background: var(--primary); color: var(--primary-fg); }
+    .btn-submit-prompt svg { width: 15px; height: 15px; }
+
+    .btn-abort-prompt {
+      display: none;
+      background: var(--rose-bg);
+      color: var(--rose);
+      border: 1px solid rgba(248, 113, 113, 0.28);
+    }
+
+    .btn-abort-prompt.visible { display: inline-flex; }
+
+    /* =============================================================
+       CUSTOM MODALS & SWIPEABLE BOTTOM SHEETS
+       ============================================================= */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 3000;
+      background: var(--overlay-bg);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+
+    .modal-overlay.open { opacity: 1; pointer-events: auto; }
+
+    .modal-dialog {
+      width: 100%;
+      max-width: 420px;
+      max-height: 84dvh;
+      background: var(--card-bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 22px;
+      box-shadow: var(--hairline-top), var(--shadow-float);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transform: translateY(18px) scale(0.96);
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+
+    .modal-overlay.open .modal-dialog { transform: translateY(0) scale(1); }
+    .modal-dialog.dragging { transition: none !important; }
+
+    .sheet-handle-zone {
+      display: none;
+      padding: 10px 0 4px;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .sheet-handle {
+      width: 38px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border-strong);
+      margin: 0 auto;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 16px 18px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-title { display: flex; align-items: center; gap: 8px; font-size: 15.5px; font-weight: 700; }
+    .modal-count-pill {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-sub);
+      background: var(--card-inner);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .modal-subtitle { display: block; font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+
+    .modal-close-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      background: var(--card-inner);
+      color: var(--text-sub);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .modal-list {
+      padding: 10px 12px 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .modal-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: 13px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+
+    .modal-item:hover { background: var(--card-inner); }
+    .modal-item.selected { background: var(--card-inner); border-color: var(--border-strong); }
+    .modal-item-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .modal-item-texts { min-width: 0; flex: 1; }
+    .modal-item-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .modal-item-name { font-size: 13.5px; font-weight: 600; }
+    .modal-item-badge {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-sub);
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 999px;
+    }
+    .modal-item-desc { font-size: 11.5px; color: var(--text-dim); margin-top: 2px; }
+
+    .modal-radio-circle {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: var(--primary-fg);
+    }
+
+    .modal-radio-circle svg { width: 12px; height: 12px; opacity: 0; }
+    .modal-item.selected .modal-radio-circle { background: var(--primary); border-color: var(--primary); }
+    .modal-item.selected .modal-radio-circle svg { opacity: 1; }
+
+    /* CONFIRM SHEET */
+    .confirm-dialog {
+      max-width: 384px;
+      padding: 20px;
+      text-align: left;
+    }
+
+    .confirm-top {
+      display: flex;
+      align-items: flex-start;
+      gap: 13px;
+      margin-bottom: 14px;
+    }
+
+    .confirm-icon-wrap {
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      flex-shrink: 0;
+    }
+
+    .confirm-icon-wrap svg { width: 20px; height: 20px; }
+    .confirm-icon-wrap.tone-danger { background: var(--rose-bg); border-color: rgba(248, 113, 113, 0.28); color: var(--rose); }
+    .confirm-icon-wrap.tone-warning { background: var(--amber-bg); border-color: rgba(251, 191, 36, 0.28); color: var(--amber); }
+    .confirm-icon-wrap.tone-primary { background: var(--accent-bg); border-color: rgba(59, 130, 246, 0.28); color: var(--accent); }
+
+    .confirm-head-text { min-width: 0; flex: 1; }
+
+    .confirm-badge {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--card-inner);
+      color: var(--text-sub);
+      margin-bottom: 5px;
+    }
+
+    .confirm-badge:empty { display: none; }
+
+    .confirm-title {
+      font-size: 16.5px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-main);
+      line-height: 1.25;
+    }
+
+    .confirm-desc {
+      font-size: 13px;
+      color: var(--text-sub);
+      line-height: 1.55;
+      margin-bottom: 14px;
+    }
+
+    .confirm-meta {
+      background: var(--card-inner);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .confirm-meta:empty { display: none; }
+
+    .confirm-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+    }
+
+    .confirm-meta-key { color: var(--text-dim); }
+    .confirm-meta-val { color: var(--text-main); font-weight: 600; }
+
+    .confirm-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn-confirm-cancel, .btn-confirm-ok {
+      min-height: 46px;
+      border-radius: var(--radius-md);
+      font-size: 14px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.15s ease, transform 0.1s ease, background 0.15s ease;
+    }
+
+    .btn-confirm-cancel {
+      background: var(--card-inner);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+    }
+
+    .btn-confirm-cancel:active { background: var(--card-hover); }
+
+    .btn-confirm-ok { background: var(--primary); color: var(--primary-fg); }
+    .btn-confirm-ok.tone-danger { background: var(--rose-solid); color: #ffffff; }
+    .btn-confirm-ok.tone-warning { background: var(--amber-solid); color: #ffffff; }
+    .btn-confirm-ok:active { transform: scale(0.97); opacity: 0.92; }
+
+    /* =============================================================
+       TOAST
+       ============================================================= */
+    .toast-popup {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translate(-50%, -18px);
+      z-index: 4000;
+      background: var(--card-bg);
+      color: var(--text-main);
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      padding: 9px 16px;
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: var(--shadow-float);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      max-width: min(92vw, 440px);
+      text-align: center;
+    }
+
+    .toast-popup.visible { opacity: 1; transform: translate(-50%, 0); }
+  </style>
+  <link rel="stylesheet" href="/mobile.css?v=22">
+</head>
+<body data-view="home">
+
+  <!-- TOAST -->
+  <div class="toast-popup" id="toast" role="status" aria-live="polite">Thông báo</div>
+
+  <!-- PULL TO REFRESH -->
+  <div class="ptr-indicator" id="ptr-indicator" aria-hidden="true">
+    <svg class="icon" viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+    <span id="ptr-label">Kéo xuống để làm mới</span>
+  </div>
+
+  <!-- TOP BAR -->
+  <header class="top-bar">
+    <div class="brand-title-box" onclick="switchView('home')">
+      <svg class="brand-logo" viewBox="16 16 224 224" role="img" aria-label="Bò Tót">
+        <defs>
+          <linearGradient id="brandBoltGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#FDE047"/>
+            <stop offset="100%" stop-color="#F59E0B"/>
+          </linearGradient>
+        </defs>
+        <path d="M 106 32 L 44 140 L 90 140 L 74 224 L 142 114 L 94 114 Z" fill="url(#brandBoltGrad)"/>
+        <path d="M 154 88 A 46 46 0 0 1 154 168" fill="none" stroke="var(--text-main)" stroke-width="16" stroke-linecap="round"/>
+        <path d="M 184 58 A 84 84 0 0 1 184 198" fill="none" stroke="var(--text-main)" stroke-width="16" stroke-linecap="round" opacity="0.55"/>
+      </svg>
+      <div class="brand-texts">
+        <h1>Bò Tót Remote</h1>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="conn-pill" id="top-conn-pill" onclick="manualRefreshStatus()" title="Chạm để làm mới trạng thái">
+        <span class="conn-pill-dot" aria-hidden="true"></span>
+        <span id="top-conn-label">Đang nối</span>
+      </button>
+      <button type="button" class="theme-cycle-btn" id="theme-cycle-btn" onclick="cycleAppTheme()" title="Đổi giao diện (Tối / Sáng / Ấm)" aria-label="Đổi giao diện">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- COMPACT LIVE STRIP (ONLY ON SUB-VIEWS) -->
+  <div class="compact-status-bar" onclick="switchView('home')" title="Quay về Tổng quan">
+    <div class="compact-status-left">
+      <div class="live-dot" id="compact-live-dot"></div>
+      <span class="compact-host" id="compact-host-name">Laptop</span>
+    </div>
+    <div class="compact-metrics">
+      <span id="compact-uptime">--p</span>
+      <span id="compact-batt">--%</span>
+      <span id="compact-ram">RAM --%</span>
+    </div>
+  </div>
+
+  <!-- BANNER CÀI APP ANDROID -->
+  <div class="install-app-banner" id="install-app-banner">
+    <div class="install-banner-left">
+      <div class="install-banner-icon" aria-hidden="true">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+      </div>
+      <div>
+        <div class="install-banner-title">Cài Bò Tót lên màn hình chính</div>
+        <div class="install-banner-desc">Truy cập nhanh toàn màn hình như app</div>
+      </div>
+    </div>
+    <button type="button" class="btn-install-pwa" onclick="triggerInstallPwa()">Cài đặt</button>
+  </div>
+
+  <!-- EMERGENCY HUD -->
+  <div class="emergency-hud" id="emergency-hud" role="alert">
+    <h3 id="emergency-label">Đang chờ tắt máy</h3>
+    <div class="num" id="emergency-countdown">30s</div>
+    <button type="button" onclick="abortShutdownCmd()">
+      <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
+      <span>Hủy lệnh ngay</span>
+    </button>
+  </div>
+
+  <!-- UPTIME ALERT BANNER -->
+  <div class="uptime-alert-banner" id="uptime-alert-banner" role="alert">
+    <div class="uptime-alert-title">
+      <div class="uptime-alert-title-left">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+        <span>Laptop hoạt động lâu</span>
+      </div>
+      <span class="mono" id="alert-banner-uptime">--</span>
+    </div>
+    <div class="uptime-alert-desc" id="alert-banner-desc">
+      Máy tính đã chạy vượt ngưỡng cảnh báo. Bạn có thể tắt máy an toàn hoặc hoãn thêm.
+    </div>
+    <div class="uptime-alert-actions">
+      <button type="button" class="btn-alert-shutdown" onclick="confirmSystemAction('shutdown')">Tắt máy (30s)</button>
+      <button type="button" class="btn-alert-snooze" onclick="snoozeUptimeAlert(60)">Hoãn 60 phút</button>
+    </div>
+  </div>
+
+  <!-- HERO STATUS CARD (HOME VIEW ONLY) -->
+  <section class="status-card" aria-label="Trạng thái máy tính">
+    <div class="status-top-row">
+      <div class="status-left">
+        <div class="live-dot" id="live-dot" title="Trực tuyến"></div>
+        <div class="host-stack">
+          <div class="host-name" id="host-name">Laptop</div>
+          <div class="host-sub" id="conn-status-text">Đang kết nối · LAN / Tailscale</div>
+        </div>
+      </div>
+      <button class="ip-badge" type="button" onclick="copyIp()" title="Sao chép IP">
+        <span id="ip-val">--.--.--.--</span>
+        <svg class="icon" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+      </button>
+    </div>
+
+    <div class="status-metrics">
+      <div class="stat-pill uptime" id="uptime-pill" onclick="switchView('schedule')" title="Xem chi tiết hoạt động">
+        <span class="stat-label">Hoạt động</span>
+        <span class="stat-val" id="uptime-box">--p</span>
+        <div class="stat-bar-track"><div class="stat-bar-fill" id="uptime-bar"></div></div>
+      </div>
+      <div class="stat-pill batt">
+        <span class="stat-label">Pin</span>
+        <span class="stat-val" id="batt-box">--%</span>
+        <div class="stat-bar-track"><div class="stat-bar-fill good" id="batt-bar"></div></div>
+      </div>
+      <div class="stat-pill ram">
+        <span class="stat-label">Bộ nhớ</span>
+        <span class="stat-val" id="ram-box">--%</span>
+        <div class="stat-bar-track"><div class="stat-bar-fill" id="ram-bar"></div></div>
+      </div>
+    </div>
+
+    <div class="status-sub-row" onclick="switchView('schedule')">
+      <div class="status-sub-left">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span>Lịch &amp; cảnh báo</span>
+      </div>
+      <div class="status-sub-right">
+        <span class="status-sub-badge" id="status-schedule-summary">Đang tải...</span>
+        <svg class="icon chevron" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- =============================================================
+       VIEW 1: TỔNG QUAN (1-TAP CONTROL CENTER)
+       ============================================================= -->
+  <div class="app-view active" id="view-home">
+    <div class="group-label">Thao tác nhanh</div>
+    <div class="quick-power-grid">
+      <button type="button" class="quick-tile" onclick="systemAction('screen-off')">
+        <div class="quick-tile-icon">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+        </div>
+        <span class="quick-tile-label">Tắt màn</span>
+      </button>
+      <button type="button" class="quick-tile tone-warn" id="quick-sys-hibernate" onclick="confirmSystemAction('hibernate')">
+        <div class="quick-tile-icon">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 2v20M4.93 4.93l14.14 14.14M2 12h20M19.07 4.93L4.93 19.07"/></svg>
+        </div>
+        <span class="quick-tile-label">Ngủ đông</span>
+      </button>
+      <button type="button" class="quick-tile tone-warn" id="quick-sys-restart" onclick="confirmSystemAction('restart')">
+        <div class="quick-tile-icon">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0115.36-6.36L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 01-15.36 6.36L3 16"/><path d="M3 21v-5h5"/></svg>
+        </div>
+        <span class="quick-tile-label">Restart</span>
+      </button>
+      <button type="button" class="quick-tile tone-danger" id="quick-sys-shutdown" onclick="confirmSystemAction('shutdown')">
+        <div class="quick-tile-icon">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 11-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+        </div>
+        <span class="quick-tile-label">Tắt máy</span>
+      </button>
+    </div>
+
+    <!-- HẸN GIỜ TẮT NHANH 1 CHẠM -->
+    <div class="quick-timer-card">
+      <div class="quick-timer-head">
+        <div class="quick-timer-title">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg>
+          <span>Hẹn tắt máy nhanh</span>
+        </div>
+        <button type="button" class="text-link-btn" onclick="switchView('schedule')">
+          <span>Chi tiết</span>
+          <svg class="icon" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+      </div>
+      <div class="quick-timer-chips">
+        <button type="button" class="mini-chip" onclick="setCountdownTimer(15, 'shutdown')">15 phút</button>
+        <button type="button" class="mini-chip" onclick="setCountdownTimer(30, 'shutdown')">30 phút</button>
+        <button type="button" class="mini-chip" onclick="setCountdownTimer(60, 'shutdown')">1 giờ</button>
+        <button type="button" class="mini-chip" onclick="setCountdownTimer(120, 'shutdown')">2 giờ</button>
+      </div>
+    </div>
+
+    <!-- DỊCH VỤ & TIỆN ÍCH -->
+    <div class="group-label">Dịch vụ</div>
+    <div class="service-group-card">
+      <div class="service-row" onclick="switchView('hub')">
+        <div class="service-row-left">
+          <div class="service-icon-box">
+            <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>
+          </div>
+          <div class="service-texts">
+            <div class="service-title">Máy chủ AI Hub</div>
+            <div class="service-sub">Điều khiển server &amp; mở giao diện cổng 39999</div>
+          </div>
+        </div>
+        <div class="service-row-right">
+          <span class="pill-badge" id="home-hub-badge">Đang tải...</span>
+          <svg class="icon chevron" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
+        </div>
+      </div>
+
+      <div class="service-row" onclick="switchView('schedule')">
+        <div class="service-row-left">
+          <div class="service-icon-box">
+            <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          </div>
+          <div class="service-texts">
+            <div class="service-title">Lịch tắt &amp; Cảnh báo</div>
+            <div class="service-sub">Hẹn giờ cố định &amp; giới hạn thời gian bật máy</div>
+          </div>
+        </div>
+        <div class="service-row-right">
+          <span class="pill-badge" id="home-schedule-badge">Uptime --</span>
+          <svg class="icon chevron" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
+        </div>
+      </div>
+
+      <div class="service-row" onclick="switchView('prompt')">
+        <div class="service-row-left">
+          <div class="service-icon-box">
+            <svg class="icon" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          </div>
+          <div class="service-texts">
+            <div class="service-title">Prompt AI cứu hộ</div>
+            <div class="service-sub">Chạy lệnh trực tiếp tại D:\ai-hub</div>
+          </div>
+        </div>
+        <div class="service-row-right">
+          <span class="pill-badge" id="home-prompt-badge">GPT-6.1</span>
+          <svg class="icon chevron" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =============================================================
+       VIEW 2: HẸN GIỜ & CẢNH BÁO
+       ============================================================= -->
+  <div class="app-view" id="view-schedule">
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">Hẹn giờ &amp; Cảnh báo</h2>
+        <p class="page-subtitle">Lịch tắt, ngủ, bật máy và cảnh báo bật lâu</p>
+      </div>
+      <span class="status-tag online" id="countdown-status-tag">Sẵn sàng</span>
+    </div>
+
+    <!-- ALARM-STYLE SCHEDULE CARDS -->
+    <div class="alarm-grid" id="schedule-overview">
+      <div class="alarm-card" id="alarm-card-daily" onclick="openScheduleSheet('daily')" role="button" tabindex="0">
+        <div class="alarm-card-top">
+          <div class="alarm-card-label">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 11-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+            <span>Tắt / Ngủ máy</span>
+          </div>
+          <label class="switch-toggle" onclick="event.stopPropagation()" title="Bật/Tắt lịch tắt hoặc ngủ máy">
+            <input type="checkbox" id="cfg-daily-enabled" onchange="saveAllScheduleConfig()">
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+        <div class="alarm-card-main">
+          <div class="alarm-clock" id="alarm-daily-time">23:30</div>
+          <span class="alarm-edit-cue">Chỉnh sửa <svg class="icon" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span>
+        </div>
+        <div class="alarm-meta" id="alarm-daily-meta">Chưa bật · Chạm để cài đặt</div>
+      </div>
+
+      <div class="alarm-card wake-card" id="alarm-card-wake" onclick="openScheduleSheet('wake')" role="button" tabindex="0">
+        <div class="alarm-card-top">
+          <div class="alarm-card-label">
+            <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+            <span>Bật máy tự động</span>
+          </div>
+          <label class="switch-toggle" onclick="event.stopPropagation()" title="Bật/Tắt lịch bật máy">
+            <input type="checkbox" id="cfg-wake-enabled" onchange="saveAllScheduleConfig()">
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+        <div class="alarm-card-main">
+          <div class="alarm-clock" id="alarm-wake-time">07:00</div>
+          <span class="alarm-edit-cue">Chỉnh sửa <svg class="icon" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></span>
+        </div>
+        <div class="alarm-meta" id="alarm-wake-meta">Chưa bật · Đánh thức từ Sleep / Hibernate</div>
+      </div>
+    </div>
+
+    <div class="alarm-warning-box" id="wake-warning"></div>
+
+    <!-- CARD 1: HẸN GIỜ ĐẾM NGƯỢC -->
+    <section class="section-card">
+      <div class="section-header">
+        <div class="section-title-group">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg>
+          <span class="section-title">Đếm ngược</span>
+        </div>
+      </div>
+
+      <div class="countdown-active-box" id="countdown-active-box">
+        <div class="countdown-time-big" id="countdown-remain-display">00:00</div>
+        <div class="countdown-sub-text" id="countdown-target-desc">Sẽ tắt máy lúc --:--</div>
+        <div class="countdown-btn-row">
+          <button type="button" class="btn-alert-snooze" onclick="snoozeUptimeAlert(15)">+15p</button>
+          <button type="button" class="btn-alert-snooze" onclick="snoozeUptimeAlert(30)">+30p</button>
+          <button type="button" class="btn-alert-shutdown" onclick="setCountdownTimer(0)">Hủy hẹn</button>
+        </div>
+      </div>
+
+      <div class="sub-hint">Chọn nhanh</div>
+      <div class="chip-grid">
+        <button type="button" class="chip-btn" onclick="setCountdownTimer(15)">15 phút</button>
+        <button type="button" class="chip-btn" onclick="setCountdownTimer(30)">30 phút</button>
+        <button type="button" class="chip-btn" onclick="setCountdownTimer(60)">1 giờ</button>
+        <button type="button" class="chip-btn" onclick="setCountdownTimer(90)">1.5 giờ</button>
+        <button type="button" class="chip-btn" onclick="setCountdownTimer(120)">2 giờ</button>
+        <button type="button" class="chip-btn" onclick="setCountdownTimer(180)">3 giờ</button>
+      </div>
+
+      <div class="custom-timer-row">
+        <input type="number" id="custom-countdown-min" class="form-input mono" placeholder="Số phút tùy chỉnh (VD: 45)" min="1" max="1440">
+        <select id="custom-countdown-action" class="form-select">
+          <option value="shutdown">Tắt máy</option>
+          <option value="restart">Khởi động lại</option>
+          <option value="screen-off">Tắt màn hình</option>
+          <option value="lock">Khóa máy</option>
+          <option value="sleep">Ngủ (Sleep)</option>
+          <option value="hibernate">Ngủ đông (Hibernate)</option>
+        </select>
+        <button type="button" class="btn-small-action" onclick="startCustomCountdown()">Đặt hẹn</button>
+      </div>
+    </section>
+
+    <!-- CARD 2: CẢNH BÁO MÁY CHẠY LÂU -->
+    <section class="section-card">
+      <div class="section-header">
+        <div class="section-title-group">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <span class="section-title">Cảnh báo bật máy lâu</span>
+        </div>
+        <label class="switch-toggle" title="Bật/Tắt cảnh báo máy hoạt động lâu">
+          <input type="checkbox" id="cfg-uptime-enabled" checked onchange="saveAllScheduleConfig()">
+          <span class="switch-slider"></span>
+        </label>
+      </div>
+
+      <div class="uptime-hero-box" id="uptime-hero-box">
+        <div>
+          <div class="uptime-hero-label">Đã hoạt động</div>
+          <div class="uptime-hero-value" id="uptime-hero-val">0 giờ 0 phút</div>
+          <div class="uptime-hero-sub" id="uptime-boot-since">Bật máy từ: --:--</div>
+        </div>
+        <button type="button" class="btn-small-action btn-danger-subtle" onclick="confirmSystemAction('shutdown')">Tắt ngay</button>
+      </div>
+
+      <div class="sub-hint">Ngưỡng nhắc nhở</div>
+      <div class="chip-grid" id="uptime-threshold-chips">
+        <button type="button" class="chip-btn" data-min="60" onclick="selectUptimeThreshold(60)">1 giờ</button>
+        <button type="button" class="chip-btn" data-min="120" onclick="selectUptimeThreshold(120)">2 giờ</button>
+        <button type="button" class="chip-btn selected" data-min="180" onclick="selectUptimeThreshold(180)">3 giờ</button>
+        <button type="button" class="chip-btn" data-min="240" onclick="selectUptimeThreshold(240)">4 giờ</button>
+        <button type="button" class="chip-btn" data-min="360" onclick="selectUptimeThreshold(360)">6 giờ</button>
+        <button type="button" class="chip-btn" data-min="480" onclick="selectUptimeThreshold(480)">8 giờ</button>
+      </div>
+
+      <div class="form-row">
+        <div class="form-label-box">
+          <span class="form-label">Tự động tắt nếu quên</span>
+          <span class="form-desc">Tự đếm ngược khi chạy quá ngưỡng</span>
+        </div>
+        <select id="cfg-uptime-autoshutdown" class="form-select" onchange="saveAllScheduleConfig()">
+          <option value="0" selected>Chỉ cảnh báo</option>
+          <option value="180">Quá 3 giờ</option>
+          <option value="240">Quá 4 giờ</option>
+          <option value="360">Quá 6 giờ</option>
+          <option value="480">Quá 8 giờ</option>
+          <option value="600">Quá 10 giờ</option>
+        </select>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- =============================================================
+       VIEW 3: MÁY CHỦ AI HUB
+       ============================================================= -->
+  <div class="app-view" id="view-hub">
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">Máy chủ AI Hub</h2>
+        <p class="page-subtitle">Quản lý tiến trình Web AI Hub cổng 39999</p>
+      </div>
+      <span class="status-tag online" id="hub-status-tag">Đang chạy</span>
+    </div>
+
+    <section class="section-card">
+      <div class="grid-3-col">
+        <button type="button" class="big-btn btn-start" id="btn-hub-start" onclick="hubAction('start')">
+          <svg class="icon" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span id="text-hub-start">Bật</span>
+        </button>
+        <button type="button" class="big-btn btn-restart" id="btn-hub-restart" onclick="hubAction('restart')">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0115.36-6.36L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 01-15.36 6.36L3 16"/><path d="M3 21v-5h5"/></svg>
+          <span id="text-hub-restart">Restart</span>
+        </button>
+        <button type="button" class="big-btn btn-stop" id="btn-hub-stop" onclick="hubAction('stop')">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+          <span id="text-hub-stop">Tắt</span>
+        </button>
+      </div>
+
+      <a href="#" target="_blank" rel="noopener" class="open-web-button" id="web-portal-link">
+        <div>
+          <svg class="icon" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          <span id="web-portal-text">Mở Web AI Hub (Cổng 39999)</span>
+        </div>
+        <span id="web-portal-arrow" aria-hidden="true">↗</span>
+      </a>
+    </section>
+  </div>
+
+  <!-- =============================================================
+       VIEW 4: ĐIỀU KHIỂN LAPTOP
+       ============================================================= -->
+  <div class="app-view" id="view-system">
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">Nguồn Laptop</h2>
+        <p class="page-subtitle">Mọi thao tác đều có hộp thoại xác nhận an toàn</p>
+      </div>
+    </div>
+
+    <section class="section-card">
+      <div class="grid-2-col">
+        <div class="hw-btn" id="btn-sys-screen" role="button" tabindex="0" onclick="systemAction('screen-off')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();systemAction('screen-off');}">
+          <div class="hw-icon-box">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+          </div>
+          <div>
+            <div class="hw-text-title">Tắt màn hình</div>
+            <div class="hw-text-desc">Tắt tức thì, máy vẫn chạy nền</div>
+          </div>
+        </div>
+
+        <div class="hw-btn" id="btn-sys-lock" role="button" tabindex="0" onclick="systemAction('lock')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();systemAction('lock');}">
+          <div class="hw-icon-box">
+            <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+          </div>
+          <div>
+            <div class="hw-text-title">Khóa Windows</div>
+            <div class="hw-text-desc">Về màn hình đăng nhập ngay</div>
+          </div>
+        </div>
+
+        <div class="hw-btn tone-warn" id="btn-sys-restart" role="button" tabindex="0" onclick="confirmSystemAction('restart')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();confirmSystemAction('restart');}">
+          <div class="hw-icon-box">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0115.36-6.36L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 01-15.36 6.36L3 16"/><path d="M3 21v-5h5"/></svg>
+          </div>
+          <div>
+            <div class="hw-text-title">Khởi động lại</div>
+            <div class="hw-text-desc">Đếm ngược 30 giây có nút hủy</div>
+          </div>
+        </div>
+
+        <div class="hw-btn tone-warn" id="btn-sys-sleep" role="button" tabindex="0" onclick="confirmSystemAction('sleep')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();confirmSystemAction('sleep');}">
+          <div class="hw-icon-box">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/><path d="M17 3v4M15 5h4"/></svg>
+          </div>
+          <div>
+            <div class="hw-text-title">Ngủ (Sleep)</div>
+            <div class="hw-text-desc">Đếm ngược 30 giây, bật lại nhanh</div>
+          </div>
+        </div>
+
+        <div class="hw-btn tone-warn" id="btn-sys-hibernate" role="button" tabindex="0" onclick="confirmSystemAction('hibernate')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();confirmSystemAction('hibernate');}">
+          <div class="hw-icon-box">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M12 2v20M4.93 4.93l14.14 14.14M2 12h20M19.07 4.93L4.93 19.07"/></svg>
+          </div>
+          <div>
+            <div class="hw-text-title">Ngủ đông</div>
+            <div class="hw-text-desc">Đếm ngược 30 giây, không tốn pin</div>
+          </div>
+        </div>
+
+        <div class="hw-btn tone-danger" id="btn-sys-shutdown" role="button" tabindex="0" onclick="confirmSystemAction('shutdown')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();confirmSystemAction('shutdown');}">
+          <div class="hw-icon-box">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 11-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+          </div>
+          <div>
+            <div class="hw-text-title">Tắt máy</div>
+            <div class="hw-text-desc">Đếm ngược 30 giây có nút hủy</div>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="btn-secondary-full" onclick="switchView('schedule')">
+        <span>Hẹn giờ tắt máy &amp; cảnh báo bật lâu</span>
+        <svg class="icon" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
+    </section>
+  </div>
+
+  <!-- =============================================================
+       VIEW 5: PROMPT AI
+       ============================================================= -->
+  <div class="app-view" id="view-prompt">
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">Prompt AI</h2>
+        <p class="page-subtitle mono">D:\ai-hub</p>
+      </div>
+    </div>
+
+    <section class="section-card">
+      <div class="model-trigger-card" role="button" tabindex="0" onclick="openModelModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openModelModal();}">
+        <div class="model-trigger-left">
+          <div class="model-avatar-box gemini" id="current-model-icon"></div>
+          <div class="model-trigger-info">
+            <div class="model-trigger-top">
+              <span class="model-trigger-name" id="current-model-name">GPT-6.1 Sol (Codex)</span>
+              <span class="model-trigger-badge" id="current-model-badge">Mặc định</span>
+            </div>
+            <div class="model-trigger-tag" id="current-model-tag">Tốc độ cao, suy luận thích ứng</div>
+          </div>
+        </div>
+        <div class="model-trigger-action">
+          <span>Đổi</span>
+          <svg class="icon" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
+        </div>
+      </div>
+
+      <div class="console-shell">
+        <div class="console-header-row">
+          <span class="console-title" id="console-status-text">Terminal Output (Realtime)</span>
+          <div class="console-actions">
+            <button type="button" class="btn-clear-console" onclick="copyConsoleLog()">Sao chép</button>
+            <button type="button" class="btn-clear-console" onclick="clearConsoleLog()">Xóa</button>
+          </div>
+        </div>
+        <div class="console-display" id="console-output">Sẵn sàng nhận lệnh từ điện thoại...</div>
+      </div>
+
+      <div class="prompt-box-row">
+        <input type="text" class="prompt-input-field" id="prompt-field" placeholder="Nhập lệnh cứu hộ hoặc prompt..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();submitPromptCmd();}">
+        <button type="button" class="btn-abort-prompt" id="btn-abort-prompt" onclick="abortPromptCmd()" title="Dừng prompt khẩn cấp">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          <span>Dừng</span>
+        </button>
+        <button type="button" class="btn-submit-prompt" id="btn-submit-prompt" onclick="submitPromptCmd()">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          <span id="text-btn-prompt">Gửi</span>
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <!-- =============================================================
+       MODAL CHỌN MODEL AI (SWIPEABLE BOTTOM SHEET)
+       ============================================================= -->
+  <div class="modal-overlay" id="model-modal" role="dialog" aria-modal="true" aria-labelledby="model-modal-title" onclick="closeModelModal()">
+    <div class="modal-dialog" id="model-dialog" onclick="event.stopPropagation()">
+      <div class="sheet-handle-zone" data-sheet-close="model" aria-hidden="true"><div class="sheet-handle"></div></div>
+      <div class="modal-header">
+        <div class="modal-title-box">
+          <span class="modal-title" id="model-modal-title">
+            <span>Chọn Model AI</span>
+            <span class="modal-count-pill">6 Models</span>
+          </span>
+          <span class="modal-subtitle">AI Hub 9Router &amp; Anthropic CLI</span>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeModelModal()" aria-label="Đóng">
+          <svg class="icon" style="width:16px;height:16px;" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-list" id="modal-model-list"></div>
+    </div>
+  </div>
+
+  <!-- =============================================================
+       CUSTOM CONFIRM SHEET (THAY THẾ HOÀN TOÀN window.confirm)
+       ============================================================= -->
+  <div class="modal-overlay" id="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc" onclick="resolveConfirmModal(false)">
+    <div class="modal-dialog confirm-dialog" id="confirm-dialog" onclick="event.stopPropagation()">
+      <div class="sheet-handle-zone" data-sheet-close="confirm" aria-hidden="true"><div class="sheet-handle"></div></div>
+      <div class="confirm-top">
+        <div class="confirm-icon-wrap" id="confirm-icon" aria-hidden="true"></div>
+        <div class="confirm-head-text">
+          <div class="confirm-badge" id="confirm-badge"></div>
+          <h2 class="confirm-title" id="confirm-title">Xác nhận thao tác</h2>
+        </div>
+      </div>
+      <p class="confirm-desc" id="confirm-desc">Bạn có chắc chắn muốn tiếp tục?</p>
+      <div class="confirm-meta" id="confirm-meta"></div>
+      <div class="confirm-actions">
+        <button type="button" class="btn-confirm-cancel" id="confirm-cancel-btn" onclick="resolveConfirmModal(false)">Hủy</button>
+        <button type="button" class="btn-confirm-ok" id="confirm-ok-btn" onclick="resolveConfirmModal(true)">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =============================================================
+       BOTTOM SHEET: CÀI ĐẶT LỊCH TẮT / NGỦ MÁY
+       ============================================================= -->
+  <div class="modal-overlay" id="daily-schedule-modal" role="dialog" aria-modal="true" aria-labelledby="daily-sheet-title" onclick="closeScheduleSheet('daily')">
+    <div class="modal-dialog" id="daily-schedule-dialog" onclick="event.stopPropagation()">
+      <div class="sheet-handle-zone" aria-hidden="true"><div class="sheet-handle"></div></div>
+      <div class="modal-header">
+        <div class="modal-title-box">
+          <span class="modal-title" id="daily-sheet-title">Lịch tắt / ngủ máy</span>
+          <span class="modal-subtitle">Đếm ngược 45 giây trên laptop, có nút hủy</span>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeScheduleSheet('daily')" aria-label="Đóng">
+          <svg class="icon" style="width:16px;height:16px;" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="schedule-sheet-body">
+        <div class="form-row">
+          <div class="form-label-box">
+            <span class="form-label">Giờ thực hiện</span>
+            <span class="form-desc">Giờ máy bắt đầu đếm ngược</span>
+          </div>
+          <input type="time" id="cfg-daily-time" class="form-input mono" value="23:30" onchange="saveAllScheduleConfig()">
+        </div>
+        <div class="form-row">
+          <div class="form-label-box">
+            <span class="form-label">Hành động</span>
+            <span class="form-desc">Khuyên dùng Ngủ đông nếu có hẹn bật máy</span>
+          </div>
+          <select id="cfg-daily-action" class="form-select" onchange="saveAllScheduleConfig()">
+            <option value="shutdown">Tắt máy</option>
+            <option value="sleep">Ngủ (Sleep)</option>
+            <option value="hibernate">Ngủ đông (Hibernate)</option>
+            <option value="restart">Khởi động lại</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <div class="form-label-box">
+            <span class="form-label">Lặp lại</span>
+            <span class="form-desc">Hàng ngày hoặc chỉ 1 lần</span>
+          </div>
+          <select id="cfg-daily-repeat" class="form-select" onchange="saveAllScheduleConfig()">
+            <option value="daily">Mỗi ngày</option>
+            <option value="once">Chỉ 1 lần</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <div class="form-label-box">
+            <span class="form-label">Đợi tác vụ AI hoàn tất</span>
+            <span class="form-desc">Trì hoãn khi AI Hub đang chạy</span>
+          </div>
+          <label class="switch-toggle">
+            <input type="checkbox" id="cfg-wait-ai" checked onchange="saveAllScheduleConfig()">
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+        <button type="button" class="schedule-sheet-done" onclick="closeScheduleSheet('daily')">Xong</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =============================================================
+       BOTTOM SHEET: CÀI ĐẶT LỊCH BẬT MÁY
+       ============================================================= -->
+  <div class="modal-overlay" id="wake-schedule-modal" role="dialog" aria-modal="true" aria-labelledby="wake-sheet-title" onclick="closeScheduleSheet('wake')">
+    <div class="modal-dialog" id="wake-schedule-dialog" onclick="event.stopPropagation()">
+      <div class="sheet-handle-zone" aria-hidden="true"><div class="sheet-handle"></div></div>
+      <div class="modal-header">
+        <div class="modal-title-box">
+          <span class="modal-title" id="wake-sheet-title">Lịch bật máy tự động</span>
+          <span class="modal-subtitle">Đánh thức laptop đang Sleep hoặc Hibernate</span>
+        </div>
+        <button type="button" class="modal-close-btn" onclick="closeScheduleSheet('wake')" aria-label="Đóng">
+          <svg class="icon" style="width:16px;height:16px;" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="schedule-sheet-body">
+        <div class="form-row">
+          <div class="form-label-box">
+            <span class="form-label">Giờ bật máy</span>
+            <span class="form-desc">Windows sẽ tự đánh thức đúng giờ</span>
+          </div>
+          <input type="time" id="cfg-wake-time" class="form-input mono" value="07:00" onchange="saveAllScheduleConfig()">
+        </div>
+        <div class="form-row">
+          <div class="form-label-box">
+            <span class="form-label">Lặp lại</span>
+            <span class="form-desc">Hàng ngày hoặc chỉ 1 lần</span>
+          </div>
+          <select id="cfg-wake-repeat" class="form-select" onchange="saveAllScheduleConfig()">
+            <option value="daily">Mỗi ngày</option>
+            <option value="once">Chỉ 1 lần</option>
+          </select>
+        </div>
+        <div class="sub-hint" style="margin-top:8px;">Cần cắm sạc. Máy tắt hẳn (Shutdown) không tự bật lại được. Khi cắm sạc, máy sẽ giữ thức sau khi bật.</div>
+        <button type="button" class="schedule-sheet-done" onclick="closeScheduleSheet('wake')">Xong</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =============================================================
+    // 1. THEME MANAGEMENT (DARK / LIGHT / WARM — SINGLE CYCLE BUTTON)
+    // =============================================================
+    const THEME_ORDER = ["dark", "light", "warm"];
+    const THEME_META_COLORS = { dark: "#16181d", light: "#e6e9ef", warm: "#e9e3d7" };
+    const THEME_LABELS = { dark: "Tối", light: "Sáng", warm: "Ấm" };
+    const THEME_ICONS = {
+      dark: '<svg class="icon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>',
+      light: '<svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
+      warm: '<svg class="icon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 009 9 9 9 0 11-9-9z"/><path d="M19 3v4M21 5h-4"/></svg>'
+    };
+    let currentAppTheme = "dark";
+
+    function setAppTheme(t, notify = false) {
+      if (!THEME_META_COLORS[t]) t = "dark";
+      currentAppTheme = t;
+      document.documentElement.setAttribute("data-theme", t);
+      localStorage.setItem("bo-tot-theme-v14", t);
+      const btn = document.getElementById("theme-cycle-btn");
+      if (btn) {
+        btn.innerHTML = THEME_ICONS[t] || THEME_ICONS.dark;
+        btn.title = `Giao diện: ${THEME_LABELS[t]} (chạm để đổi)`;
+        btn.setAttribute("aria-label", `Giao diện ${THEME_LABELS[t]}, chạm để đổi`);
+      }
+      const meta = document.getElementById("meta-theme-color");
+      if (meta) meta.setAttribute("content", THEME_META_COLORS[t]);
+      if (notify && typeof showToast === "function") {
+        showToast(`Giao diện: ${THEME_LABELS[t]}`, 1400);
+      }
+    }
+
+    function cycleAppTheme() {
+      const idx = THEME_ORDER.indexOf(currentAppTheme);
+      const next = THEME_ORDER[(idx + 1) % THEME_ORDER.length];
+      haptic(8);
+      setAppTheme(next, true);
+    }
+    setAppTheme(localStorage.getItem("bo-tot-theme-v14") || "dark");
+
+    function haptic(ms = 10) {
+      try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) {}
+    }
+
+    // =============================================================
+    // 2. TOAST & CLIPBOARD
+    // =============================================================
+    let toastTimer = null;
+    function showToast(msg, duration = 2600) {
+      const el = document.getElementById("toast");
+      if (!el) return;
+      el.innerText = msg;
+      el.classList.add("visible");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("visible"), duration);
+    }
+
+    function copyIp() {
+      const ip = document.getElementById("ip-val").innerText;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(ip);
+        haptic(8);
+        showToast("Đã sao chép IP: " + ip);
+      }
+    }
+
+    // =============================================================
+    // 2B. CUSTOM CONFIRM MODAL & SWIPE-DOWN SHEET GESTURE
+    // =============================================================
+    const CONFIRM_ICONS = {
+      power: '<svg class="icon" viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 11-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>',
+      restart: '<svg class="icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0115.36-6.36L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 01-15.36 6.36L3 16"/><path d="M3 21v-5h5"/></svg>',
+      lock: '<svg class="icon" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>',
+      moon: '<svg class="icon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>',
+      server: '<svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>'
+    };
+
+    let activeConfirmResolver = null;
+
+    function syncModalBodyLock() {
+      const anyOpen = Boolean(document.querySelector(".modal-overlay.open"));
+      document.body.style.overflow = anyOpen ? "hidden" : "";
+    }
+
+    function openConfirmModal(opts = {}) {
+      const modal = document.getElementById("confirm-modal");
+      if (!modal) return Promise.resolve(false);
+      if (activeConfirmResolver) {
+        activeConfirmResolver(false);
+        activeConfirmResolver = null;
+      }
+
+      const tone = opts.tone || "primary";
+      const iconWrap = document.getElementById("confirm-icon");
+      const badgeEl = document.getElementById("confirm-badge");
+      const titleEl = document.getElementById("confirm-title");
+      const descEl = document.getElementById("confirm-desc");
+      const metaEl = document.getElementById("confirm-meta");
+      const cancelBtn = document.getElementById("confirm-cancel-btn");
+      const okBtn = document.getElementById("confirm-ok-btn");
+      const dialogEl = document.getElementById("confirm-dialog");
+
+      if (dialogEl) dialogEl.style.transform = "";
+      if (iconWrap) {
+        iconWrap.className = "confirm-icon-wrap tone-" + tone;
+        iconWrap.innerHTML = CONFIRM_ICONS[opts.icon] || CONFIRM_ICONS.power;
+      }
+      if (badgeEl) badgeEl.innerText = opts.badge || "";
+      if (titleEl) titleEl.innerText = opts.title || "Xác nhận thao tác";
+      if (descEl) descEl.innerText = opts.description || "Bạn có chắc chắn muốn tiếp tục?";
+      if (metaEl) {
+        const rows = Array.isArray(opts.meta) ? opts.meta : [];
+        metaEl.textContent = "";
+        for (const r of rows) {
+          const rowEl = document.createElement("div");
+          rowEl.className = "confirm-meta-row";
+          const keyEl = document.createElement("span");
+          keyEl.className = "confirm-meta-key";
+          keyEl.textContent = String(r[0] ?? "");
+          const valEl = document.createElement("span");
+          valEl.className = "confirm-meta-val";
+          valEl.textContent = String(r[1] ?? "");
+          rowEl.appendChild(keyEl);
+          rowEl.appendChild(valEl);
+          metaEl.appendChild(rowEl);
+        }
+      }
+      if (cancelBtn) cancelBtn.innerText = opts.cancelText || "Hủy";
+      if (okBtn) {
+        okBtn.className = "btn-confirm-ok" + (tone === "danger" ? " tone-danger" : tone === "warning" ? " tone-warning" : "");
+        okBtn.innerText = opts.confirmText || "Xác nhận";
+      }
+
+      modal.classList.add("open");
+      syncModalBodyLock();
+      haptic(8);
+
+      requestAnimationFrame(() => {
+        if (tone === "danger" || tone === "warning") cancelBtn?.focus();
+        else okBtn?.focus();
+      });
+
+      return new Promise(resolve => {
+        activeConfirmResolver = resolve;
+      });
+    }
+
+    function resolveConfirmModal(accepted) {
+      const modal = document.getElementById("confirm-modal");
+      const dialogEl = document.getElementById("confirm-dialog");
+      if (dialogEl) dialogEl.style.transform = "";
+      if (modal) modal.classList.remove("open");
+      syncModalBodyLock();
+      if (accepted) haptic(14);
+      if (activeConfirmResolver) {
+        const done = activeConfirmResolver;
+        activeConfirmResolver = null;
+        done(Boolean(accepted));
+      }
+    }
+
+    function attachSheetSwipe(dialogId, onDismiss) {
+      const dialog = document.getElementById(dialogId);
+      if (!dialog) return;
+      const zone = dialog.querySelector(".sheet-handle-zone");
+      if (!zone) return;
+      let startY = 0;
+      let deltaY = 0;
+
+      zone.addEventListener("touchstart", (e) => {
+        if (!e.touches || !e.touches.length) return;
+        startY = e.touches[0].clientY;
+        deltaY = 0;
+        dialog.classList.add("dragging");
+      }, { passive: true });
+
+      zone.addEventListener("touchmove", (e) => {
+        if (!e.touches || !e.touches.length) return;
+        deltaY = Math.max(0, e.touches[0].clientY - startY);
+        dialog.style.transform = `translateY(${deltaY}px)`;
+      }, { passive: true });
+
+      const finish = () => {
+        dialog.classList.remove("dragging");
+        if (deltaY > 72) {
+          dialog.style.transform = "";
+          onDismiss();
+        } else {
+          dialog.style.transform = "";
+        }
+        deltaY = 0;
+      };
+      zone.addEventListener("touchend", finish);
+      zone.addEventListener("touchcancel", finish);
+    }
+
+    function openScheduleSheet(kind) {
+      const id = kind === "wake" ? "wake-schedule-modal" : "daily-schedule-modal";
+      const dialogId = kind === "wake" ? "wake-schedule-dialog" : "daily-schedule-dialog";
+      const modal = document.getElementById(id);
+      const dialog = document.getElementById(dialogId);
+      if (dialog) dialog.style.transform = "";
+      if (modal) modal.classList.add("open");
+      syncModalBodyLock();
+      haptic(8);
+    }
+
+    function closeScheduleSheet(kind) {
+      const id = kind === "wake" ? "wake-schedule-modal" : "daily-schedule-modal";
+      const dialogId = kind === "wake" ? "wake-schedule-dialog" : "daily-schedule-dialog";
+      const modal = document.getElementById(id);
+      const dialog = document.getElementById(dialogId);
+      if (dialog) dialog.style.transform = "";
+      if (modal) modal.classList.remove("open");
+      syncModalBodyLock();
+    }
+
+    attachSheetSwipe("confirm-dialog", () => resolveConfirmModal(false));
+    attachSheetSwipe("model-dialog", () => closeModelModal());
+    attachSheetSwipe("daily-schedule-dialog", () => closeScheduleSheet("daily"));
+    attachSheetSwipe("wake-schedule-dialog", () => closeScheduleSheet("wake"));
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (document.getElementById("daily-schedule-modal")?.classList.contains("open")) closeScheduleSheet("daily");
+      if (document.getElementById("wake-schedule-modal")?.classList.contains("open")) closeScheduleSheet("wake");
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (document.getElementById("confirm-modal")?.classList.contains("open")) {
+          resolveConfirmModal(false);
+        } else if (document.getElementById("model-modal")?.classList.contains("open")) {
+          closeModelModal();
+        }
+      }
+    });
+
+    // =============================================================
+    // 3. SERVICE WORKER & ANDROID PWA INSTALL
+    // =============================================================
+    let deferredInstallPrompt = null;
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js?v=25").catch(() => {});
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const banner = document.getElementById("install-app-banner");
+      if (banner) banner.classList.add("visible");
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      const banner = document.getElementById("install-app-banner");
+      if (banner) banner.classList.remove("visible");
+      showToast("Đã cài Bò Tót lên màn hình chính!");
+    });
+
+    async function triggerInstallPwa() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice.outcome === "accepted") {
+          document.getElementById("install-app-banner")?.classList.remove("visible");
+        }
+        deferredInstallPrompt = null;
+      } else {
+        showToast("Trên Chrome Android: Bấm ⋮ -> 'Thêm vào Màn hình chính' hoặc 'Cài đặt ứng dụng'", 4500);
+      }
+    }
+
+    // =============================================================
+    // 4. SPA VIEW SWITCHER
+    // =============================================================
+    const VALID_VIEWS = ["home", "schedule", "hub", "system", "prompt"];
+    let currentView = "home";
+
+    function applyActiveView(viewName, scrollTop = true) {
+      if (!VALID_VIEWS.includes(viewName)) viewName = "home";
+      currentView = viewName;
+      document.body.setAttribute("data-view", viewName);
+      document.querySelectorAll(".app-view").forEach(v => v.classList.remove("active"));
+      const target = document.getElementById("view-" + viewName);
+      if (target) {
+        target.classList.add("active");
+        if (scrollTop) window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      window.dispatchEvent(new CustomEvent("botot:viewchange", { detail: { view: viewName } }));
+    }
+
+    function switchView(viewName) {
+      if (!VALID_VIEWS.includes(viewName)) viewName = "home";
+      applyActiveView(viewName, true);
+      if (location.hash !== "#" + viewName) {
+        history.pushState(null, "", "#" + viewName);
+      }
+    }
+
+    window.addEventListener("popstate", () => {
+      const hash = location.hash.replace("#", "") || "home";
+      if (VALID_VIEWS.includes(hash)) {
+        applyActiveView(hash, false);
+      }
+    });
+
+    if (location.hash) {
+      const initHash = location.hash.replace("#", "");
+      if (VALID_VIEWS.includes(initHash)) {
+        applyActiveView(initHash, false);
+      }
+    }
+
+    // =============================================================
+    // 5. VECTOR SVG & 7 MODEL AI HUB
+    // =============================================================
+    const MODEL_SVGS = {
+      gemini: '<svg viewBox="0 0 24 24" fill="none"><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="#3186FF"/><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#botot-g1)"/><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#botot-g2)"/><defs><linearGradient id="botot-g1" x1="7" y1="15.5" x2="11" y2="12" gradientUnits="userSpaceOnUse"><stop stop-color="#08B962"/><stop offset="1" stop-color="#08B962" stop-opacity="0"/></linearGradient><linearGradient id="botot-g2" x1="8" y1="5.5" x2="11.5" y2="11" gradientUnits="userSpaceOnUse"><stop stop-color="#F94543"/><stop offset="1" stop-color="#F94543" stop-opacity="0"/></linearGradient></defs></svg>',
+      claude: '<svg viewBox="0 0 24 24" fill="none"><path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z" fill="#D97757"/></svg>',
+      openai: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"/></svg>',
+      "claude-cli": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="2" y="4" width="20" height="16" rx="4" stroke-width="2"/><path d="M7 10l3 2.5-3 2.5M13 15h4" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    };
+
+    const SYSTEM_MODELS = [
+      { id: "ag/claude-sonnet-5-5-high", name: "Claude Sonnet 5.5", provider: "Anthropic", tag: "Refactor sâu & tự sửa bug", badge: "Khuyên dùng", icon: "claude" },
+      { id: "cx/gpt-6.1-sol", name: "GPT-6.1 Sol (Codex)", provider: "OpenAI", tag: "Code chuẩn, tư duy sâu", badge: "Codex", icon: "openai" },
+      { id: "claude-code", name: "Claude Code", provider: "Anthropic", tag: "Agent tự hành chính chủ Claude", badge: "Agent CLI", icon: "claude-cli" },
+      { id: "ag/gemini-4-argon-high", name: "Gemini 4 Argon", provider: "DeepMind", tag: "Mô hình suy luận cao cấp", badge: "Argon High", icon: "gemini" },
+      { id: "ag/claude-opus-5-5-high", name: "Claude Opus 5.5", provider: "Anthropic", tag: "Tư duy cấu trúc & phân tích phức tạp", badge: "Opus High", icon: "claude" },
+      { id: "ag/gpt-oss-120b-medium", name: "GPT OSS 120B", provider: "Antigravity", tag: "Mã nguồn mở linh hoạt", badge: "Open Source", icon: "openai" }
+    ];
+
+    const DEFAULT_MODEL_ID = "cx/gpt-6.1-sol";
+    let currentSelectedModelId = localStorage.getItem("bo-tot-model-v14") || DEFAULT_MODEL_ID;
+    if (!SYSTEM_MODELS.some(m => m.id === currentSelectedModelId)) {
+      currentSelectedModelId = DEFAULT_MODEL_ID;
+      localStorage.setItem("bo-tot-model-v14", DEFAULT_MODEL_ID);
+    }
+
+    function renderModelModalList() {
+      const listEl = document.getElementById("modal-model-list");
+      if (!listEl) return;
+      listEl.innerHTML = SYSTEM_MODELS.map(m => {
+        const isSelected = m.id === currentSelectedModelId;
+        return `
+          <div class="modal-item ${isSelected ? 'selected' : ''}" onclick="selectModelItem('${m.id}')">
+            <div class="modal-item-left">
+              <div class="modal-avatar-box ${m.icon}">${MODEL_SVGS[m.icon] || MODEL_SVGS.openai}</div>
+              <div class="modal-item-texts">
+                <div class="modal-item-top">
+                  <span class="modal-item-name">${m.name}</span>
+                  <span class="modal-item-badge">${m.badge}</span>
+                </div>
+                <div class="modal-item-desc">${m.tag}</div>
+              </div>
+            </div>
+            <div class="modal-radio-circle">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/>
+              </svg>
+            </div>
+          </div>
+        `;
+      }).join("");
+      updateModelTriggerDisplay();
+    }
+
+    function updateModelTriggerDisplay() {
+      const model = SYSTEM_MODELS.find(m => m.id === currentSelectedModelId) || SYSTEM_MODELS[0];
+      const iconBox = document.getElementById("current-model-icon");
+      const nameEl = document.getElementById("current-model-name");
+      const badgeEl = document.getElementById("current-model-badge");
+      const tagEl = document.getElementById("current-model-tag");
+      const homePromptBadge = document.getElementById("home-prompt-badge");
+
+      if (iconBox) {
+        iconBox.className = "model-avatar-box " + model.icon;
+        iconBox.innerHTML = MODEL_SVGS[model.icon] || MODEL_SVGS.openai;
+      }
+      if (nameEl) nameEl.innerText = model.name;
+      if (badgeEl) badgeEl.innerText = model.badge;
+      if (tagEl) tagEl.innerText = model.tag;
+      if (homePromptBadge) homePromptBadge.innerText = model.name.split(" ")[0] + " " + (model.name.split(" ")[1] || "");
+    }
+
+    function openModelModal() {
+      renderModelModalList();
+      const modal = document.getElementById("model-modal");
+      const dialog = document.getElementById("model-dialog");
+      if (dialog) dialog.style.transform = "";
+      if (modal) modal.classList.add("open");
+      syncModalBodyLock();
+    }
+
+    function closeModelModal() {
+      const modal = document.getElementById("model-modal");
+      const dialog = document.getElementById("model-dialog");
+      if (dialog) dialog.style.transform = "";
+      if (modal) modal.classList.remove("open");
+      syncModalBodyLock();
+    }
+
+    function selectModelItem(modelId) {
+      currentSelectedModelId = modelId;
+      localStorage.setItem("bo-tot-model-v14", modelId);
+      renderModelModalList();
+      closeModelModal();
+      const m = SYSTEM_MODELS.find(x => x.id === modelId);
+      if (m) showToast("Đã chọn: " + m.name);
+    }
+
+    renderModelModalList();
+
+    // =============================================================
+    // 6. CẤU HÌNH UPTIME ALERT & LỊCH TẮT MÁY
+    // =============================================================
+    let currentUptimeThresholdMin = 180;
+
+    function formatShortUptime(seconds) {
+      const s = Math.max(0, Math.floor(seconds || 0));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      if (h > 0) return `${h}h ${m}p`;
+      return `${m}p`;
+    }
+
+    function formatCountdownClock(seconds) {
+      const s = Math.max(0, Math.floor(seconds || 0));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const sec = s % 60;
+      const pad = (n) => String(n).padStart(2, "0");
+      if (h > 0) return `${pad(h)}:${pad(m)}:${pad(sec)}`;
+      return `${pad(m)}:${pad(sec)}`;
+    }
+
+    function highlightThresholdChips(minVal) {
+      currentUptimeThresholdMin = Number(minVal) || 180;
+      document.querySelectorAll("#uptime-threshold-chips .chip-btn").forEach(btn => {
+        const bMin = Number(btn.getAttribute("data-min"));
+        btn.classList.toggle("selected", bMin === currentUptimeThresholdMin);
+      });
+    }
+
+    async function loadRemoteConfig() {
+      try {
+        const res = await fetch("/api/config?t=" + Date.now());
+        if (!res.ok) return;
+        const data = await res.json();
+        const cfg = data.config;
+        if (!cfg) return;
+
+        if (cfg.uptimeAlert) {
+          document.getElementById("cfg-uptime-enabled").checked = Boolean(cfg.uptimeAlert.enabled);
+          highlightThresholdChips(cfg.uptimeAlert.thresholdMinutes || 180);
+          document.getElementById("cfg-uptime-autoshutdown").value = String(cfg.uptimeAlert.autoShutdownMinutes || 0);
+        }
+        if (cfg.schedule) {
+          document.getElementById("cfg-daily-enabled").checked = Boolean(cfg.schedule.dailyEnabled);
+          if (cfg.schedule.dailyTime) document.getElementById("cfg-daily-time").value = cfg.schedule.dailyTime;
+          if (cfg.schedule.dailyRepeat) document.getElementById("cfg-daily-repeat").value = cfg.schedule.dailyRepeat;
+          if (cfg.schedule.dailyAction) document.getElementById("cfg-daily-action").value = cfg.schedule.dailyAction;
+          document.getElementById("cfg-wait-ai").checked = cfg.schedule.waitAiIdle !== false;
+          document.getElementById("cfg-wake-enabled").checked = Boolean(cfg.schedule.wakeEnabled);
+          if (cfg.schedule.wakeTime) document.getElementById("cfg-wake-time").value = cfg.schedule.wakeTime;
+          if (cfg.schedule.wakeRepeat) document.getElementById("cfg-wake-repeat").value = cfg.schedule.wakeRepeat;
+          renderScheduleOverview(cfg.schedule);
+        }
+      } catch (_) {}
+    }
+
+    function selectUptimeThreshold(minutes) {
+      highlightThresholdChips(minutes);
+      saveAllScheduleConfig();
+    }
+
+    async function saveAllScheduleConfig() {
+      const payload = {
+        uptimeAlert: {
+          enabled: document.getElementById("cfg-uptime-enabled").checked,
+          thresholdMinutes: currentUptimeThresholdMin,
+          autoShutdownMinutes: Number(document.getElementById("cfg-uptime-autoshutdown").value) || 0
+        },
+        schedule: {
+          dailyEnabled: document.getElementById("cfg-daily-enabled").checked,
+          dailyTime: document.getElementById("cfg-daily-time").value || "23:30",
+          dailyRepeat: document.getElementById("cfg-daily-repeat").value || "daily",
+          dailyAction: document.getElementById("cfg-daily-action").value || "shutdown",
+          waitAiIdle: document.getElementById("cfg-wait-ai").checked,
+          wakeEnabled: document.getElementById("cfg-wake-enabled").checked,
+          wakeTime: document.getElementById("cfg-wake-time").value || "07:00",
+          wakeRepeat: document.getElementById("cfg-wake-repeat").value || "daily"
+        }
+      };
+
+      renderScheduleOverview(payload.schedule);
+
+      try {
+        const res = await fetch("/api/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const d = await res.json();
+        if (d.ok) {
+          showToast("Đã lưu cài đặt");
+          applyScheduleStatusToUi(d);
+        }
+      } catch (e) {
+        showToast("Lỗi lưu cấu hình: " + e.message);
+      }
+    }
+
+    let scheduleStatusVersion = 0;
+    let countdownRequestPending = false;
+
+    async function setCountdownTimer(minutes, actionOverride) {
+      if (countdownRequestPending) return false;
+      countdownRequestPending = true;
+      scheduleStatusVersion += 1;
+      const action = actionOverride || document.getElementById("custom-countdown-action")?.value || "shutdown";
+      try {
+        const res = await fetch("/api/schedule/countdown", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            minutes: Number(minutes) || 0,
+            cancel: Number(minutes) <= 0,
+            action
+          })
+        });
+        const d = await res.json();
+        if (!res.ok || !d.ok) throw new Error(d.error || "Khong the dat lich hen.");
+        applyScheduleStatusToUi(d);
+        document.getElementById("countdown-active-box")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        showToast(d.message || "Đã cập nhật hẹn giờ!");
+        return true;
+      } catch (e) {
+        showToast("Lỗi: " + e.message);
+        return false;
+      } finally {
+        scheduleStatusVersion += 1;
+        countdownRequestPending = false;
+      }
+    }
+
+    async function startCustomCountdown() {
+      const inp = document.getElementById("custom-countdown-min");
+      const min = Number(inp?.value);
+      if (!min || min <= 0) {
+        return showToast("Vui lòng nhập số phút hẹn giờ hợp lệ!");
+      }
+      if (await setCountdownTimer(min)) inp.value = "";
+    }
+
+    async function snoozeUptimeAlert(minutes = 60) {
+      try {
+        const res = await fetch("/api/schedule/snooze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ minutes })
+        });
+        const d = await res.json();
+        showToast(d.message || `Đã hoãn ${minutes} phút`);
+        applyScheduleStatusToUi(d);
+      } catch (e) {
+        showToast("Lỗi: " + e.message);
+      }
+    }
+
+    const COUNTDOWN_ACTION_LABELS = {
+      shutdown: "Tắt máy",
+      restart: "Khởi động lại",
+      "screen-off": "Tắt màn hình",
+      lock: "Khóa máy",
+      sleep: "Ngủ (Sleep)",
+      hibernate: "Ngủ đông"
+    };
+
+    function renderScheduleOverview(sch) {
+      sch = sch || {};
+      const repeatText = (r) => (r === "once" ? "Chỉ 1 lần" : "Mỗi ngày");
+      const dailyCard = document.getElementById("alarm-card-daily");
+      const dailyTimeEl = document.getElementById("alarm-daily-time");
+      const dailyMetaEl = document.getElementById("alarm-daily-meta");
+      const dailyEnabled = Boolean(sch.dailyEnabled);
+      const dailyTime = sch.dailyTime || document.getElementById("cfg-daily-time")?.value || "23:30";
+      const dailyAction = sch.dailyAction || document.getElementById("cfg-daily-action")?.value || "shutdown";
+      const dailyRepeat = sch.dailyRepeat || document.getElementById("cfg-daily-repeat")?.value || "daily";
+      const waitAi = sch.waitAiIdle !== false;
+
+      if (dailyCard) dailyCard.classList.toggle("enabled", dailyEnabled);
+      if (dailyTimeEl) dailyTimeEl.textContent = dailyTime;
+      if (dailyMetaEl) {
+        const actLabel = COUNTDOWN_ACTION_LABELS[dailyAction] || "Tắt máy";
+        dailyMetaEl.textContent = dailyEnabled
+          ? `${actLabel} · ${repeatText(dailyRepeat)}${waitAi ? " · Đợi AI xong" : ""}`
+          : `Đang tắt · ${actLabel} (${repeatText(dailyRepeat)})`;
+      }
+
+      const wakeCard = document.getElementById("alarm-card-wake");
+      const wakeTimeEl = document.getElementById("alarm-wake-time");
+      const wakeMetaEl = document.getElementById("alarm-wake-meta");
+      const wakeEnabled = Boolean(sch.wakeEnabled);
+      const wakeTime = sch.wakeTime || document.getElementById("cfg-wake-time")?.value || "07:00";
+      const wakeRepeat = sch.wakeRepeat || document.getElementById("cfg-wake-repeat")?.value || "daily";
+
+      if (wakeCard) wakeCard.classList.toggle("enabled", wakeEnabled);
+      if (wakeTimeEl) wakeTimeEl.textContent = wakeTime;
+      if (wakeMetaEl) {
+        wakeMetaEl.textContent = wakeEnabled
+          ? `Tự đánh thức · ${repeatText(wakeRepeat)} · Cần cắm sạc`
+          : `Đang tắt · Đánh thức từ Sleep / Hibernate`;
+      }
+
+      const warnEl = document.getElementById("wake-warning");
+      const sync = sch.wakeSync || {};
+      let warning = "";
+      if (wakeEnabled) {
+        if (sync.ok === false) {
+          warning = "Không tạo được lịch bật máy trên Windows: " + (sync.message || "lỗi không rõ");
+        } else if (sync.timersAllowed === false) {
+          warning = "Windows chưa cho wake timer chạy đầy đủ khi cắm sạc (đang ở mức Important Only hoặc Tắt), máy có thể không tự bật.";
+        } else if (dailyEnabled && dailyAction === "shutdown") {
+          warning = "Lịch tắt đang là Tắt máy hẳn, máy sẽ không tự bật được. Hãy chạm vào thẻ Tắt / Ngủ máy để đổi sang Ngủ hoặc Ngủ đông.";
+        }
+      }
+      if (warnEl) {
+        warnEl.textContent = warning;
+        warnEl.style.display = warning ? "block" : "none";
+      }
+    }
+
+    function applyScheduleStatusToUi(d) {
+      if (!d) return;
+      renderScheduleOverview(d.schedule || {});
+
+      const uptimeSec = d.uptimeSeconds || 0;
+      const shortUp = formatShortUptime(uptimeSec);
+      const uptimeBox = document.getElementById("uptime-box");
+      const compactUptime = document.getElementById("compact-uptime");
+      const uptimePill = document.getElementById("uptime-pill");
+      const uptimeBar = document.getElementById("uptime-bar");
+      const heroVal = document.getElementById("uptime-hero-val");
+      const heroBox = document.getElementById("uptime-hero-box");
+      const bootSince = document.getElementById("uptime-boot-since");
+      const homeScheduleBadge = document.getElementById("home-schedule-badge");
+
+      if (uptimeBox) uptimeBox.innerText = shortUp;
+      if (compactUptime) compactUptime.innerText = shortUp;
+      if (heroVal) heroVal.innerText = d.uptimeFormatted || shortUp;
+      if (bootSince && d.bootTime) {
+        const bt = new Date(d.bootTime).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+        bootSince.innerText = `Bật máy từ ${bt}`;
+      }
+
+      const thMin = (d.uptimeAlert && d.uptimeAlert.thresholdMinutes) || currentUptimeThresholdMin || 180;
+      const isOver = Boolean(d.uptimeAlert && d.uptimeAlert.isOverThreshold);
+      const isSnoozed = Boolean(d.uptimeAlert && d.uptimeAlert.snoozeRemainingSec > 0);
+      if (uptimePill) uptimePill.classList.toggle("warn", isOver && !isSnoozed);
+      if (heroBox) heroBox.classList.toggle("over-threshold", isOver && !isSnoozed);
+      if (uptimeBar) {
+        const pct = Math.min(100, Math.round((uptimeSec / (thMin * 60)) * 100));
+        uptimeBar.style.width = pct + "%";
+        uptimeBar.className = "stat-bar-fill " + (isOver && !isSnoozed ? "warn" : pct > 75 ? "warn" : "good");
+      }
+
+      const alertBanner = document.getElementById("uptime-alert-banner");
+      if (alertBanner) {
+        if (isOver && !isSnoozed && !(d.shutdownState && d.shutdownState.active)) {
+          alertBanner.classList.add("visible");
+          document.getElementById("alert-banner-uptime").innerText = d.uptimeFormatted || shortUp;
+          const thFormatted = Math.round(thMin / 60 * 10) / 10;
+          document.getElementById("alert-banner-desc").innerText =
+            `Máy tính đã hoạt động quá ngưỡng ${thFormatted} giờ. Bạn có thể tắt máy an toàn hoặc tạm hoãn cảnh báo.`;
+        } else {
+          alertBanner.classList.remove("visible");
+        }
+      }
+
+      const sch = d.schedule || {};
+      const cdBox = document.getElementById("countdown-active-box");
+      const cdTag = document.getElementById("countdown-status-tag");
+      const summaryEl = document.getElementById("status-schedule-summary");
+      const hasActiveTimer = Boolean(sch.countdownActive && sch.countdownRemainingSec > 0);
+
+      if (hasActiveTimer) {
+        if (cdBox) cdBox.classList.add("visible");
+        document.getElementById("countdown-remain-display").innerText = formatCountdownClock(sch.countdownRemainingSec);
+        const targetClock = new Date(sch.countdownTargetAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+        const actName = COUNTDOWN_ACTION_LABELS[sch.countdownAction] || "Tắt máy";
+        document.getElementById("countdown-target-desc").innerText =
+          sch.waitingForAiIdleReason || `${actName} lúc ${targetClock}`;
+        if (cdTag) {
+          cdTag.className = "status-tag warn";
+          cdTag.innerText = `Còn ${Math.ceil(sch.countdownRemainingSec / 60)}p`;
+        }
+        if (summaryEl) {
+          summaryEl.className = "status-sub-badge active-timer";
+          summaryEl.innerText = `${actName} sau ${Math.ceil(sch.countdownRemainingSec / 60)}p (${targetClock})`;
+        }
+        if (homeScheduleBadge) {
+          homeScheduleBadge.innerText = `Còn ${Math.ceil(sch.countdownRemainingSec / 60)}p`;
+          homeScheduleBadge.style.background = "var(--amber-bg)";
+          homeScheduleBadge.style.color = "var(--amber)";
+        }
+      } else {
+        if (cdBox) cdBox.classList.remove("visible");
+        if (cdTag) {
+          cdTag.className = "status-tag online";
+          cdTag.innerText = "Sẵn sàng";
+        }
+        if (homeScheduleBadge) {
+          homeScheduleBadge.style.background = "";
+          homeScheduleBadge.style.color = "";
+        }
+        if (sch.dailyEnabled && sch.dailyTime) {
+          if (summaryEl) {
+            summaryEl.className = "status-sub-badge active-timer";
+            summaryEl.innerText = `${COUNTDOWN_ACTION_LABELS[sch.dailyAction] || "Tắt máy"} lúc ${sch.dailyTime}`;
+          }
+          if (homeScheduleBadge) homeScheduleBadge.innerText = `Hẹn ${sch.dailyTime}`;
+        } else if (d.uptimeAlert && d.uptimeAlert.enabled) {
+          const thH = Math.round((d.uptimeAlert.thresholdMinutes / 60) * 10) / 10;
+          if (summaryEl) {
+            summaryEl.className = "status-sub-badge";
+            summaryEl.innerText = isSnoozed
+              ? `Đang hoãn (${Math.ceil(d.uptimeAlert.snoozeRemainingSec / 60)}p)`
+              : `Cảnh báo > ${thH} giờ`;
+          }
+          if (homeScheduleBadge) homeScheduleBadge.innerText = `Bật ${shortUp}`;
+        } else {
+          if (summaryEl) {
+            summaryEl.className = "status-sub-badge";
+            summaryEl.innerText = "Chưa đặt lịch";
+          }
+          if (homeScheduleBadge) homeScheduleBadge.innerText = `Uptime ${shortUp}`;
+        }
+      }
+
+      window.dispatchEvent(new CustomEvent("botot:tabbadge", { detail: { tab: "schedule", active: hasActiveTimer, tone: "warn" } }));
+    }
+
+    // =============================================================
+    // 7. POLLING TRẠNG THÁI REALTIME
+    // =============================================================
+    let isHubActionPending = false;
+    let loopId = null;
+
+    function setConnectionState(online) {
+      const dot1 = document.getElementById("live-dot");
+      const dot2 = document.getElementById("compact-live-dot");
+      const sub = document.getElementById("conn-status-text");
+      const pill = document.getElementById("top-conn-pill");
+      const pillLabel = document.getElementById("top-conn-label");
+      document.body.classList.toggle("is-offline", !online);
+      if (dot1) dot1.classList.toggle("offline", !online);
+      if (dot2) dot2.classList.toggle("offline", !online);
+      if (sub) sub.innerText = online ? "Trực tuyến · LAN / Tailscale" : "Mất kết nối máy chủ";
+      if (pill) {
+        pill.classList.remove("syncing");
+        pill.classList.toggle("offline", !online);
+      }
+      if (pillLabel) pillLabel.textContent = online ? "Online" : "Offline";
+    }
+
+    let manualRefreshPending = false;
+    async function manualRefreshStatus(fromPull = false) {
+      if (manualRefreshPending) return;
+      manualRefreshPending = true;
+      const pill = document.getElementById("top-conn-pill");
+      const pillLabel = document.getElementById("top-conn-label");
+      if (pill) pill.classList.add("syncing");
+      if (pillLabel) pillLabel.textContent = "Đang tải...";
+      haptic(8);
+      try {
+        await Promise.all([pullStatus(), loadRemoteConfig()]);
+        if (!fromPull) showToast("Đã làm mới trạng thái", 1300);
+      } finally {
+        manualRefreshPending = false;
+      }
+    }
+
+    // Pull-to-refresh (mobile touch at scrollTop = 0)
+    (() => {
+      const ptr = document.getElementById("ptr-indicator");
+      const ptrLabel = document.getElementById("ptr-label");
+      if (!ptr || !ptrLabel) return;
+      let startY = 0;
+      let pulling = false;
+      let ready = false;
+      const THRESHOLD = 68;
+
+      window.addEventListener("touchstart", (e) => {
+        if (window.scrollY > 2 || document.querySelector(".modal-overlay.open") || manualRefreshPending) return;
+        if (!e.touches || e.touches.length !== 1) return;
+        startY = e.touches[0].clientY;
+        pulling = true;
+        ready = false;
+      }, { passive: true });
+
+      window.addEventListener("touchmove", (e) => {
+        if (!pulling || !e.touches || e.touches.length !== 1) return;
+        const dy = e.touches[0].clientY - startY;
+        if (dy <= 10 || window.scrollY > 2) {
+          ptr.classList.remove("visible", "ready");
+          ptr.style.transform = "translate(-50%, -64px)";
+          return;
+        }
+        const pull = Math.min(84, dy * 0.48);
+        ptr.classList.add("visible");
+        ptr.style.transform = `translate(-50%, ${Math.round(pull - 54)}px)`;
+        ready = dy >= THRESHOLD;
+        ptr.classList.toggle("ready", ready);
+        ptrLabel.textContent = ready ? "Thả để làm mới" : "Kéo xuống để làm mới";
+      }, { passive: true });
+
+      const endPull = async () => {
+        if (!pulling) return;
+        pulling = false;
+        if (ready) {
+          ptr.classList.remove("ready");
+          ptr.classList.add("loading");
+          ptr.style.transform = "translate(-50%, 8px)";
+          ptrLabel.textContent = "Đang làm mới...";
+          await manualRefreshStatus(true);
+          ptr.classList.remove("loading", "visible");
+          ptr.style.transform = "translate(-50%, -64px)";
+        } else {
+          ptr.classList.remove("visible", "ready");
+          ptr.style.transform = "translate(-50%, -64px)";
+        }
+        ready = false;
+      };
+      window.addEventListener("touchend", endPull, { passive: true });
+      window.addEventListener("touchcancel", endPull, { passive: true });
+    })();
+
+    async function pullStatus() {
+      const statusVersion = scheduleStatusVersion;
+      try {
+        const res = await fetch("/api/status?t=" + Date.now());
+        if (!res.ok) { setConnectionState(false); return; }
+        const d = await res.json();
+        setConnectionState(true);
+
+        const host = d.hostname || "Laptop";
+        const fallbackHost = location.hostname || "127.0.0.1";
+        document.getElementById("host-name").innerText = host;
+        document.getElementById("compact-host-name").innerText = host;
+        document.getElementById("ip-val").innerText = d.tailscaleIp || fallbackHost;
+
+        if (d.battery) {
+          const battPct = Math.max(0, Math.min(100, Number(d.battery.percent) || 0));
+          const boltSvg = d.battery.isCharging
+            ? ' <svg class="icon" style="width:13px;height:13px;vertical-align:-2px;color:var(--amber);fill:currentColor;stroke:none;" viewBox="0 0 24 24" aria-label="Đang sạc"><title>Đang sạc</title><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>'
+            : "";
+          document.getElementById("batt-box").innerHTML = `${battPct}%${boltSvg}`;
+          document.getElementById("compact-batt").innerHTML = `Pin ${battPct}%${boltSvg}`;
+          const battBar = document.getElementById("batt-bar");
+          if (battBar) {
+            battBar.style.width = battPct + "%";
+            battBar.className = "stat-bar-fill " + (battPct <= 20 ? "high" : battPct <= 40 ? "warn" : "good");
+          }
+        }
+        if (d.memory) {
+          const ramPct = Math.max(0, Math.min(100, Number(d.memory.percent) || 0));
+          document.getElementById("ram-box").innerText = `${ramPct}%`;
+          document.getElementById("compact-ram").innerText = `RAM ${ramPct}%`;
+          const ramBar = document.getElementById("ram-bar");
+          if (ramBar) {
+            ramBar.style.width = ramPct + "%";
+            ramBar.className = "stat-bar-fill " + (ramPct >= 85 ? "high" : ramPct >= 70 ? "warn" : "good");
+          }
+        }
+
+        // A poll started before a schedule change must not hide the new countdown.
+        if (!countdownRequestPending && statusVersion === scheduleStatusVersion) applyScheduleStatusToUi(d);
+
+        const isRunning = Boolean(d.aiHub && d.aiHub.running);
+        const tag = document.getElementById("hub-status-tag");
+        const homeHubBadge = document.getElementById("home-hub-badge");
+        const btnStart = document.getElementById("btn-hub-start");
+        const btnRestart = document.getElementById("btn-hub-restart");
+        const btnStop = document.getElementById("btn-hub-stop");
+        const webPortal = document.getElementById("web-portal-link");
+        const webText = document.getElementById("web-portal-text");
+        const webArrow = document.getElementById("web-portal-arrow");
+
+        if (!isHubActionPending) {
+          if (isRunning) {
+            tag.className = "status-tag online";
+            tag.innerText = `Đang chạy · ${d.aiHub.pid || "?"}`;
+            if (homeHubBadge) {
+              homeHubBadge.innerText = "Đang chạy";
+              homeHubBadge.style.background = "var(--emerald-bg)";
+              homeHubBadge.style.color = "var(--emerald)";
+            }
+
+            btnStart.disabled = true;
+            btnRestart.disabled = false;
+            btnStop.disabled = false;
+
+            webPortal.classList.remove("disabled");
+            webPortal.href = `http://${d.tailscaleIp || fallbackHost}:39999`;
+            webText.innerText = "Mở Web AI Hub (Cổng 39999)";
+            webArrow.style.display = "inline";
+          } else {
+            tag.className = "status-tag offline";
+            tag.innerText = "Đã dừng";
+            if (homeHubBadge) {
+              homeHubBadge.innerText = "Đã dừng";
+              homeHubBadge.style.background = "var(--rose-bg)";
+              homeHubBadge.style.color = "var(--rose)";
+            }
+
+            btnStart.disabled = false;
+            btnRestart.disabled = true;
+            btnStop.disabled = true;
+
+            webPortal.classList.add("disabled");
+            webPortal.removeAttribute("href");
+            webText.innerText = "Máy chủ AI Hub đang tắt";
+            webArrow.style.display = "none";
+          }
+          window.dispatchEvent(new CustomEvent("botot:tabbadge", { detail: { tab: "hub", active: isRunning, tone: "online" } }));
+        }
+
+        const promptStatusTitle = document.getElementById("console-status-text");
+        const btnAbortEl = document.getElementById("btn-abort-prompt");
+        if (d.activePrompt && !isPromptActive) {
+          if (btnAbortEl) btnAbortEl.classList.add("visible");
+          if (promptStatusTitle) promptStatusTitle.innerText = "Đang chạy (" + (d.activePrompt.model || "AI") + ")...";
+        } else if (!d.activePrompt && !isPromptActive) {
+          if (btnAbortEl) btnAbortEl.classList.remove("visible");
+          if (promptStatusTitle) promptStatusTitle.innerText = "Terminal Output (Realtime)";
+        }
+
+        const hud = document.getElementById("emergency-hud");
+        const btnSysRestart = document.getElementById("btn-sys-restart");
+        const btnSysShutdown = document.getElementById("btn-sys-shutdown");
+        const quickRestart = document.getElementById("quick-sys-restart");
+        const quickShutdown = document.getElementById("quick-sys-shutdown");
+        const quickHibernate = document.getElementById("quick-sys-hibernate");
+
+        if (d.shutdownState && d.shutdownState.active) {
+          hud.style.display = "block";
+          document.getElementById("emergency-label").innerText =
+            ({ restart: "Đang chờ khởi động lại", sleep: "Đang chờ vào chế độ ngủ", hibernate: "Đang chờ ngủ đông" })[d.shutdownState.type] || "Đang chờ tắt máy";
+          document.getElementById("emergency-countdown").innerText = `${d.shutdownState.secondsLeft}s`;
+
+          btnSysRestart.classList.add("disabled");
+          btnSysShutdown.classList.add("disabled");
+          if (quickRestart) quickRestart.classList.add("disabled");
+          if (quickShutdown) quickShutdown.classList.add("disabled");
+          if (quickHibernate) quickHibernate.classList.add("disabled");
+        } else {
+          hud.style.display = "none";
+          btnSysRestart.classList.remove("disabled");
+          btnSysShutdown.classList.remove("disabled");
+          if (quickRestart) quickRestart.classList.remove("disabled");
+          if (quickShutdown) quickShutdown.classList.remove("disabled");
+          if (quickHibernate) quickHibernate.classList.remove("disabled");
+        }
+      } catch {
+        setConnectionState(false);
+      }
+    }
+
+    // =============================================================
+    // 8. HUB & SYSTEM ACTIONS (CUSTOM CONFIRM SHEETS)
+    // =============================================================
+    async function hubAction(a) {
+      if (isHubActionPending) return;
+      if (a === "stop") {
+        const ok = await openConfirmModal({
+          title: "Tắt máy chủ AI Hub?",
+          description: "Các phiên web đang mở tại cổng 39999 sẽ bị ngắt kết nối cho đến khi bạn bật lại.",
+          confirmText: "Tắt server",
+          badge: "AI Hub · Cổng 39999",
+          tone: "danger",
+          icon: "server",
+          meta: [
+            ["Dịch vụ", "AI Hub Web Server"],
+            ["Trạng thái sau lệnh", "Dừng hoạt động"]
+          ]
+        });
+        if (!ok) return;
+      }
+
+      isHubActionPending = true;
+
+      const btnStart = document.getElementById("btn-hub-start");
+      const btnRestart = document.getElementById("btn-hub-restart");
+      const btnStop = document.getElementById("btn-hub-stop");
+
+      btnStart.disabled = true;
+      btnRestart.disabled = true;
+      btnStop.disabled = true;
+
+      const actText = a === 'start' ? 'Đang bật server...' : (a === 'stop' ? 'Đang tắt server...' : 'Đang khởi động lại...');
+      showToast(actText);
+
+      try {
+        const res = await fetch(`/api/hub/${a}`, { method: "POST" });
+        const d = await res.json();
+        showToast(d.message || "Hoàn tất!");
+      } catch (e) {
+        showToast(`Lỗi: ${e.message}`);
+      } finally {
+        isHubActionPending = false;
+        pullStatus();
+      }
+    }
+
+    async function systemAction(a) {
+      if (a === 'screen-off' || a === 'lock') {
+        const isLock = a === 'lock';
+        const actionName = isLock ? 'Khoa Windows' : 'Tat man hinh';
+        const hostName = (typeof document !== 'undefined' && document.getElementById('host-name')?.innerText) || 'Laptop';
+        const confirmed = typeof openConfirmModal === 'function'
+          ? await openConfirmModal({
+              title: isLock ? 'Khóa Windows ngay?' : 'Tắt màn hình ngay?',
+              description: isLock
+                ? 'Laptop sẽ khóa về màn hình đăng nhập ngay lập tức. Hành động này không phải hẹn giờ.'
+                : 'Màn hình sẽ tắt ngay trong khi ứng dụng vẫn tiếp tục chạy nền. Đây không phải hẹn giờ.',
+              confirmText: isLock ? 'Khóa ngay' : 'Tắt màn hình',
+              badge: 'Thực thi tức thì',
+              tone: 'primary',
+              icon: isLock ? 'lock' : 'moon',
+              meta: [
+                ['Thiết bị', hostName],
+                ['Thời điểm', 'Ngay lập tức']
+              ]
+            })
+          : confirm(`${actionName} NGAY BAY GIO? Day khong phai hen gio.`);
+        if (!confirmed) return;
+      }
+      try {
+        const res = await fetch(`/api/system/${a}`, { method: "POST" });
+        const d = await res.json();
+        showToast(d.message || "Thành công!");
+      } catch (e) { showToast(`Lỗi: ${e.message}`); }
+    }
+
+    function confirmSystemAction(type) {
+      const cfg = POWER_CONFIRM[type] || POWER_CONFIRM.shutdown;
+      const hostName = document.getElementById("host-name")?.innerText || "Laptop";
+      openConfirmModal({
+        title: cfg.title,
+        description: cfg.description,
+        confirmText: cfg.confirmText,
+        badge: "Đếm ngược an toàn 30s",
+        tone: cfg.tone,
+        icon: cfg.icon,
+        meta: [
+          ["Thiết bị", hostName],
+          ["Thời gian chờ", "30 giây · Có nút hủy"]
+        ]
+      }).then((ok) => {
+        if (!ok) return;
+        fetch(`/api/system/${type}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ timeout: 30 })
+        }).then(r => r.json()).then(d => { showToast(d.message); pullStatus(); });
+      });
+    }
+
+    const POWER_CONFIRM = {
+      shutdown: {
+        title: "Tắt máy laptop?",
+        description: "Hệ thống sẽ bắt đầu đếm ngược 30 giây trước khi tắt hoàn toàn. Bạn luôn có thể bấm Hủy lệnh.",
+        confirmText: "Tắt máy", tone: "danger", icon: "power"
+      },
+      restart: {
+        title: "Khởi động lại laptop?",
+        description: "Hệ thống sẽ bắt đầu đếm ngược 30 giây trước khi khởi động lại. Bạn luôn có thể bấm Hủy lệnh.",
+        confirmText: "Khởi động lại", tone: "warning", icon: "restart"
+      },
+      sleep: {
+        title: "Cho laptop ngủ (Sleep)?",
+        description: "Máy sẽ vào chế độ Sleep sau 30 giây. AI Hub và tác vụ nền tạm dừng. Bật lại bằng nút nguồn hoặc lịch bật máy.",
+        confirmText: "Ngủ", tone: "warning", icon: "moon"
+      },
+      hibernate: {
+        title: "Cho laptop ngủ đông (Hibernate)?",
+        description: "Máy sẽ lưu phiên làm việc và tắt nguồn sau 30 giây. AI Hub và tác vụ nền tạm dừng. Bật lại bằng nút nguồn hoặc lịch bật máy.",
+        confirmText: "Ngủ đông", tone: "warning", icon: "moon"
+      }
+    };
+
+    async function abortShutdownCmd() {
+      try {
+        const res = await fetch("/api/system/abort-shutdown", { method: "POST" });
+        const d = await res.json();
+        showToast(d.message || "Đã hủy lệnh tắt máy!");
+        pullStatus();
+      } catch (e) { showToast(`Lỗi: ${e.message}`); }
+    }
+
+    // =============================================================
+    // 9. PROMPT RUNNER (SSE STREAMING)
+    // =============================================================
+    function clearConsoleLog() {
+      const con = document.getElementById("console-output");
+      if (con) con.innerText = "Đã dọn sạch màn hình console.";
+    }
+
+    function copyConsoleLog() {
+      const con = document.getElementById("console-output");
+      if (con && navigator.clipboard) {
+        navigator.clipboard.writeText(con.innerText || "");
+        haptic(8);
+        showToast("Đã sao chép log terminal");
+      }
+    }
+
+    async function abortPromptCmd() {
+      try {
+        const res = await fetch("/api/prompt/abort", { method: "POST" });
+        const d = await res.json();
+        showToast(d.message || "Đã hủy prompt!");
+        const con = document.getElementById("console-output");
+        if (con) {
+          con.innerText += "\n[DỪNG LỆNH]: " + (d.message || "Đã gửi tín hiệu dừng.") + "\n";
+          con.scrollTop = con.scrollHeight;
+        }
+      } catch (e) {
+        showToast("Lỗi: " + e.message);
+      }
+    }
+
+    let isPromptActive = false;
+    async function submitPromptCmd() {
+      if (isPromptActive) return;
+      const box = document.getElementById("prompt-field");
+      const btn = document.getElementById("btn-submit-prompt");
+      const txt = document.getElementById("text-btn-prompt");
+      const btnAbort = document.getElementById("btn-abort-prompt");
+      const statusTitle = document.getElementById("console-status-text");
+      const p = box.value.trim();
+      if (!p) return showToast("Vui lòng nhập nội dung prompt!");
+
+      const selectedModel = currentSelectedModelId || DEFAULT_MODEL_ID;
+      const currentModelObj = SYSTEM_MODELS.find(m => m.id === selectedModel) || { name: "AI", provider: "Hub" };
+      const modelLabel = currentModelObj.name;
+
+      box.value = "";
+      box.disabled = true;
+      btn.disabled = true;
+      txt.innerText = "Chạy...";
+      if (btnAbort) btnAbort.classList.add("visible");
+      if (statusTitle) statusTitle.innerText = "Đang chạy (" + modelLabel + ")...";
+      isPromptActive = true;
+
+      const con = document.getElementById("console-output");
+      con.innerText += "\n>>> [" + modelLabel + " @ D:\\ai-hub] " + p + "\n";
+      con.scrollTop = con.scrollHeight;
+
+      try {
+        const res = await fetch("/api/prompt/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ workspace: "D:\\ai-hub", model: selectedModel, prompt: p })
+        });
+
+        if (!res.ok) {
+          let errMsg = res.statusText;
+          try {
+            const errJson = await res.json();
+            if (errJson && errJson.error) errMsg = errJson.error;
+          } catch {}
+          con.innerText += "\n[LỖI " + res.status + "]: " + errMsg + "\n";
+          con.scrollTop = con.scrollHeight;
+          showToast("Lỗi: " + errMsg);
+          return;
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const blocks = buffer.split(/(?:\r?\n){2}/);
+          buffer = blocks.pop() || "";
+
+          for (const block of blocks) {
+            if (!block.trim()) continue;
+            const lines = block.split(/\r?\n/);
+            let eventType = "log";
+            let dataStr = "";
+
+            for (const line of lines) {
+              if (line.startsWith("event:")) {
+                eventType = line.slice(6).trim();
+              } else if (line.startsWith("data:")) {
+                dataStr = line.slice(5).trim();
+              }
+            }
+
+            if (dataStr) {
+              try {
+                const payload = JSON.parse(dataStr);
+                if (eventType === "log" && payload.text) {
+                  con.innerText += payload.text;
+                  con.scrollTop = con.scrollHeight;
+                } else if (eventType === "start") {
+                  con.innerText += "[BẮT ĐẦU AGENT: " + payload.model + "]\n";
+                  con.scrollTop = con.scrollHeight;
+                } else if (eventType === "done") {
+                  con.innerText += "\n[HOÀN TẤT - Exit code: " + payload.code + "]\n";
+                  con.scrollTop = con.scrollHeight;
+                } else if (eventType === "error") {
+                  con.innerText += "\n[LỖI]: " + payload.message + "\n";
+                  con.scrollTop = con.scrollHeight;
+                }
+              } catch (parseErr) {
+                con.innerText += dataStr + "\n";
+                con.scrollTop = con.scrollHeight;
+              }
+            }
+          }
+        }
+      } catch (e) {
+        con.innerText += "\n[LỖI KẾT NỐI]: " + e.message + "\n";
+        con.scrollTop = con.scrollHeight;
+      } finally {
+        isPromptActive = false;
+        box.disabled = false;
+        btn.disabled = false;
+        txt.innerText = "Gửi";
+        if (btnAbort) btnAbort.classList.remove("visible");
+        if (statusTitle) statusTitle.innerText = "Terminal Output (Realtime)";
+        box.focus();
+      }
+    }
+
+    // =============================================================
+    // 10. POLLING LOOP & INITIALIZATION
+    // =============================================================
+    function startLoop() {
+      if (!loopId) { pullStatus(); loopId = setInterval(pullStatus, 3000); }
+    }
+    function stopLoop() {
+      if (loopId) { clearInterval(loopId); loopId = null; }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") startLoop();
+      else stopLoop();
+    });
+
+    loadRemoteConfig();
+    startLoop();
+  </script>
+  <script src="/mobile.js?v=22"></script>
+</body>
+</html>

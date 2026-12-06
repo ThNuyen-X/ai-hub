@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <title>AI Hub Quantum Cube</title>
+  <defs>
+    <linearGradient id="top" x1="14" y1="16" x2="106" y2="120" gradientUnits="userSpaceOnUse"><stop stop-color="#395A70"/><stop offset="1" stop-color="#162D42"/></linearGradient>
+    <linearGradient id="left" x1="14" y1="16" x2="106" y2="120" gradientUnits="userSpaceOnUse"><stop stop-color="#213F55"/><stop offset="1" stop-color="#0B1C2D"/></linearGradient>
+    <linearGradient id="right" x1="14" y1="16" x2="106" y2="120" gradientUnits="userSpaceOnUse"><stop stop-color="#17354F"/><stop offset="1" stop-color="#071423"/></linearGradient>
+    <linearGradient id="edge" x1="20" y1="16" x2="100" y2="120" gradientUnits="userSpaceOnUse"><stop stop-color="#B4FFF1"/><stop offset="1" stop-color="#159EDB"/></linearGradient>
+  </defs>
+  <path d="M14 42 60 16 106 42 60 69Z" fill="url(#top)"/>
+  <path d="m14 42 46 27v51L14 93Z" fill="url(#left)"/>
+  <path d="m60 69 46-27v51l-46 27Z" fill="url(#right)"/>
+  <g stroke="url(#edge)" stroke-width="4.5" stroke-linejoin="bevel">
+    <path d="M14 42 60 16 106 42V93L60 120 14 93V42Z"/>
+    <path d="m14 42 46 27 46-27M60 69v51"/>
+  </g>
+  <path d="M30 67V83L44 91M90 67V83L76 91" stroke="url(#edge)" stroke-width="3"/>
+  <path d="m60 32 19 11-19 11-19-11Z" fill="#A1FFF0"/>
+  <circle cx="112" cy="14" r="8" fill="#A1FFF0"/>
+</svg>

@@ -1,0 +1,261 @@
+/* Mobile-first responsive polish, glass bottom navigation & swipeable bottom sheets */
+html {
+  scroll-padding-bottom: 100px;
+}
+
+*, *::before, *::after {
+  min-width: 0;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input, select, .form-input, .form-select, .prompt-input-field {
+  font-size: 16px;
+  max-width: 100%;
+}
+
+/* Bottom Navigation Bar */
+.mobile-tabs {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 2200;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  padding: 6px max(8px, env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--nav-glass);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+}
+
+.mobile-tabs a {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  text-decoration: none;
+  padding: 7px 2px;
+  border-radius: 12px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-dim);
+  transition: color 0.16s ease, background 0.16s ease, transform 0.1s ease;
+}
+
+.mobile-tabs a:active {
+  transform: scale(0.94);
+}
+
+.mobile-tabs a .tab-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobile-tabs a svg {
+  width: 19px;
+  height: 19px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.mobile-tabs a .tab-dot {
+  position: absolute;
+  top: -2px;
+  right: -5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.mobile-tabs a .tab-dot.show {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.mobile-tabs a .tab-dot.online { background: var(--emerald); }
+.mobile-tabs a .tab-dot.warn { background: var(--amber); }
+
+.mobile-tabs a[aria-current="page"] {
+  color: var(--text-main);
+  background: var(--card-inner);
+}
+
+.mobile-tabs a[aria-current="page"] svg {
+  stroke-width: 2.15;
+}
+
+/* Desktop Floating Dock */
+@media (min-width: 680px) {
+  body {
+    padding-top: 24px;
+    padding-bottom: 106px;
+  }
+
+  .mobile-tabs {
+    left: 50%;
+    right: auto;
+    bottom: 14px;
+    transform: translateX(-50%);
+    width: min(540px, calc(100vw - 32px));
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    padding: 6px;
+    box-shadow: var(--shadow-float);
+  }
+}
+
+/* Mobile Layout & Swipeable Bottom Sheets */
+@media (max-width: 640px) {
+  body {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .section-card {
+    padding: 15px 14px;
+  }
+
+  .uptime-hero-box {
+    flex-wrap: wrap;
+  }
+
+  .form-row {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .form-row .form-select,
+  .form-row .form-input {
+    max-width: 100%;
+  }
+
+  .prompt-box-row {
+    flex-wrap: wrap;
+  }
+
+  .prompt-input-field {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .btn-submit-prompt,
+  .btn-abort-prompt {
+    flex: 1;
+  }
+
+  /* Native Mobile Bottom Sheet */
+  .modal-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal-dialog {
+    max-width: 100%;
+    max-height: 86dvh;
+    border-radius: 24px 24px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    transform: translateY(100%);
+  }
+
+  .modal-overlay.open .modal-dialog {
+    transform: translateY(0);
+  }
+
+  .sheet-handle-zone {
+    display: block;
+  }
+
+  .modal-header {
+    padding-top: 8px;
+  }
+
+  .modal-list {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .confirm-dialog {
+    max-width: 100%;
+    padding: 4px 20px calc(20px + env(safe-area-inset-bottom));
+  }
+
+  .confirm-top {
+    margin-top: 8px;
+  }
+}
+
+@media (max-width: 375px) {
+  .quick-power-grid {
+    gap: 6px;
+  }
+
+  .quick-tile {
+    min-height: 76px;
+    padding: 10px 4px;
+  }
+
+  .quick-tile-label {
+    font-size: 11px;
+  }
+
+  .quick-timer-chips {
+    gap: 6px;
+  }
+
+  .mini-chip {
+    font-size: 12px;
+  }
+
+  .status-metrics {
+    gap: 6px;
+  }
+
+  .stat-pill {
+    padding: 9px 8px 8px;
+  }
+
+  .stat-val {
+    font-size: 12.5px;
+  }
+
+  .chip-grid {
+    gap: 6px;
+  }
+
+  .grid-2-col {
+    gap: 8px;
+  }
+
+  .hw-btn {
+    padding: 13px 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

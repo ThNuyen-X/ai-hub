@@ -94,7 +94,8 @@ function buildSystemInstruction(cwd, model = "") {
     );
   }
   if (cwd) {
-    const wsHints = readCachedTextFile(path.join(cwd, ".goosehints"), 1500);
+    // Goose also loads .goosehints natively into Project Hints; keep a compact excerpt here to avoid duplicating tokens.
+    const wsHints = readCachedTextFile(path.join(cwd, ".goosehints"), 650);
     if (wsHints) {
       parts.push("[WORKSPACE HINTS (.goosehints)]:\n" + wsHints);
     }
@@ -103,7 +104,7 @@ function buildSystemInstruction(cwd, model = "") {
       parts.push(wsEnvInstruction);
     }
   }
-  const lessons = readCachedTextFile(LESSONS_FILE, 2200);
+  const lessons = readCachedTextFile(LESSONS_FILE, 1200);
   if (lessons) {
     parts.push("[BÀI HỌC THỰC CHIẾN CHUNG (D:\\ai-hub\\lessons.md)]:\n" + lessons);
   }

@@ -15,7 +15,7 @@ const { createRuntime: createTerminalRuntime, available: terminalAvailable, TERM
 const terminalRuntime = createTerminalRuntime({ resolveSession: id => getRunningSession(id, true) });
 const { findLogPaths, readCommandLog } = require('./terminal-log.cjs');
 const { readHistoryPage, historyOutput } = require("./session-history.cjs");
-const { resolveScratchRoot, createTurnScratch, cleanupTurnScratch, sweepStaleScratch, scratchInstruction } = require('./session-scratch.cjs');
+const { resolveScratchRoot, createTurnScratch, cleanupTurnScratch, sweepStaleScratch, scratchInstruction, scratchPolicyInstruction } = require('./session-scratch.cjs');
 
 function cleanupScratchWithRetry(scratch) {
   if (!scratch) return;
@@ -108,10 +108,21 @@ function staticGzip(filePath, ext, content, acceptEncoding) {
     return data;
   } catch { return null; }
 }
-// Personal-browser opt-in detector (accent-insensitive). Keep in sync with BROWSER_INSTRUCTION wording.
+// Browser opt-in detectors (accent-insensitive) so non-browser coding/chat sessions skip ~31-62 tool schemas & idle MCP proxies.
+function normalizeDetectorText(text) {
+  return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+}
 function wantsPersonalBrowser(text) {
-  const s = String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+  const s = normalizeDetectorText(text);
   return /chrome_devtools_personal|personal (chrome|browser)|(chrome|trinh duyet|browser) (ca nhan|cua (toi|minh|em|anh))/.test(s);
+}
+function wantsSsoBrowser(text) {
+  const s = normalizeDetectorText(text);
+  return /chrome_devtools_sso|chrome[- ]sso|\bsso\b|trinh duyet sso/.test(s);
+}
+function wantsBrowser(text) {
+  const s = normalizeDetectorText(text);
+  return /chrome_devtools|\bchrome\b|\bbrowser\b|trinh duyet|\bzalo\b|\bdevtools\b|\blighthouse\b|\bplaywright\b|\bselenium\b|trang web|\bwebpage\b|\bwebsite\b|mo trang|vao trang|truy cap|chup man hinh|chup trang|\bscreenshot\b|dang nhap|\blogin\b|\bclick\b|bam nut|dien form|kiem tra web|test web|xem web|kiem tra ui|xem ui|kiem tra giao dien|xem giao dien|\bf12\b|\btab\b.*(chrome|web|trinh duyet)|(chrome|web|trinh duyet).*\btab\b|https?:\/\/|localhost:\d+|127\.0\.0\.1:\d+/.test(s);
 }
 try {
   fs.mkdirSync(LOG_DIR, { recursive: true });
@@ -3366,15 +3377,29 @@ const server = http.createServer((req, res) => {
         env.AI_HUB_TERMINAL_URL = `http://${internalHost}:${localProxyAddr.port}`;
         env.AI_HUB_TERMINAL_TOKEN = terminalRuntime.register(sessionCtx, env);
       }
-      const browserEnabled = browserAvailable();
-      const systemInstruction = buildSystemInstruction(cwd, model) + scratchInstruction(scratch.dir) + coordinationInstruction(auxiliaryModel)
-        + (browserEnabled ? BROWSER_INSTRUCTION : "")
+      const hasBrowserBinary = browserAvailable();
+      const baseSystemInstruction = buildSystemInstruction(cwd, model) + scratchPolicyInstruction() + coordinationInstruction(auxiliaryModel)
         + (liveTerminalEnabled ? TERMINAL_INSTRUCTION : "");
 
       const launchGooseTurn = (turnPrompt, isAutoRetry = false) => {
       if (isAutoRetry) {
         try { fs.mkdirSync(scratch.dir, { recursive: true }); } catch {}
       }
+      const sessionsDbPath = path.join(process.env.APPDATA, "Block", "goose", "data", "sessions", "sessions.db");
+
+      // Browser MCP extensions are opt-in: attaching ~31-62 browser tools to every non-browser turn wastes ~6k-12k tokens and ~50 MB RAM.
+      // Resumed sessions that already attached a browser extension keep it automatically.
+      const savedBrowser = hasBrowserBinary && resume && hasSessionExtension(sessionsDbPath, sessionId, "chrome_devtools");
+      const savedPersonalBrowser = hasBrowserBinary && resume && hasSessionExtension(sessionsDbPath, sessionId, 'chrome_devtools_personal');
+      const ssoAvail = hasBrowserBinary && require('./browser-sso.cjs').ssoAvailable();
+      const savedSsoBrowser = ssoAvail && resume && hasSessionExtension(sessionsDbPath, sessionId, 'chrome_devtools_sso');
+
+      const personalBrowserEnabled = hasBrowserBinary && (savedPersonalBrowser || wantsPersonalBrowser(turnPrompt));
+      const ssoBrowserEnabled = ssoAvail && (savedSsoBrowser || wantsSsoBrowser(turnPrompt));
+      const browserEnabled = hasBrowserBinary && (savedBrowser || wantsBrowser(turnPrompt) || personalBrowserEnabled || ssoBrowserEnabled);
+
+      const systemInstruction = baseSystemInstruction + (browserEnabled ? BROWSER_INSTRUCTION : "");
+
       const args = [
         "run",
         "--provider", "openai",
@@ -3386,46 +3411,24 @@ const server = http.createServer((req, res) => {
       ];
 
       // Resumed sessions already restore saved extensions; do not add the same name twice.
-      const savedAuxiliary = auxiliaryModel && resume && hasSessionExtension(
-        path.join(process.env.APPDATA, "Block", "goose", "data", "sessions", "sessions.db"),
-        sessionId, "auxiliary_model"
-      );
+      const savedAuxiliary = auxiliaryModel && resume && hasSessionExtension(sessionsDbPath, sessionId, "auxiliary_model");
       if (auxiliaryModel && !savedAuxiliary) {
         args.push("--with-extension", `auxiliary_model:"${process.execPath}" "${path.join(__dirname, "auxiliary-model.cjs")}"`);
       }
 
-      const savedBrowser = browserEnabled && resume && hasSessionExtension(
-        path.join(process.env.APPDATA, "Block", "goose", "data", "sessions", "sessions.db"),
-        sessionId, "chrome_devtools"
-      );
       if (browserEnabled && !savedBrowser) {
         args.push("--with-extension", `chrome_devtools:"${process.execPath}" "${path.join(__dirname, "browser-mcp.cjs")}"`);
       }
 
-      const savedTerminal = liveTerminalEnabled && resume && hasSessionExtension(
-        path.join(process.env.APPDATA, "Block", "goose", "data", "sessions", "sessions.db"),
-        sessionId, "hub_terminal"
-      );
+      const savedTerminal = liveTerminalEnabled && resume && hasSessionExtension(sessionsDbPath, sessionId, "hub_terminal");
       if (liveTerminalEnabled && !savedTerminal) {
         args.push("--with-extension", `hub_terminal:"${process.execPath}" "${path.join(__dirname, "terminal-mcp.cjs")}"`);
       }
 
-      // Personal Chrome is opt-in: attaching it to every turn spawns an idle ~50 MB MCP proxy per session.
-      // Resumed sessions that already saved it keep it (goose restores saved extensions itself).
-      const savedPersonalBrowser = browserEnabled && resume && hasSessionExtension(
-        path.join(process.env.APPDATA, 'Block', 'goose', 'data', 'sessions', 'sessions.db'),
-        sessionId, 'chrome_devtools_personal'
-      );
-      const personalBrowserEnabled = browserEnabled && (savedPersonalBrowser || wantsPersonalBrowser(turnPrompt));
       if (personalBrowserEnabled && !savedPersonalBrowser) {
         args.push('--with-extension', `chrome_devtools_personal:"${process.execPath}" "${path.join(__dirname, 'browser-personal.cjs')}"`);
       }
 
-      const ssoBrowserEnabled = browserEnabled && require('./browser-sso.cjs').ssoAvailable();
-      const savedSsoBrowser = ssoBrowserEnabled && resume && hasSessionExtension(
-        path.join(process.env.APPDATA, 'Block', 'goose', 'data', 'sessions', 'sessions.db'),
-        sessionId, 'chrome_devtools_sso'
-      );
       if (ssoBrowserEnabled && !savedSsoBrowser) {
         args.push('--with-extension', `chrome_devtools_sso:"${process.execPath}" "${path.join(__dirname, 'browser-sso.cjs')}"`);
       }

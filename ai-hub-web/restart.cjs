@@ -12,7 +12,9 @@ if (process.argv.includes('--worker')) {
   setTimeout(() => {
     const child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
       path.join(__dirname, 'restart-web.ps1'), '-Port', String(port), '-SourcePort', String(sourcePort)], {
-      stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true
+      // SourcePort is passed explicitly; strip the env hint so the replacement server does not inherit it.
+      stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true,
+      env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'AI_HUB_RESTART_FROM_PORT'))
     });
     console.log(new Date().toISOString() + ' Restart PowerShell worker started.');
     child.once('error', error => { console.error('Restart worker failed: ' + error.message); process.exitCode = 1; });

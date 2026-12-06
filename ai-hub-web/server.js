@@ -2,6 +2,9 @@
 // AI AGENT HUB - PRO SERVER (MINIMALIST & FAST)
 // ========================================================
 const http = require("node:http");
+// One-shot port-migration hint for restart.cjs; never let it leak into this server's children
+// (goose sessions), otherwise a later restart targets a stale port and fails with "fetch failed".
+delete process.env.AI_HUB_RESTART_FROM_PORT;
 const { MAX_SESSION_QUEUE, createSessionQueue } = require("./session-queue.cjs");
 const sessionQueue = createSessionQueue({
   persistPath: (process.env.LOCALAPPDATA || process.env.USERPROFILE)

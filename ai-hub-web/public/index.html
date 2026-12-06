@@ -2935,6 +2935,10 @@
               <span>Đính kèm</span>
             </button>
 
+            <select id="agentEngineSelect" hidden aria-label="Chọn Agent Engine" title="Agent Engine"
+                    class="h-7 sm:h-8 px-1.5 sm:px-2 rounded-lg sm:rounded-xl border text-[11px] font-semibold focus:outline-none shrink-0"
+                    style="border-color: var(--border); color: var(--text-main); background: var(--bg-card); max-width: 155px;"></select>
+
             <span id="currentSessionFolderTag" hidden></span>
 
             <span id="charCount" class="text-[10px] hidden sm:inline" style="color: var(--text-sub);">
@@ -16143,6 +16147,7 @@
               resume: true,
               queueWhenBusy: true,
               model,
+              engine: (typeof getSelectedAgentEngine === 'function' ? getSelectedAgentEngine() : ''),
               auxiliaryModel: queuedAuxiliaryModel,
               streamMode: 'eventsource'
             })
@@ -16249,6 +16254,7 @@
             resume: !!currentSessionId,
             rewindLastTurn: !!opts.rewindLastTurn,
             model: turnModel,
+            engine: (typeof getSelectedAgentEngine === 'function' ? getSelectedAgentEngine() : ''),
             auxiliaryModel: turnAuxiliaryModel,
             streamMode: 'eventsource'
           })
@@ -17181,5 +17187,41 @@
   <script src="/sound-settings.js"></script>
   <script src="/zalo-source.js"></script>
   <script src="/live-terminal.js"></script>
+  <script>
+    (function initAgentEngineSelector() {
+      const STORAGE_KEY = 'aiHubAgentEngine';
+      window.getSelectedAgentEngine = function () {
+        const el = document.getElementById('agentEngineSelect');
+        if (el && !el.hidden && el.value) return el.value;
+        try { return localStorage.getItem(STORAGE_KEY) || ''; } catch { return ''; }
+      };
+      async function loadAgentEngines() {
+        const el = document.getElementById('agentEngineSelect');
+        if (!el) return;
+        try {
+          const res = await fetch('/api/engines');
+          if (!res.ok) return;
+          const data = await res.json();
+          const available = (data.engines || []).filter(e => e && e.available);
+          if (available.length < 2) { el.hidden = true; return; }
+          let saved = '';
+          try { saved = localStorage.getItem(STORAGE_KEY) || ''; } catch {}
+          const validIds = new Set(available.map(e => e.id));
+          const initial = validIds.has(saved) ? saved : (data.defaultEngine || available[0].id);
+          el.textContent = '';
+          for (const eng of available) {
+            const opt = document.createElement('option');
+            opt.value = eng.id;
+            opt.textContent = eng.label;
+            el.appendChild(opt);
+          }
+          el.value = initial;
+          el.hidden = false;
+          el.onchange = () => { try { localStorage.setItem(STORAGE_KEY, el.value); } catch {} };
+        } catch {}
+      }
+      loadAgentEngines();
+    })();
+  </script>
 </body>
 </html>

@@ -1,0 +1,409 @@
+"use strict";
+
+const { EventEmitter } = require("node:events");
+const { PassThrough } = require("node:stream");
+const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+const net = require("node:net");
+
+const ENGINE_ID = "opencode-server";
+
+function resolveOpencodeBinary(customPath) {
+  if (customPath && fs.existsSync(customPath)) return customPath;
+  if (process.env.OPENCODE_PATH && fs.existsSync(process.env.OPENCODE_PATH)) {
+    return process.env.OPENCODE_PATH;
+  }
+  if (process.platform === "win32") {
+    const appData = process.env.APPDATA || "";
+    const candidates = [
+      path.join(appData, "npm", "node_modules", "opencode-ai", "bin", "opencode.exe"),
+      path.join(appData, "npm", "node_modules", "opencode-ai", "node_modules", "opencode-windows-x64", "bin", "opencode.exe"),
+      path.join(appData, "npm", "opencode.cmd")
+    ];
+    for (const c of candidates) {
+      if (c && fs.existsSync(c)) return c;
+    }
+    return null;
+  }
+  return "opencode";
+}
+
+function findFreePort(preferredPort = 4096) {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.once("error", () => {
+      const fallback = net.createServer();
+      fallback.unref();
+      fallback.once("error", reject);
+      fallback.listen(0, "127.0.0.1", () => {
+        const addr = fallback.address();
+        fallback.close(() => resolve(addr.port));
+      });
+    });
+    srv.listen(preferredPort, "127.0.0.1", () => {
+      const addr = srv.address();
+      srv.close(() => resolve(addr.port));
+    });
+  });
+}
+
+function buildOpencodeConfig({ baseURL, apiKey, models = [], enableLsp = false } = {}) {
+  const modelMap = {};
+  for (const m of models) {
+    const id = String(m || "").trim();
+    if (id) modelMap[id] = { name: id };
+  }
+  return {
+    "$schema": "https://opencode.ai/config.json",
+    "lsp": enableLsp ? {} : false,
+    "provider": {
+      "aihub": {
+        "npm": "@ai-sdk/openai-compatible",
+        "name": "AI Hub 9Router",
+        "options": {
+          "baseURL": String(baseURL || "http://127.0.0.1:20128/v1").replace(/\/$/, ""),
+          "apiKey": String(apiKey || "dummy")
+        },
+        "models": modelMap
+      }
+    }
+  };
+}
+
+function mapOpencodeEventToGooseLines(ev, state) {
+  if (!ev || typeof ev !== "object") return [];
+  const type = ev.type;
+  const props = ev.properties || {};
+  const lines = [];
+
+  if (type === "message.part.updated" && props.part) {
+    const part = props.part;
+    if (part.id && part.type) {
+      state.partTypes.set(part.id, part.type);
+    }
+    if (part.type === "tool") {
+      const callId = String(part.callID || part.id || ("tool_" + Date.now()));
+      const toolName = String(part.tool || "tool");
+      const st = part.state || {};
+      const status = String(st.status || "").toLowerCase();
+      if (!state.seenToolRequests.has(callId) && (status === "pending" || status === "running" || status === "completed" || status === "error")) {
+        state.seenToolRequests.add(callId);
+        lines.push(JSON.stringify({
+          type: "message",
+          message: {
+            role: "assistant",
+            content: [{
+              type: "toolRequest",
+              id: callId,
+              toolCall: {
+                status: "success",
+                value: {
+                  name: toolName,
+                  arguments: (st.input && typeof st.input === "object") ? st.input : {}
+                }
+              }
+            }]
+          }
+        }));
+      }
+      if (!state.seenToolResponses.has(callId) && (status === "completed" || status === "error")) {
+        state.seenToolResponses.add(callId);
+        const isErr = status === "error";
+        const text = isErr
+          ? String(st.error || "Tool error")
+          : (typeof st.output === "string" ? st.output : JSON.stringify(st.output ?? ""));
+        lines.push(JSON.stringify({
+          type: "message",
+          message: {
+            role: "user",
+            content: [{
+              type: "toolResponse",
+              id: callId,
+              toolResult: {
+                status: isErr ? "error" : "success",
+                value: { content: [{ type: "text", text }] },
+                ...(isErr ? { error: text } : {})
+              }
+            }]
+          }
+        }));
+      }
+    }
+    return lines;
+  }
+
+  if (type === "message.part.delta" && props.delta) {
+    const partType = state.partTypes.get(props.partID) || props.field || "text";
+    if (partType === "reasoning" || props.field === "reasoning") {
+      lines.push(JSON.stringify({
+        type: "message",
+        message: { role: "assistant", content: [{ type: "thinking", thinking: String(props.delta) }] }
+      }));
+    } else if (partType === "text" || props.field === "text") {
+      lines.push(JSON.stringify({
+        type: "message",
+        message: { role: "assistant", content: [{ type: "text", text: String(props.delta) }] }
+      }));
+    }
+    return lines;
+  }
+
+  return lines;
+}
+
+function createOpencodeEngine({
+  binaryPath,
+  getModels = () => [],
+  getLlmConfig = () => ({ baseURL: "http://127.0.0.1:20128/v1", apiKey: "dummy" }),
+  preferredPort = Number(process.env.AI_HUB_OPENCODE_PORT || 4096),
+  enableLsp = process.env.AI_HUB_OPENCODE_LSP === "1",
+  spawnImpl = spawn
+} = {}) {
+  const resolvedBin = resolveOpencodeBinary(binaryPath);
+  let daemonProc = null;
+  let daemonPort = null;
+  let startPromise = null;
+  const sessionIdMap = new Map(); // aiHubSessionId -> opencodeSessionId
+
+  async function waitForHealth(port, timeoutMs = 15000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/global/health`);
+        if (res.ok) return true;
+      } catch {}
+      await new Promise(r => setTimeout(r, 250));
+    }
+    throw new Error(`opencode serve did not become ready on port ${port}`);
+  }
+
+  async function ensureDaemon(extraModel, turnEnv) {
+    if (daemonProc && !daemonProc.killed && daemonProc.exitCode === null && daemonPort) {
+      return daemonPort;
+    }
+    if (startPromise) return startPromise;
+    startPromise = (async () => {
+      try {
+        if (!resolvedBin) throw new Error("opencode binary not found");
+        daemonPort = await findFreePort(preferredPort);
+        const llmCfg = getLlmConfig(turnEnv) || {};
+        const models = [...new Set([...(getModels() || []), extraModel].filter(Boolean))];
+        const cfg = buildOpencodeConfig({
+          baseURL: turnEnv?.OPENAI_BASE_URL || llmCfg.baseURL,
+          apiKey: turnEnv?.OPENAI_API_KEY || llmCfg.apiKey,
+          models,
+          enableLsp
+        });
+        const useShell = process.platform === "win32" && /\.cmd$/i.test(resolvedBin);
+        daemonProc = spawnImpl(
+          resolvedBin,
+          ["serve", "--hostname", "127.0.0.1", "--port", String(daemonPort)],
+          {
+            env: {
+              ...process.env,
+              OPENCODE_CONFIG_CONTENT: JSON.stringify(cfg)
+            },
+            windowsHide: true,
+            shell: useShell,
+            stdio: ["ignore", "pipe", "pipe"]
+          }
+        );
+        daemonProc.on("exit", () => {
+          daemonProc = null;
+          daemonPort = null;
+        });
+        await waitForHealth(daemonPort);
+        return daemonPort;
+      } finally {
+        startPromise = null;
+      }
+    })();
+    return startPromise;
+  }
+
+  function shutdown() {
+    if (daemonProc && !daemonProc.killed) {
+      try { daemonProc.kill(); } catch {}
+      daemonProc = null;
+      daemonPort = null;
+    }
+  }
+
+  process.once("exit", shutdown);
+
+  function startTurn({ cwd, env, sessionId, model, prompt, resume } = {}) {
+    const handle = new EventEmitter();
+    const stdout = new PassThrough();
+    const stderr = new PassThrough();
+    handle.engine = ENGINE_ID;
+    handle.pid = daemonProc?.pid || 0;
+    handle.stdout = stdout;
+    handle.stderr = stderr;
+
+    let finished = false;
+    let cancelled = false;
+    let ocSessionId = null;
+    let activePort = null;
+    const sseAbort = new AbortController();
+    const msgAbort = new AbortController();
+
+    const finish = (code = 0) => {
+      if (finished) return;
+      finished = true;
+      try { sseAbort.abort(); } catch {}
+      stdout.end();
+      stderr.end();
+      handle.emit("close", code);
+    };
+
+    const cancelTurn = () => {
+      if (finished || cancelled) return;
+      cancelled = true;
+      try { msgAbort.abort(); } catch {}
+      if (ocSessionId && activePort) {
+        const dirQ = cwd ? `?directory=${encodeURIComponent(cwd)}` : "";
+        fetch(`http://127.0.0.1:${activePort}/session/${ocSessionId}/abort${dirQ}`, { method: "POST" }).catch(() => {});
+      }
+      finish(1);
+    };
+
+    handle.stopTurn = cancelTurn;
+    handle.kill = cancelTurn;
+
+    (async () => {
+      try {
+        activePort = await ensureDaemon(model, env);
+        handle.pid = daemonProc?.pid || 0;
+        if (cancelled) return;
+
+        const dirQ = cwd ? `?directory=${encodeURIComponent(cwd)}` : "";
+        const base = `http://127.0.0.1:${activePort}`;
+
+        // Reuse mapped OpenCode session on resume when available.
+        if (resume && sessionId && sessionIdMap.has(sessionId)) {
+          ocSessionId = sessionIdMap.get(sessionId);
+        }
+        if (!ocSessionId) {
+          const sRes = await fetch(`${base}/session${dirQ}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ title: String(sessionId || "ai-hub-session") })
+          });
+          if (!sRes.ok) throw new Error(`OpenCode create session failed (${sRes.status}): ${await sRes.text()}`);
+          const sJson = await sRes.json();
+          ocSessionId = sJson?.id;
+          if (!ocSessionId) throw new Error("OpenCode did not return session id");
+          if (sessionId) sessionIdMap.set(sessionId, ocSessionId);
+        }
+        if (cancelled) return;
+
+        const state = {
+          partTypes: new Map(),
+          seenToolRequests: new Set(),
+          seenToolResponses: new Set()
+        };
+
+        // Open per-turn SSE listener filtered to ocSessionId.
+        const sseReady = new Promise(resolve => {
+          const timer = setTimeout(resolve, 600);
+          fetch(`${base}/event${dirQ}`, {
+            headers: { Accept: "text/event-stream" },
+            signal: sseAbort.signal
+          }).then(async res => {
+            clearTimeout(timer);
+            resolve();
+            if (!res.ok || !res.body) return;
+            const reader = res.body.getReader();
+            const dec = new TextDecoder();
+            let buf = "";
+            while (!finished) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              buf += dec.decode(value, { stream: true });
+              const lines = buf.split(/\r?\n/);
+              buf = lines.pop() || "";
+              for (const line of lines) {
+                if (!line.startsWith("data:")) continue;
+                const raw = line.slice(5).trim();
+                if (!raw) continue;
+                try {
+                  const ev = JSON.parse(raw);
+                  const evSid = ev?.properties?.sessionID || ev?.properties?.part?.sessionID || ev?.properties?.info?.sessionID;
+                  if (evSid && evSid !== ocSessionId) continue;
+                  const mapped = mapOpencodeEventToGooseLines(ev, state);
+                  for (const outLine of mapped) stdout.write(outLine + "\n");
+                } catch {}
+              }
+            }
+          }).catch(() => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+
+        await sseReady;
+        if (cancelled) return;
+
+        const mRes = await fetch(`${base}/session/${ocSessionId}/message${dirQ}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: msgAbort.signal,
+          body: JSON.stringify({
+            model: { providerID: "aihub", modelID: String(model || "ag/gemini-4-neon-medium") },
+            parts: [{ type: "text", text: String(prompt || "") }]
+          })
+        });
+        if (!mRes.ok) {
+          throw new Error(`OpenCode message failed (${mRes.status}): ${await mRes.text()}`);
+        }
+        const mJson = await mRes.json().catch(() => ({}));
+        const totalTokens = mJson?.info?.tokens?.total ?? null;
+        if (!finished) {
+          stdout.write(JSON.stringify({
+            type: "complete",
+            total_tokens: totalTokens,
+            session_id: ocSessionId
+          }) + "\n");
+          finish(0);
+        }
+      } catch (err) {
+        if (!finished && !cancelled) {
+          stderr.write(String(err?.message || err) + "\n");
+          finish(1);
+        }
+      }
+    })();
+
+    return handle;
+  }
+
+  return {
+    id: ENGINE_ID,
+    label: "OpenCode (Client-Server)",
+    mode: "client-server",
+    isAvailable() {
+      return Boolean(resolvedBin);
+    },
+    startTurn,
+    stopTurn(handle) {
+      if (handle && typeof handle.stopTurn === "function") handle.stopTurn();
+    },
+    shutdown,
+    _getStatus: () => ({
+      running: Boolean(daemonProc && !daemonProc.killed),
+      port: daemonPort,
+      enableLsp,
+      mappedSessions: sessionIdMap.size
+    })
+  };
+}
+
+module.exports = {
+  ENGINE_ID,
+  resolveOpencodeBinary,
+  buildOpencodeConfig,
+  mapOpencodeEventToGooseLines,
+  createOpencodeEngine
+};

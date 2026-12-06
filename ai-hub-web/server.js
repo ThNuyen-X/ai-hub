@@ -158,6 +158,18 @@ const handoffInFlight = new Set();
 
 const GOOSE_PATH = process.env.GOOSE_PATH ||
   path.join(process.env.USERPROFILE || process.env.HOME || process.cwd(), ".local", "bin", "goose.exe");
+const { createEngineRegistry, stopTurnHandle } = require("./agent-engine.cjs");
+const { createGooseAcpEngine } = require("./goose-acp-engine.cjs");
+const { createOpencodeEngine } = require("./opencode-engine.cjs");
+const agentEngines = createEngineRegistry({ goosePath: GOOSE_PATH, spawnImpl: spawn, execSyncImpl: execSync });
+agentEngines.register(createGooseAcpEngine({ goosePath: GOOSE_PATH }));
+agentEngines.register(createOpencodeEngine({
+  getModels: () => AVAILABLE_MODELS,
+  getLlmConfig: () => ({
+    baseURL: `http://${NINE_ROUTER_IP}:${NINE_ROUTER_PORT}/v1`,
+    apiKey: NINE_ROUTER_KEY || "dummy"
+  })
+}));
 const WORKSPACES_FILE = path.join(__dirname, "workspaces.json");
 
 if (!NINE_ROUTER_KEY) {
@@ -728,7 +740,7 @@ function deleteSession(sessionId) {
     if (runningCtx) {
       runningCtx.isFinished = true;
       if (runningCtx.retryTimer) { clearTimeout(runningCtx.retryTimer); runningCtx.retryTimer = null; }
-      try { if (runningCtx.process?.pid) process.kill(runningCtx.process.pid); } catch {}
+      stopTurnHandle(runningCtx.process);
       for (const c of runningCtx.clients) {
         try { c.end(); } catch {}
       }
@@ -782,15 +794,7 @@ function truncateLastUserTurn(sessionId, newTitlePrompt = "") {
     const resolvedRunningId = runningCtx?.resolvedDbId || runningCtx?.info?.sessionId || null;
     if (runningCtx) {
       if (runningCtx.retryTimer) { clearTimeout(runningCtx.retryTimer); runningCtx.retryTimer = null; }
-      try {
-        if (runningCtx.process?.pid) {
-          if (process.platform === "win32") {
-            try { execSync(`taskkill /pid ${runningCtx.process.pid} /f /t`, { windowsHide: true }); } catch {}
-          } else {
-            process.kill(runningCtx.process.pid);
-          }
-        }
-      } catch {}
+      stopTurnHandle(runningCtx.process);
       runningCtx.isFinished = true;
       for (const c of runningCtx.clients) {
         try { c.end(); } catch {}
@@ -1605,6 +1609,15 @@ const server = http.createServer((req, res) => {
   if (req.method === "GET" && pathname === "/api/info") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify(getSystemInfo()));
+    return;
+  }
+
+  if (req.method === "GET" && pathname === "/api/engines") {
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({
+      defaultEngine: agentEngines.getDefaultId(),
+      engines: agentEngines.list()
+    }));
     return;
   }
 
@@ -2923,15 +2936,7 @@ const server = http.createServer((req, res) => {
     if (!targetCtx) return null;
     targetCtx.stoppedByUser = true;
     if (targetCtx.retryTimer) { clearTimeout(targetCtx.retryTimer); targetCtx.retryTimer = null; }
-    try {
-      if (targetCtx.process?.pid) {
-        if (process.platform === 'win32') {
-          try { execSync(`taskkill /pid ${targetCtx.process.pid} /f /t`, { windowsHide: true }); } catch {}
-        } else {
-          process.kill(targetCtx.process.pid);
-        }
-      }
-    } catch {}
+    stopTurnHandle(targetCtx.process);
     try {
       const stored = findStoredSession(targetCtx.info?.sessionId || targetCtx.sessionId);
       if (stored) {
@@ -3439,12 +3444,30 @@ const server = http.createServer((req, res) => {
         args.push("--name", sessionId);
       }
 
+      const activeEngine = agentEngines.resolve(data.engine);
       const retryCountLog = (sessionCtx.transientRetryCount || 0) + (sessionCtx.thinkingOnlyRetryCount || 0);
       ensureGooseModelCatalogVisionAliases([...AVAILABLE_MODELS, model]);
-      console.log(`[SPAWN] goose model=${model} session=${sessionId} resume=${resume}${isAutoRetry ? " autoRetry=" + retryCountLog : ""}`);
-      const child = spawn(GOOSE_PATH, args, { cwd, env, windowsHide: true });
+      console.log(`[SPAWN] engine=${activeEngine.id} model=${model} session=${sessionId} resume=${resume}${isAutoRetry ? " autoRetry=" + retryCountLog : ""}`);
+      const acpMcpServers = [];
+      if (auxiliaryModel) acpMcpServers.push({ name: "auxiliary_model", command: process.execPath, args: [path.join(__dirname, "auxiliary-model.cjs")], env: [] });
+      if (browserEnabled) acpMcpServers.push({ name: "chrome_devtools", command: process.execPath, args: [path.join(__dirname, "browser-mcp.cjs")], env: [] });
+      if (liveTerminalEnabled) acpMcpServers.push({ name: "hub_terminal", command: process.execPath, args: [path.join(__dirname, "terminal-mcp.cjs")], env: [] });
+      if (personalBrowserEnabled) acpMcpServers.push({ name: "chrome_devtools_personal", command: process.execPath, args: [path.join(__dirname, "browser-personal.cjs")], env: [] });
+      if (ssoBrowserEnabled) acpMcpServers.push({ name: "chrome_devtools_sso", command: process.execPath, args: [path.join(__dirname, "browser-sso.cjs")], env: [] });
+      const child = activeEngine.startTurn({
+        args,
+        cwd,
+        env,
+        sessionId,
+        model,
+        prompt: turnPrompt,
+        resume,
+        systemInstruction,
+        mcpServers: acpMcpServers
+      });
       sessionCtx.process = child;
       sessionCtx.info.pid = child.pid;
+      sessionCtx.info.engine = activeEngine.id;
       activeProcess = child;
 
       if (!isAutoRetry) {
@@ -3483,9 +3506,9 @@ const server = http.createServer((req, res) => {
         if (idle >= STALL_KILL_MS) {
           clearInterval(stallTimer);
           sessionCtx.stallKilled = true;
-          console.error(`[STALL KILL] session ${sessionId} idle ${Math.round(idle / 1000)}s, killing PID ${child.pid}`);
+          console.error(`[STALL KILL] session ${sessionId} idle ${Math.round(idle / 1000)}s, stopping engine=${child.engine || "goose-cli"} PID ${child.pid}`);
           broadcastToSession(sessionCtx, "error", { error: `Model/stream không phản hồi sau ${Math.round(idle / 60000)} phút nên phiên đã bị dừng tự động. Hãy gửi "tiếp tục" để chạy lại từ ngữ cảnh đã lưu.` });
-          try { spawn("taskkill", ["/pid", String(child.pid), "/f", "/t"], { windowsHide: true, stdio: "ignore" }); } catch { try { child.kill(); } catch {} }
+          stopTurnHandle(child, { asyncKill: true });
         } else if (idle >= STALL_WARN_MS && !stallWarned) {
           stallWarned = true;
           broadcastToSession(sessionCtx, "stderr", { text: `[WATCHDOG] Chưa có phản hồi từ model ${Math.round(idle / 1000)}s (có thể API chậm/stream treo). Sẽ tự dừng sau ${Math.round(STALL_KILL_MS / 60000)} phút nếu vẫn im lặng.` });

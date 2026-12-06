@@ -2923,21 +2923,34 @@
         <div class="px-2 sm:px-3.5 pb-2 pt-1.5 flex items-center justify-between border-t gap-1 sm:gap-2 select-none"
              style="border-color: var(--border-subtle);">
           
-          <!-- Left: Status, Folder, Char Count -->
-          <div class="flex items-center space-x-1 sm:space-x-1.5 text-[11px] shrink-0 min-w-0">
+          <!-- Left: Attach, Engine Combobox, Folder, Char Count -->
+          <div class="flex items-center gap-1 sm:gap-1.5 text-[11px] min-w-0 flex-1">
             <button id="btnZaloSource" type="button" onclick="openZaloSource()"
                     title="Đính kèm tệp (Máy chủ PC, Tải lên từ thiết bị/điện thoại, Zalo My Documents, hoặc Ctrl+V)" aria-label="Đính kèm tệp hoặc Zalo"
-                    class="h-7 sm:h-8 px-2.5 sm:px-3 rounded-lg sm:rounded-xl border text-xs font-semibold flex items-center gap-1.5 ease-spring hover:bg-[var(--bg-hover)] active:scale-95 shrink-0"
+                    class="h-7 sm:h-8 px-2 sm:px-3 rounded-lg sm:rounded-xl border text-xs font-semibold flex items-center gap-1.5 ease-spring hover:bg-[var(--bg-hover)] active:scale-95 shrink-0"
                     style="border-color: var(--border); color: var(--accent-text); background: var(--bg-card);">
               <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
               </svg>
-              <span>Đính kèm</span>
+              <span class="hidden min-[380px]:inline">Đính kèm</span>
             </button>
 
-            <select id="agentEngineSelect" hidden aria-label="Chọn Agent Engine" title="Agent Engine"
-                    class="h-7 sm:h-8 px-1.5 sm:px-2 rounded-lg sm:rounded-xl border text-[11px] font-semibold focus:outline-none shrink-0"
-                    style="border-color: var(--border); color: var(--text-main); background: var(--bg-card); max-width: 155px;"></select>
+            <div id="agentEnginePicker" class="relative min-w-0 shrink" hidden>
+              <button id="agentEngineBtn" type="button"
+                      aria-haspopup="listbox" aria-expanded="false" aria-label="Chọn Agent Engine"
+                      title="Chọn Agent Engine"
+                      class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg sm:rounded-xl border text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 ease-spring hover:bg-[var(--bg-hover)] active:scale-95 max-w-[118px] min-[420px]:max-w-[148px] sm:max-w-[185px] min-w-0"
+                      style="border-color: var(--border); color: var(--text-main); background: var(--bg-card);">
+                <span id="agentEngineDot" class="w-1.5 h-1.5 rounded-full shrink-0 bg-emerald-500"></span>
+                <span id="agentEngineLabel" class="truncate">Engine</span>
+                <svg id="agentEngineChevron" class="w-3 h-3 shrink-0 opacity-70 transition-transform duration-150" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+              <div id="agentEngineMenu" role="listbox" aria-label="Danh sách Agent Engine" hidden
+                   class="absolute bottom-full left-0 mb-1.5 z-50 w-60 max-w-[calc(100vw-2rem)] rounded-xl border shadow-xl p-1.5 space-y-0.5"
+                   style="background: var(--bg-card); border-color: var(--border);"></div>
+            </div>
 
             <span id="currentSessionFolderTag" hidden></span>
 
@@ -17190,34 +17203,145 @@
   <script>
     (function initAgentEngineSelector() {
       const STORAGE_KEY = 'aiHubAgentEngine';
+      const ENGINE_META = {
+        'goose-cli': { short: 'Goose CLI', badge: 'CLI', desc: 'Ổn định, tương thích 100% phiên cũ' },
+        'goose-acp': { short: 'Goose ACP', badge: 'C-S', desc: '1 daemon chung, siêu nhẹ token & RAM' },
+        'opencode-server': { short: 'OpenCode', badge: 'C-S', desc: 'Tối ưu code, Chrome/MCP tự bật tắt' }
+      };
+      let availableEngines = [];
+      let selectedEngineId = '';
+
       window.getSelectedAgentEngine = function () {
-        const el = document.getElementById('agentEngineSelect');
-        if (el && !el.hidden && el.value) return el.value;
+        if (selectedEngineId) return selectedEngineId;
         try { return localStorage.getItem(STORAGE_KEY) || ''; } catch { return ''; }
       };
+
+      function getEls() {
+        return {
+          picker: document.getElementById('agentEnginePicker'),
+          btn: document.getElementById('agentEngineBtn'),
+          dot: document.getElementById('agentEngineDot'),
+          label: document.getElementById('agentEngineLabel'),
+          chevron: document.getElementById('agentEngineChevron'),
+          menu: document.getElementById('agentEngineMenu')
+        };
+      }
+
+      function setMenuOpen(open) {
+        const { btn, chevron, menu } = getEls();
+        if (!btn || !menu) return;
+        menu.hidden = !open;
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (chevron) chevron.style.transform = open ? 'rotate(180deg)' : '';
+      }
+
+      function renderEnginePicker() {
+        const { picker, btn, dot, label, menu } = getEls();
+        if (!picker || !btn || !menu) return;
+        if (availableEngines.length < 2) {
+          picker.hidden = true;
+          return;
+        }
+        const current = availableEngines.find(e => e.id === selectedEngineId) || availableEngines[0];
+        selectedEngineId = current.id;
+        const meta = ENGINE_META[current.id] || { short: current.label, badge: current.mode === 'client-server' ? 'C-S' : 'CLI', desc: '' };
+        if (label) label.textContent = meta.short;
+        if (dot) {
+          dot.className = 'w-1.5 h-1.5 rounded-full shrink-0 ' + (current.mode === 'client-server' ? 'bg-emerald-500' : 'bg-amber-500');
+        }
+        btn.title = 'Agent Engine: ' + current.label;
+        menu.textContent = '';
+
+        for (const eng of availableEngines) {
+          const m = ENGINE_META[eng.id] || { short: eng.label, badge: eng.mode === 'client-server' ? 'C-S' : 'CLI', desc: '' };
+          const isSelected = eng.id === selectedEngineId;
+          const item = document.createElement('button');
+          item.type = 'button';
+          item.setAttribute('role', 'option');
+          item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+          item.className = 'w-full text-left px-2.5 py-2 rounded-lg flex items-start gap-2 transition-colors hover:bg-[var(--bg-hover)]';
+          if (isSelected) item.style.background = 'var(--bg-hover)';
+
+          const left = document.createElement('div');
+          left.className = 'min-w-0 flex-1';
+
+          const top = document.createElement('div');
+          top.className = 'flex items-center gap-1.5';
+
+          const titleEl = document.createElement('span');
+          titleEl.className = 'text-xs font-semibold truncate';
+          titleEl.style.color = 'var(--text-main)';
+          titleEl.textContent = m.short;
+
+          const badgeEl = document.createElement('span');
+          badgeEl.className = 'text-[9px] font-bold px-1.5 py-0.5 rounded-md uppercase tracking-wide shrink-0';
+          badgeEl.style.background = eng.mode === 'client-server' ? 'rgba(16,185,129,0.14)' : 'rgba(245,158,11,0.14)';
+          badgeEl.style.color = eng.mode === 'client-server' ? '#10b981' : '#d97706';
+          badgeEl.textContent = m.badge;
+
+          top.appendChild(titleEl);
+          top.appendChild(badgeEl);
+          left.appendChild(top);
+
+          if (m.desc) {
+            const descEl = document.createElement('div');
+            descEl.className = 'text-[10px] mt-0.5 leading-snug';
+            descEl.style.color = 'var(--text-sub)';
+            descEl.textContent = m.desc;
+            left.appendChild(descEl);
+          }
+
+          item.appendChild(left);
+
+          if (isSelected) {
+            const check = document.createElement('span');
+            check.className = 'text-xs font-bold shrink-0 mt-0.5';
+            check.style.color = 'var(--accent-text)';
+            check.textContent = '✓';
+            item.appendChild(check);
+          }
+
+          item.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            selectedEngineId = eng.id;
+            try { localStorage.setItem(STORAGE_KEY, eng.id); } catch {}
+            renderEnginePicker();
+            setMenuOpen(false);
+          });
+
+          menu.appendChild(item);
+        }
+        picker.hidden = false;
+      }
+
       async function loadAgentEngines() {
-        const el = document.getElementById('agentEngineSelect');
-        if (!el) return;
+        const { btn, picker, menu } = getEls();
+        if (!btn || !picker || !menu) return;
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          setMenuOpen(menu.hidden);
+        });
+        document.addEventListener('click', (ev) => {
+          if (!menu.hidden && !picker.contains(ev.target)) setMenuOpen(false);
+        });
+        document.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Escape' && !menu.hidden) {
+            setMenuOpen(false);
+            btn.focus();
+          }
+        });
+
         try {
           const res = await fetch('/api/engines');
           if (!res.ok) return;
           const data = await res.json();
-          const available = (data.engines || []).filter(e => e && e.available);
-          if (available.length < 2) { el.hidden = true; return; }
+          availableEngines = (data.engines || []).filter(e => e && e.available);
+          if (availableEngines.length < 2) { picker.hidden = true; return; }
           let saved = '';
           try { saved = localStorage.getItem(STORAGE_KEY) || ''; } catch {}
-          const validIds = new Set(available.map(e => e.id));
-          const initial = validIds.has(saved) ? saved : (data.defaultEngine || available[0].id);
-          el.textContent = '';
-          for (const eng of available) {
-            const opt = document.createElement('option');
-            opt.value = eng.id;
-            opt.textContent = eng.label;
-            el.appendChild(opt);
-          }
-          el.value = initial;
-          el.hidden = false;
-          el.onchange = () => { try { localStorage.setItem(STORAGE_KEY, el.value); } catch {} };
+          const validIds = new Set(availableEngines.map(e => e.id));
+          selectedEngineId = validIds.has(saved) ? saved : (data.defaultEngine || availableEngines[0].id);
+          renderEnginePicker();
         } catch {}
       }
       loadAgentEngines();

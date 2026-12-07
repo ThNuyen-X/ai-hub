@@ -101,7 +101,17 @@ try {
   assert.ok(serverJs.includes("require(\"./session-threads.cjs\")"));
   assert.ok(serverJs.includes('sessionThreads.mergeSessionsList'));
   assert.ok(serverJs.includes('getMergedSessionDetail'));
-  assert.ok(serverJs.includes('sessionThreads.linkHandoff'));
+  // Mid-session engine switching was removed: each session is locked to the engine that created it.
+  assert.ok(!serverJs.includes('sessionThreads.linkHandoff'), 'server must not create new cross-engine handoffs');
+  assert.ok(!serverJs.includes('buildCrossEngineHandoffContext'));
+  assert.ok(serverJs.includes('engineIdForStoredSession(storedSession)'), 'resumed sessions use their stored engine');
+  assert.ok(serverJs.includes("s.session_type IN ('user', 'acp')"), 'ACP sessions are listed in the sidebar');
+  assert.ok(serverJs.includes('code: "ENGINE_UNAVAILABLE"'));
+  assert.ok(indexHtml.includes('id="defaultEngineBtn"') && indexHtml.includes('id="defaultEngineMenu" role="listbox"'), 'default engine uses the themed combobox in sidebar settings');
+  assert.ok(!/<select[^>]*defaultEngine/.test(indexHtml), 'no native <select> for the engine setting');
+  assert.ok(indexHtml.includes('id="agentEngineBadge"'), 'composer shows a read-only engine badge');
+  assert.ok(!indexHtml.includes('id="agentEngineMenu"'), 'no in-session engine picker');
+  assert.ok(indexHtml.includes('window.sessionEngineTagHtml'), 'sidebar rows show the session engine');
   assert.ok(serverJs.includes('sessionThreads.replaceSegmentId'));
   assert.ok(indexHtml.includes("msg.role === 'engine_switch'"));
   assert.ok(indexHtml.includes('engine-switch-divider'));

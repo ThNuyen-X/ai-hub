@@ -136,3 +136,4 @@
 
 - [OpenCode headless turns] Default fetch headers timeout (300s) can detach Hub while daemon stays busy. Use cancellable node:http for synchronous /message; surface permission.asked and inspect pending /permission on resume. Allow only Hub logs external_directory, never all external paths; abort the daemon session on transport failures.
 - **Handoff/khoi an trong prompt**: Moi khoi agent-only (`<ai-hub-instructions>`, `<cross-engine-handoff>`, `<turn-context>`) phai duoc loc o ca 3 noi: tom tat handoff (`engine-handoff.cjs`), `session-history.cjs`, `normalizePromptForCompare` (index.html); tom tat handoff nen gop moi luot thanh user + cau tra loi cuoi + 1 tag tool.
+- **Harness vm cho server.js**: khi gia lap `process.env` (LOCALAPPDATA/APPDATA='test'), scratch that van ghi ra `<cwd>\test\...`; dat env tro vao thu muc scratch va kiem tra `git status` sau khi chay.

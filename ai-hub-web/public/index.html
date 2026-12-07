@@ -2097,6 +2097,28 @@
         </button>
       </div>
 
+      <details id="engineSettings" class="rounded-lg border px-2 py-1.5 text-[11px]" style="border-color: var(--border-subtle);" hidden>
+        <summary class="cursor-pointer font-medium">Cài đặt engine</summary>
+        <div class="flex flex-col gap-1.5 pt-2">
+          <span id="defaultEngineLabelText">Engine cho phiên mới</span>
+          <button id="defaultEngineBtn" type="button" aria-haspopup="listbox" aria-expanded="false"
+                  aria-labelledby="defaultEngineLabelText defaultEngineCurrent"
+                  class="w-full flex items-center gap-2 rounded-lg border px-2 py-1.5 text-left ease-spring hover:bg-[var(--bg-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
+                  style="background: var(--bg-input); border-color: var(--border);">
+            <span id="defaultEngineDot" class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--text-sub);"></span>
+            <span id="defaultEngineCurrent" class="flex-1 min-w-0 truncate font-semibold" style="color: var(--text-main);">Engine</span>
+            <svg id="defaultEngineChevron" class="w-3 h-3 shrink-0 opacity-70 transition-transform duration-150" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          <div id="defaultEngineMenu" role="listbox" aria-label="Engine cho phiên mới" hidden
+               class="fixed z-[9999] max-w-[calc(100vw-1rem)] max-h-[min(60vh,320px)] overflow-y-auto rounded-xl border shadow-2xl p-1.5 space-y-0.5"
+               style="background: var(--bg-card); border-color: var(--border);"></div>
+          <span id="defaultEngineHint" style="color: var(--text-sub);"></span>
+          <span style="color: var(--text-sub);">Mỗi phiên giữ nguyên engine đã tạo ra nó. Muốn dùng engine khác, hãy tạo phiên mới.</span>
+        </div>
+      </details>
+
       <details class="rounded-lg border px-2 py-1.5 text-[11px]" style="border-color: var(--border-subtle);">
         <summary class="cursor-pointer font-medium">Cài đặt âm thanh</summary>
         <div class="flex flex-col gap-2 pt-2">
@@ -2935,22 +2957,13 @@
               <span class="hidden min-[380px]:inline">Đính kèm</span>
             </button>
 
-            <div id="agentEnginePicker" class="relative min-w-0 shrink" hidden>
-              <button id="agentEngineBtn" type="button"
-                      aria-haspopup="listbox" aria-expanded="false" aria-label="Chọn Agent Engine"
-                      title="Chọn Agent Engine"
-                      class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg sm:rounded-xl border text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 ease-spring hover:bg-[var(--bg-hover)] active:scale-95 max-w-[118px] min-[420px]:max-w-[148px] sm:max-w-[185px] min-w-0"
-                      style="border-color: var(--border); color: var(--text-main); background: var(--bg-card);">
-                <span id="agentEngineDot" class="w-1.5 h-1.5 rounded-full shrink-0 bg-emerald-500"></span>
-                <span id="agentEngineLabel" class="truncate">Engine</span>
-                <svg id="agentEngineChevron" class="w-3 h-3 shrink-0 opacity-70 transition-transform duration-150" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="6 9 12 15 18 9"></polyline>
-                </svg>
-              </button>
-              <div id="agentEngineMenu" role="listbox" aria-label="Danh sách Agent Engine" hidden
-                   class="fixed z-[9999] w-64 max-w-[calc(100vw-1rem)] max-h-[min(60vh,320px)] overflow-y-auto rounded-xl border shadow-2xl p-1.5 space-y-0.5"
-                   style="background: var(--bg-card); border-color: var(--border);"></div>
-            </div>
+            <span id="agentEngineBadge" hidden role="status"
+                  title="Engine của phiên này (cố định theo phiên; đổi engine mặc định cho phiên mới trong Cài đặt ở sidebar)"
+                  class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg sm:rounded-xl border text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 min-w-0 shrink select-none"
+                  style="border-color: var(--border); color: var(--text-main); background: var(--bg-card);">
+              <span id="agentEngineDot" class="w-1.5 h-1.5 rounded-full shrink-0 bg-amber-500"></span>
+              <span id="agentEngineLabel" class="truncate">Engine</span>
+            </span>
 
             <span id="currentSessionFolderTag" hidden></span>
 
@@ -12516,6 +12529,7 @@
         if (infoRes && Array.isArray(infoRes.drives) && infoRes.drives.length > 0) hubLocalDrives = infoRes.drives;
 
         allSessionsCache = sessionsRes || [];
+        if (typeof window.refreshAgentEngineBadge === 'function') window.refreshAgentEngineBadge();
         const selectedSession = allSessionsCache.find(s => s.id === currentSessionId || (s.tempName && s.tempName === currentSessionId));
         if (selectedSession && selectedSession.id && currentSessionId && currentSessionId !== selectedSession.id && selectedSession.tempName === currentSessionId) {
           const oldTempId = currentSessionId;
@@ -12753,6 +12767,7 @@
                         `}
                         ${isSessionUnread(s) ? '<span class="session-unread-dot w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" title="Vừa xong chưa đọc"></span>' : ''}
                         <span class="truncate">${escapeHtml(s.name || s.id)}</span>
+                        ${typeof window.sessionEngineTagHtml === 'function' ? window.sessionEngineTagHtml(s) : ''}
                         ${relTime ? `<span class="text-[9px] opacity-40 shrink-0 hidden sm:inline">${relTime}</span>` : ''}
                       </div>
                       
@@ -12847,6 +12862,7 @@
                 <span class="text-amber-400 text-xs shrink-0">★</span>
               `}
               <span class="truncate">${escapeHtml(s.name || s.id)}</span>
+              ${typeof window.sessionEngineTagHtml === 'function' ? window.sessionEngineTagHtml(s) : ''}
             </div>
             <button onclick="togglePinSession(event, '${escapeJs(s.id)}')"
                     title="Bỏ ghim"
@@ -17252,223 +17268,244 @@
   <script src="/zalo-source.js"></script>
   <script src="/live-terminal.js"></script>
   <script>
-    (function initAgentEngineSelector() {
+    (function initAgentEngineSettings() {
+      // One engine per session: new sessions use the default from sidebar settings,
+      // existing sessions always stay on the engine that created them.
       const STORAGE_KEY = 'aiHubAgentEngine';
       const ENGINE_META = {
-        'goose-cli': { short: 'Goose CLI', badge: 'CLI', desc: 'Ổn định, tương thích 100% phiên cũ' },
-        'goose-acp': { short: 'Goose ACP', badge: 'C-S', desc: '1 daemon chung, siêu nhẹ token & RAM' },
-        'opencode-server': { short: 'OpenCode', badge: 'C-S', desc: 'Tối ưu code, Chrome/MCP tự bật tắt' }
+        'goose-cli': { short: 'Goose CLI', tag: 'CLI', color: '#d97706', bg: 'rgba(245,158,11,0.14)', desc: 'Ổn định nhất, đủ công cụ, tương thích mọi phiên cũ' },
+        'goose-acp': { short: 'Goose ACP', tag: 'ACP', color: '#0ea5e9', bg: 'rgba(14,165,233,0.14)', desc: '1 daemon dùng chung, ít token cố định (đang thử nghiệm)' },
+        'opencode-server': { short: 'OpenCode', tag: 'OC', color: '#10b981', bg: 'rgba(16,185,129,0.14)', desc: 'Tối ưu cho việc code, cache cao' }
       };
       let availableEngines = [];
-      let selectedEngineId = '';
-      let activeSessionFamily = null; // null (new chat) | 'opencode' | 'goose'
+      let defaultEngineId = '';
+      let currentSessionEngine = '';
 
-      function detectSessionFamily(sid) {
-        const s = String(sid || '').trim();
-        if (!s || s.startsWith('new-') || s.startsWith('web_') || s.startsWith('session_')) return null;
-        if (/^ses_[A-Za-z0-9_-]+$/.test(s)) return 'opencode';
-        return 'goose';
+      function metaFor(id) {
+        return ENGINE_META[id] || { short: id || 'Engine', tag: (id || '?').slice(0, 3).toUpperCase(), color: 'var(--text-sub)', bg: 'rgba(148,163,184,0.14)', desc: '' };
       }
 
-      function isEngineAllowedForFamily(engineId, family) {
-        if (!family) return true;
-        if (family === 'opencode') return engineId === 'opencode-server';
-        return engineId !== 'opencode-server';
+      function engineOfSession(sid) {
+        const id = String(sid || '').trim();
+        if (!id || id.startsWith('new-') || id.startsWith('web_')) return '';
+        const cached = (typeof allSessionsCache !== 'undefined' ? allSessionsCache : [])
+          .find(s => s.id === id || (s.tempName && s.tempName === id));
+        if (cached && cached.engine) return cached.engine;
+        if (/^ses_[A-Za-z0-9_-]+$/.test(id)) return 'opencode-server';
+        return '';
       }
 
-      function resolveEngineForFamily(family) {
-        const validIds = new Set(availableEngines.map(e => e.id));
-        let saved = '';
-        try { saved = localStorage.getItem(STORAGE_KEY) || ''; } catch {}
-        if (family === 'opencode') {
-          return validIds.has('opencode-server') ? 'opencode-server' : (availableEngines[0]?.id || '');
-        }
-        if (family === 'goose') {
-          if (saved && saved !== 'opencode-server' && validIds.has(saved)) return saved;
-          if (selectedEngineId && selectedEngineId !== 'opencode-server' && validIds.has(selectedEngineId)) return selectedEngineId;
-          return validIds.has('goose-cli') ? 'goose-cli' : (availableEngines.find(e => e.id !== 'opencode-server')?.id || availableEngines[0]?.id || '');
-        }
-        if (saved && validIds.has(saved)) return saved;
-        return selectedEngineId && validIds.has(selectedEngineId) ? selectedEngineId : (availableEngines[0]?.id || '');
+      function sessionEngineTag(engineId) {
+        if (!engineId) return '';
+        const m = metaFor(engineId);
+        return `<span class="session-engine-tag text-[8.5px] font-bold px-1 rounded shrink-0 leading-[14px]" style="color:${m.color};background:${m.bg}" title="Engine: ${escapeHtml(m.short)}">${escapeHtml(m.tag)}</span>`;
       }
-
-      window.syncAgentEngineForSession = function (sid) {
-        activeSessionFamily = detectSessionFamily(sid);
-        if (availableEngines.length >= 2) {
-          selectedEngineId = resolveEngineForFamily(activeSessionFamily);
-          renderEnginePicker();
-        }
+      window.sessionEngineTagHtml = function (s) {
+        return sessionEngineTag((s && s.engine) || (s && /^ses_/.test(String(s.id || '')) ? 'opencode-server' : ''));
       };
 
-      window.getSelectedAgentEngine = function () {
-        if (selectedEngineId) return selectedEngineId;
-        try { return localStorage.getItem(STORAGE_KEY) || ''; } catch { return ''; }
-      };
+      function renderBadge() {
+        const badge = document.getElementById('agentEngineBadge');
+        const label = document.getElementById('agentEngineLabel');
+        const dot = document.getElementById('agentEngineDot');
+        if (!badge) return;
+        const id = currentSessionEngine || defaultEngineId;
+        if (!id || availableEngines.length === 0) { badge.hidden = true; return; }
+        const m = metaFor(id);
+        if (label) label.textContent = m.short;
+        if (dot) { dot.className = 'w-1.5 h-1.5 rounded-full shrink-0'; dot.style.background = m.color; }
+        badge.title = currentSessionEngine
+          ? `Phiên này dùng ${m.short} (cố định theo phiên)`
+          : `Phiên mới sẽ dùng ${m.short} (đổi trong Cài đặt engine ở sidebar)`;
+        badge.hidden = false;
+      }
 
-      function getEls() {
+      function getPickerEls() {
         return {
-          picker: document.getElementById('agentEnginePicker'),
-          btn: document.getElementById('agentEngineBtn'),
-          dot: document.getElementById('agentEngineDot'),
-          label: document.getElementById('agentEngineLabel'),
-          chevron: document.getElementById('agentEngineChevron'),
-          menu: document.getElementById('agentEngineMenu')
+          box: document.getElementById('engineSettings'),
+          btn: document.getElementById('defaultEngineBtn'),
+          current: document.getElementById('defaultEngineCurrent'),
+          dot: document.getElementById('defaultEngineDot'),
+          chevron: document.getElementById('defaultEngineChevron'),
+          menu: document.getElementById('defaultEngineMenu'),
+          hint: document.getElementById('defaultEngineHint')
         };
       }
 
-      function positionEngineMenu() {
-        const { btn, menu } = getEls();
+      function positionPickerMenu() {
+        const { btn, menu } = getPickerEls();
         if (!btn || !menu || menu.hidden) return;
         const rect = btn.getBoundingClientRect();
-        const menuRect = menu.getBoundingClientRect();
         const vw = window.innerWidth || document.documentElement.clientWidth || 1024;
         const vh = window.innerHeight || document.documentElement.clientHeight || 768;
-        const gap = 6;
-        const pad = 8;
-        const left = Math.max(pad, Math.min(rect.left, vw - menuRect.width - pad));
+        const pad = 8, gap = 6;
+        const width = Math.min(Math.max(rect.width, 240), vw - pad * 2);
+        menu.style.width = width + 'px';
+        const mh = menu.getBoundingClientRect().height;
+        const left = Math.max(pad, Math.min(rect.left, vw - width - pad));
+        // Sidebar footer sits at the bottom, so prefer opening upward.
         const spaceAbove = rect.top - gap - pad;
         const spaceBelow = vh - rect.bottom - gap - pad;
-        const top = (spaceAbove >= menuRect.height || spaceAbove >= spaceBelow)
-          ? Math.max(pad, rect.top - menuRect.height - gap)
-          : Math.min(vh - menuRect.height - pad, rect.bottom + gap);
+        const top = (spaceAbove >= mh || spaceAbove >= spaceBelow)
+          ? Math.max(pad, rect.top - mh - gap)
+          : Math.min(vh - mh - pad, rect.bottom + gap);
         menu.style.left = Math.round(left) + 'px';
         menu.style.top = Math.round(top) + 'px';
       }
 
-      function setMenuOpen(open) {
-        const { btn, chevron, menu } = getEls();
+      function pickerOptions() {
+        const { menu } = getPickerEls();
+        return menu ? Array.from(menu.querySelectorAll('[role="option"]')) : [];
+      }
+
+      function setPickerOpen(open, focusSelected) {
+        const { btn, chevron, menu } = getPickerEls();
         if (!btn || !menu) return;
-        if (open && menu.parentElement !== document.body) {
-          document.body.appendChild(menu);
-        }
+        if (open && menu.parentElement !== document.body) document.body.appendChild(menu);
         menu.hidden = !open;
         btn.setAttribute('aria-expanded', open ? 'true' : 'false');
         if (chevron) chevron.style.transform = open ? 'rotate(180deg)' : '';
         if (open) {
-          positionEngineMenu();
-          requestAnimationFrame(positionEngineMenu);
+          positionPickerMenu();
+          requestAnimationFrame(positionPickerMenu);
+          if (focusSelected) {
+            const opts = pickerOptions();
+            (opts.find(o => o.getAttribute('aria-selected') === 'true') || opts[0])?.focus();
+          }
         }
       }
 
-      function renderEnginePicker() {
-        const { picker, btn, dot, label, menu } = getEls();
-        if (!picker || !btn || !menu) return;
-        if (availableEngines.length < 2) {
-          picker.hidden = true;
-          return;
-        }
-        const current = availableEngines.find(e => e.id === selectedEngineId) || availableEngines[0];
-        selectedEngineId = current.id;
-        const meta = ENGINE_META[current.id] || { short: current.label, badge: current.mode === 'client-server' ? 'C-S' : 'CLI', desc: '' };
-        if (label) label.textContent = meta.short;
-        if (dot) {
-          dot.className = 'w-1.5 h-1.5 rounded-full shrink-0 ' + (current.mode === 'client-server' ? 'bg-emerald-500' : 'bg-amber-500');
-        }
-        btn.title = 'Agent Engine: ' + current.label;
-        menu.textContent = '';
+      function chooseDefaultEngine(id) {
+        if (!availableEngines.some(e => e.id === id)) return;
+        const changed = id !== defaultEngineId;
+        defaultEngineId = id;
+        try { localStorage.setItem(STORAGE_KEY, defaultEngineId); } catch {}
+        renderSettings();
+        renderBadge();
+        setPickerOpen(false);
+        getPickerEls().btn?.focus();
+        if (changed && typeof showToast === 'function') showToast('Phiên mới sẽ dùng ' + metaFor(defaultEngineId).short, 'info');
+      }
 
+      function renderSettings() {
+        const { box, btn, current, dot, menu, hint } = getPickerEls();
+        if (!box || !btn || !menu) return;
+        if (availableEngines.length < 2) { box.hidden = true; return; }
+        const sel = metaFor(defaultEngineId);
+        if (current) current.textContent = sel.short;
+        if (dot) dot.style.background = sel.color;
+        btn.title = 'Engine cho phiên mới: ' + sel.short;
+        if (hint) hint.textContent = sel.desc;
+        menu.textContent = '';
         for (const eng of availableEngines) {
-          const m = ENGINE_META[eng.id] || { short: eng.label, badge: eng.mode === 'client-server' ? 'C-S' : 'CLI', desc: '' };
-          const isSelected = eng.id === selectedEngineId;
-          const isCrossFamily = !isEngineAllowedForFamily(eng.id, activeSessionFamily);
+          const m = metaFor(eng.id);
+          const isSelected = eng.id === defaultEngineId;
           const item = document.createElement('button');
           item.type = 'button';
           item.setAttribute('role', 'option');
           item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-          item.className = 'w-full text-left px-2.5 py-2 rounded-lg flex items-start gap-2 transition-colors hover:bg-[var(--bg-hover)]';
+          item.dataset.engineId = eng.id;
+          item.className = 'w-full text-left px-2.5 py-2 rounded-lg flex items-start gap-2 transition-colors hover:bg-[var(--bg-hover)] focus:bg-[var(--bg-hover)] focus:outline-none';
           if (isSelected) item.style.background = 'var(--bg-hover)';
 
-          const left = document.createElement('div');
-          left.className = 'min-w-0 flex-1';
+          const dotEl = document.createElement('span');
+          dotEl.className = 'w-1.5 h-1.5 rounded-full shrink-0 mt-[5px]';
+          dotEl.style.background = m.color;
 
+          const body = document.createElement('div');
+          body.className = 'min-w-0 flex-1';
           const top = document.createElement('div');
           top.className = 'flex items-center gap-1.5';
-
-          const titleEl = document.createElement('span');
-          titleEl.className = 'text-xs font-semibold truncate';
-          titleEl.style.color = 'var(--text-main)';
-          titleEl.textContent = m.short;
-
-          const badgeEl = document.createElement('span');
-          badgeEl.className = 'text-[9px] font-bold px-1.5 py-0.5 rounded-md uppercase tracking-wide shrink-0';
-          badgeEl.style.background = eng.mode === 'client-server' ? 'rgba(16,185,129,0.14)' : 'rgba(245,158,11,0.14)';
-          badgeEl.style.color = eng.mode === 'client-server' ? '#10b981' : '#d97706';
-          badgeEl.textContent = m.badge;
-
-          top.appendChild(titleEl);
-          top.appendChild(badgeEl);
-          left.appendChild(top);
-
-          const hintText = isCrossFamily
-            ? (activeSessionFamily === 'opencode' ? 'Đổi sang Goose (tự mang theo ngữ cảnh phiên này)' : 'Đổi sang OpenCode (tự mang theo ngữ cảnh phiên này)')
-            : m.desc;
-          if (hintText) {
-            const descEl = document.createElement('div');
-            descEl.className = 'text-[10px] mt-0.5 leading-snug';
-            descEl.style.color = 'var(--text-sub)';
-            descEl.textContent = hintText;
-            left.appendChild(descEl);
+          const name = document.createElement('span');
+          name.className = 'text-xs font-semibold truncate';
+          name.style.color = 'var(--text-main)';
+          name.textContent = m.short;
+          const tag = document.createElement('span');
+          tag.className = 'text-[9px] font-bold px-1.5 py-0.5 rounded-md uppercase tracking-wide shrink-0';
+          tag.style.color = m.color;
+          tag.style.background = m.bg;
+          tag.textContent = m.tag;
+          top.append(name, tag);
+          body.appendChild(top);
+          if (m.desc) {
+            const desc = document.createElement('div');
+            desc.className = 'text-[10px] mt-0.5 leading-snug';
+            desc.style.color = 'var(--text-sub)';
+            desc.textContent = m.desc;
+            body.appendChild(desc);
           }
-
-          item.appendChild(left);
-
+          item.append(dotEl, body);
           if (isSelected) {
             const check = document.createElement('span');
             check.className = 'text-xs font-bold shrink-0 mt-0.5';
             check.style.color = 'var(--accent-text)';
-            check.textContent = '✓';
+            check.textContent = '\u2713';
             item.appendChild(check);
           }
-
-          item.addEventListener('click', (ev) => {
-            ev.stopPropagation();
-            if (isCrossFamily && typeof showToast === 'function') {
-              showToast('Lượt gửi tiếp theo sẽ tự chuyển ngữ cảnh sang ' + m.short, 'info', 3000);
-            }
-            selectedEngineId = eng.id;
-            try { localStorage.setItem(STORAGE_KEY, eng.id); } catch {}
-            renderEnginePicker();
-            setMenuOpen(false);
-          });
-
+          item.addEventListener('click', ev => { ev.stopPropagation(); chooseDefaultEngine(eng.id); });
           menu.appendChild(item);
         }
-        picker.hidden = false;
+        box.hidden = false;
+        if (!menu.hidden) positionPickerMenu();
       }
 
-      async function loadAgentEngines() {
-        const { btn, picker, menu } = getEls();
-        if (!btn || !picker || !menu) return;
-        btn.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          setMenuOpen(menu.hidden);
+      function bindEnginePicker() {
+        const { btn, menu } = getPickerEls();
+        if (!btn || !menu) return;
+        btn.addEventListener('click', ev => { ev.stopPropagation(); setPickerOpen(menu.hidden, false); });
+        btn.addEventListener('keydown', ev => {
+          if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(ev.key)) { ev.preventDefault(); setPickerOpen(true, true); }
         });
-        document.addEventListener('click', (ev) => {
-          if (!menu.hidden && !picker.contains(ev.target) && !menu.contains(ev.target)) setMenuOpen(false);
+        menu.addEventListener('keydown', ev => {
+          const opts = pickerOptions();
+          const idx = opts.indexOf(document.activeElement);
+          if (ev.key === 'ArrowDown') { ev.preventDefault(); opts[(idx + 1) % opts.length]?.focus(); }
+          else if (ev.key === 'ArrowUp') { ev.preventDefault(); opts[(idx - 1 + opts.length) % opts.length]?.focus(); }
+          else if (ev.key === 'Home') { ev.preventDefault(); opts[0]?.focus(); }
+          else if (ev.key === 'End') { ev.preventDefault(); opts[opts.length - 1]?.focus(); }
+          else if (ev.key === 'Tab') { setPickerOpen(false); }
         });
-        document.addEventListener('keydown', (ev) => {
-          if (ev.key === 'Escape' && !menu.hidden) {
-            setMenuOpen(false);
-            btn.focus();
-          }
+        document.addEventListener('click', ev => {
+          if (!menu.hidden && !btn.contains(ev.target) && !menu.contains(ev.target)) setPickerOpen(false);
         });
-        window.addEventListener('resize', positionEngineMenu);
-        window.addEventListener('scroll', positionEngineMenu, true);
+        document.addEventListener('keydown', ev => {
+          if (ev.key === 'Escape' && !menu.hidden) { setPickerOpen(false); btn.focus(); }
+        });
+        window.addEventListener('resize', positionPickerMenu);
+        window.addEventListener('scroll', positionPickerMenu, true);
+      }
 
+      window.syncAgentEngineForSession = function (sid) {
+        currentSessionEngine = engineOfSession(sid);
+        renderBadge();
+      };
+
+      // Engine sent with each chat request. The server ignores it for existing sessions (engine is locked).
+      window.getSelectedAgentEngine = function () {
+        return currentSessionEngine || defaultEngineId || '';
+      };
+
+      window.refreshAgentEngineBadge = function () {
+        const sid = typeof currentSessionId !== 'undefined' ? currentSessionId : null;
+        const next = engineOfSession(sid);
+        if (next && next !== currentSessionEngine) { currentSessionEngine = next; renderBadge(); }
+      };
+
+      async function loadAgentEngines() {
+        bindEnginePicker();
         try {
           const res = await fetch('/api/engines');
           if (!res.ok) return;
           const data = await res.json();
           availableEngines = (data.engines || []).filter(e => e && e.available);
-          if (availableEngines.length < 2) { picker.hidden = true; return; }
-          activeSessionFamily = detectSessionFamily(typeof currentSessionId !== 'undefined' ? currentSessionId : null);
+          if (!availableEngines.length) return;
           const validIds = new Set(availableEngines.map(e => e.id));
           let saved = '';
           try { saved = localStorage.getItem(STORAGE_KEY) || ''; } catch {}
-          selectedEngineId = activeSessionFamily
-            ? resolveEngineForFamily(activeSessionFamily)
-            : (validIds.has(saved) ? saved : (data.defaultEngine || availableEngines[0].id));
-          renderEnginePicker();
+          defaultEngineId = validIds.has(saved) ? saved : (validIds.has(data.defaultEngine) ? data.defaultEngine : availableEngines[0].id);
+          currentSessionEngine = engineOfSession(typeof currentSessionId !== 'undefined' ? currentSessionId : null);
+          renderSettings();
+          renderBadge();
         } catch {}
       }
       loadAgentEngines();

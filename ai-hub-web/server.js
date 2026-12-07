@@ -169,7 +169,6 @@ const {
   deleteOpencodeSession,
   renameOpencodeSession
 } = require("./opencode-store.cjs");
-const { isCrossFamilySwitch, buildCrossEngineHandoffContext } = require("./engine-handoff.cjs");
 const { createThreadStore, sliceMergedConversation } = require("./session-threads.cjs");
 const sessionThreads = createThreadStore(process.env.AI_HUB_THREADS_FILE || undefined);
 const agentEngines = createEngineRegistry({ goosePath: GOOSE_PATH, spawnImpl: spawn, execSyncImpl: execSync });
@@ -1245,10 +1244,10 @@ function getSessionsList() {
     let db;
     try {
       db = new DatabaseSync(dbPath, { readOnly: true });
-      const rows = db.prepare(`SELECT s.id, s.name, s.working_dir AS cwd, s.created_at, s.updated_at,
+      const rows = db.prepare(`SELECT s.id, s.name, s.working_dir AS cwd, s.created_at, s.updated_at, s.session_type,
         (SELECT content_json FROM messages WHERE session_id = s.id AND role = 'user' ORDER BY id LIMIT 1) AS first_prompt
         FROM sessions s WHERE s.archived_at IS NULL
-          AND s.session_type = 'user' AND s.parent_session_id IS NULL
+          AND s.session_type IN ('user', 'acp') AND s.parent_session_id IS NULL
         ORDER BY s.updated_at DESC`).all();
       const modelConfigMap = new Map();
       try {
@@ -1263,7 +1262,7 @@ function getSessionsList() {
           if (tr.id && Number.isFinite(n) && n > 0) totalTokensMap.set(tr.id, n);
         }
       } catch {}
-      const gooseSessions = rows.map(({ first_prompt, ...session }) => {
+      const gooseSessions = rows.map(({ first_prompt, session_type, ...session }) => {
         const resolvedModel = extractSessionModel(modelConfigMap.get(session.id), session.id, session.name);
         const totalTokens = totalTokensMap.get(session.id) || 0;
         const techName = session.name && isTechnicalSessionName(session.name) ? session.name : null;
@@ -1273,6 +1272,7 @@ function getSessionsList() {
           name: isTechnicalSessionName(session.name) ? titleFromContent(first_prompt) : session.name,
           ...(techName ? { tempName: techName } : {}),
           date: session.updated_at,
+          engine: gooseEngineForSessionType(session_type),
           ...(resolvedModel ? { model: resolvedModel } : {}),
           ...(totalTokens > 0 ? { totalTokens } : {})
         };
@@ -1305,6 +1305,17 @@ function getSessionsList() {
 
 // Lay noi dung chi tiet cua mot phien lam viec
 
+// Each session is bound to the engine that created it (no mid-session engine switching).
+function gooseEngineForSessionType(sessionType) {
+  return sessionType === "acp" ? "goose-acp" : "goose-cli";
+}
+
+function engineIdForStoredSession(stored) {
+  if (!stored || !stored.id) return "";
+  if (isOpencodeSessionId(stored.id)) return "opencode-server";
+  return gooseEngineForSessionType(stored.session_type);
+}
+
 function findStoredSessionDirect(sessionId) {
   if (!sessionId) return null;
   if (isOpencodeSessionId(sessionId)) {
@@ -1315,7 +1326,7 @@ function findStoredSessionDirect(sessionId) {
   if (!fs.existsSync(dbPath)) return null;
   const db = new DatabaseSync(dbPath, { readOnly: true });
   try {
-    return db.prepare("SELECT id, name FROM sessions WHERE id = ? OR name = ? ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END, updated_at DESC LIMIT 1")
+    return db.prepare("SELECT id, name, session_type FROM sessions WHERE id = ? OR name = ? ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END, updated_at DESC LIMIT 1")
       .get(sessionId, sessionId, sessionId) || null;
   } finally {
     db.close();
@@ -1379,6 +1390,7 @@ function getSessionDetail(sessionId, skipCliFallback = false, historyOptions = n
           working_dir: row.working_dir,
           user_set_name: !!row.user_set_name,
           session_type: row.session_type,
+          engine: gooseEngineForSessionType(row.session_type),
           created_at: row.created_at,
           updated_at: row.updated_at,
           model: extractSessionModel(rowModelConfigJson, row.id, row.name),
@@ -1741,6 +1753,7 @@ const server = http.createServer((req, res) => {
         name: (isRunning && (isTechnicalSessionName(s.name) || !s.name || s.name === 'Cuộc trò chuyện mới') && runningCtx.info?.title) ? runningCtx.info.title : s.name,
         ...(tempName ? { tempName } : {}),
         ...(model ? { model } : {}),
+        ...(runningCtx?.info?.engine ? { engine: runningCtx.info.engine } : {}),
         ...(queuedCount > 0 ? { queuedCount } : {}),
         isRunning
       };
@@ -1763,6 +1776,7 @@ const server = http.createServer((req, res) => {
           cwd: cleanWorkspacePath(ctx.info?.cwd || ""),
           date: new Date(ctx.info?.startTime || Date.now()).toISOString(),
           ...(ctx.info?.model ? { model: ctx.info.model } : {}),
+          ...(ctx.info?.engine ? { engine: ctx.info.engine } : {}),
           ...(queuedCount > 0 ? { queuedCount } : {}),
           isRunning: true
         });
@@ -3442,53 +3456,20 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
         return;
       }
 
-      const requestedEngineObj = data.engine ? agentEngines.resolve(data.engine) : null;
-      const crossFamilyHandoff = isCrossFamilySwitch({
-        resume,
-        sessionId,
-        requestedEngineId: requestedEngineObj?.id || "",
-        isOpencodeSessionId
-      });
-      let handoffPrefix = "";
-      let handoffMeta = null;
-      let handoffSourceTitle = "";
-      if (crossFamilyHandoff) {
-        const prevSessionId = sessionId;
-        const fromFamily = isOpencodeSessionId(prevSessionId) ? "opencode" : "goose";
-        const fromEngine = fromFamily === "opencode" ? "opencode-server" : "goose";
-        const sourceDetail = getMergedSessionDetail(prevSessionId, true, null);
-        handoffSourceTitle = (sourceDetail?.name && !isTechnicalSessionName(sourceDetail.name))
-          ? sourceDetail.name
-          : (storedSession && !isTechnicalSessionName(storedSession.name) ? storedSession.name : "");
-        handoffPrefix = buildCrossEngineHandoffContext({
-          sourceSessionId: prevSessionId,
-          fromFamily,
-          toEngineId: requestedEngineObj.id,
-          detail: sourceDetail
-        });
-        handoffMeta = {
-          fromFamily,
-          toEngineId: requestedEngineObj.id,
-          previousSessionId: prevSessionId
-        };
-        console.log(`[ENGINE HANDOFF] ${fromFamily} (${prevSessionId}) -> ${requestedEngineObj.id} | context=${handoffPrefix.length} chars`);
-        resume = false;
-        sessionId = `session_${Date.now()}`;
-        sessionThreads.linkHandoff({
-          fromSessionId: prevSessionId,
-          fromEngine,
-          toSessionId: sessionId,
-          toEngine: requestedEngineObj.id,
-          title: handoffSourceTitle
-        });
-        try {
-          if (hubPrefs.isSessionPinned(prevSessionId)) {
-            hubPrefs.setSessionPin(sessionId, true);
-          }
-        } catch {}
+      // Engine is fixed per session: existing sessions always continue on the engine that created them;
+      // only brand-new sessions use the engine chosen in sidebar settings (data.engine).
+      const lockedEngineId = resume ? engineIdForStoredSession(storedSession) : "";
+      const sessionEngine = agentEngines.resolve(lockedEngineId || data.engine);
+      if (lockedEngineId && sessionEngine?.id !== lockedEngineId) {
+        res.writeHead(409, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ error: `Engine ${lockedEngineId} của phiên này hiện không khả dụng. Hãy kiểm tra engine hoặc tạo phiên mới.`, code: "ENGINE_UNAVAILABLE" }));
+        return;
+      }
+      if (lockedEngineId && data.engine && data.engine !== lockedEngineId) {
+        console.log(`[ENGINE LOCK] session ${sessionId} stays on ${lockedEngineId} (client requested ${data.engine})`);
       }
 
-      if (!resume && !crossFamilyHandoff) {
+      if (!resume) {
         try {
           makeWorkspaceSessionRoom(cwd, getSessionsList(), activeSessions.values(),
             s => !!(getRunningSession(s.id, true) || (s.tempName && getRunningSession(s.tempName, true)) || getRunningSession(s.name, true)),
@@ -3522,7 +3503,7 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
         : prompt;
       const existingTitle = storedSession && (isTechnicalSessionName(storedSession.name)
         ? getSessionsList().find(s => s.id === storedSession.id)?.name : storedSession.name);
-      const title = handoffSourceTitle || existingTitle || sessionTitle(rawPrompt);
+      const title = existingTitle || sessionTitle(rawPrompt);
 
       let scratch;
       try {
@@ -3539,7 +3520,7 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
         process: null,
         sessionId,
         tempName: queued?.tempName || ((!resume && sessionId.startsWith('session_')) ? sessionId : null),
-        info: { model, auxiliaryModel, cwd, sessionId, prompt: rawPrompt, title, startTime: Date.now() },
+        info: { model, auxiliaryModel, cwd, sessionId, engine: sessionEngine.id, prompt: rawPrompt, title, startTime: Date.now() },
         turnDiffTracker: startTurnSnapshot(cwd),
         events: [],
         clients: new Set((data.streamMode === "eventsource") ? [] : [res])
@@ -3564,10 +3545,7 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
       }
 
       broadcastToSession(sessionCtx, "session_title", { title });
-      const startStatusText = handoffMeta
-        ? (handoffMeta.toEngineId === "opencode-server" ? "Đang chuyển ngữ cảnh sang OpenCode..." : "Đang chuyển ngữ cảnh sang Goose...")
-        : "Đang kết nối Agent...";
-      broadcastToSession(sessionCtx, "status", { status: "starting", model, cwd, sessionId, session_id: sessionId, handoff: handoffMeta, text: startStatusText });
+      broadcastToSession(sessionCtx, "status", { status: "starting", model, cwd, sessionId, session_id: sessionId, engine: sessionEngine.id, text: "Đang kết nối Agent..." });
 
       const localProxyAddr = (server && typeof server.address === "function") ? server.address() : null;
       // Avoid a more-specific localhost listener shadowing the wildcard Hub listener on Windows.
@@ -3679,8 +3657,7 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
         args.push("--name", sessionId);
       }
 
-      const requestedEngine = (!crossFamilyHandoff && resume && isOpencodeSessionId(sessionId)) ? "opencode-server" : data.engine;
-      const activeEngine = agentEngines.resolve(requestedEngine);
+      const activeEngine = sessionEngine;
       const retryCountLog = (sessionCtx.transientRetryCount || 0) + (sessionCtx.thinkingOnlyRetryCount || 0);
       ensureGooseModelCatalogVisionAliases([...AVAILABLE_MODELS, model]);
       console.log(`[SPAWN] engine=${activeEngine.id} model=${model} session=${sessionId} resume=${resume}${isAutoRetry ? " autoRetry=" + retryCountLog : ""}`);
@@ -4269,8 +4246,7 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
       });
       };
 
-      const initialTurnPrompt = handoffPrefix ? `${handoffPrefix}\n\n${prompt}` : prompt;
-      launchGooseTurn(initialTurnPrompt, false);
+      launchGooseTurn(prompt, false);
       return sessionCtx;
   }
 

@@ -25,7 +25,7 @@ const oversized = request('POST'); oversized.req.emit('data', 'x'.repeat(5000));
 assert.equal(oversized.res.code, 400);
 const html = fs.readFileSync('public/index.html', 'utf8');
 assert.ok(html.includes('onclick="openZaloSource()"'));
-assert.ok(html.includes('<span>Đính kèm</span>'));
+assert.match(html, /<span\b[^>]*>Đính kèm<\/span>/, 'Attach button keeps its visible label (may be responsive-hidden on narrow screens)');
 assert.ok(html.includes('src="/zalo-source.js"'));
 const ui = fs.readFileSync('public/zalo-source.js', 'utf8'); new vm.Script(ui);
 assert.ok(ui.includes('session() !== ownerSession'));

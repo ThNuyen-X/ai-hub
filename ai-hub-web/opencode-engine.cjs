@@ -6,6 +6,33 @@ const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 const net = require("node:net");
+const http = require("node:http");
+
+// A synchronous OpenCode turn can run for hours; fetch's headers timeout is 300s.
+// Keep cancellation, but leave the turn's lifetime to the Hub watchdog.
+function requestTurn(url, { body, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal,
+      timeout: 0
+    }, res => {
+      let text = "";
+      res.setEncoding("utf8");
+      res.on("data", chunk => { text += chunk; });
+      res.on("error", reject);
+      res.on("end", () => resolve({
+        ok: res.statusCode >= 200 && res.statusCode < 300,
+        status: res.statusCode,
+        text: async () => text,
+        json: async () => JSON.parse(text)
+      }));
+    });
+    req.on("error", reject);
+    req.end(body);
+  });
+}
 
 const { isOpencodeSessionId } = require("./opencode-store.cjs");
 
@@ -60,6 +87,13 @@ function buildOpencodeConfig({ baseURL, apiKey, models = [], enableLsp = false, 
   const cfg = {
     "$schema": "https://opencode.ai/config.json",
     "lsp": enableLsp ? {} : false,
+    // Hub diagnostics live outside the workspace; other external paths still ask.
+    "permission": {
+      "external_directory": {
+        "*": "ask",
+        [path.join(process.env.LOCALAPPDATA || process.env.USERPROFILE || ".", "ai-hub", "logs", "*").replace(/\\/g, "/")]: "allow"
+      }
+    },
     "provider": {
       "aihub": {
         "npm": "@ai-sdk/openai-compatible",
@@ -220,6 +254,9 @@ function createOpencodeEngine({
             stdio: ["ignore", "pipe", "pipe"]
           }
         );
+        // Drain pipes so a verbose daemon cannot block on a full output buffer.
+        daemonProc.stdout?.resume();
+        daemonProc.stderr?.resume();
         daemonProc.on("exit", () => {
           daemonProc = null;
           daemonPort = null;
@@ -284,6 +321,7 @@ function createOpencodeEngine({
       finished = true;
       releaseOptInMcp();
       try { sseAbort.abort(); } catch {}
+      try { msgAbort.abort(); } catch {}
       stdout.end();
       stderr.end();
       handle.emit("close", code);
@@ -367,6 +405,10 @@ function createOpencodeEngine({
         }
         handle.resolvedSessionId = ocSessionId;
         if (cancelled) return;
+        stdout.write(JSON.stringify({
+          type: "session_ready",
+          session_id: ocSessionId
+        }) + "\n");
 
         const state = {
           partTypes: new Map(),
@@ -401,6 +443,11 @@ function createOpencodeEngine({
                   const ev = JSON.parse(raw);
                   const evSid = ev?.properties?.sessionID || ev?.properties?.part?.sessionID || ev?.properties?.info?.sessionID;
                   if (evSid && evSid !== ocSessionId) continue;
+                  if (evSid === ocSessionId && ev.type === "permission.asked") {
+                    stderr.write(`OpenCode requires permission: ${ev.properties.permission} ${JSON.stringify(ev.properties.patterns || [])}. Turn stopped; approve the path in OpenCode configuration before resuming.\n`);
+                    cancelTurn();
+                    return;
+                  }
                   const mapped = mapOpencodeEventToGooseLines(ev, state);
                   for (const outLine of mapped) stdout.write(outLine + "\n");
                 } catch {}
@@ -411,6 +458,15 @@ function createOpencodeEngine({
             resolve();
           });
         });
+
+        // A previous transport failure may have left this session waiting for approval.
+        const permissionsRes = await fetch(`${base}/permission${dirQ}`, { signal: msgAbort.signal });
+        if (!permissionsRes.ok) throw new Error(`OpenCode permission lookup failed (${permissionsRes.status})`);
+        const permissions = await permissionsRes.json();
+        const pendingPermission = permissions.find(item => item.sessionID === ocSessionId);
+        if (pendingPermission) {
+          throw new Error(`OpenCode requires permission: ${pendingPermission.permission} ${JSON.stringify(pendingPermission.patterns || [])}. Approve the path in OpenCode configuration before resuming.`);
+        }
 
         await sseReady;
         if (cancelled) return;
@@ -425,7 +481,7 @@ function createOpencodeEngine({
             : "";
           msgPayload.system = systemInstruction + scratchNote;
         }
-        const mRes = await fetch(`${base}/session/${ocSessionId}/message${dirQ}`, {
+        const mRes = await requestTurn(`${base}/session/${ocSessionId}/message${dirQ}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           signal: msgAbort.signal,
@@ -434,7 +490,10 @@ function createOpencodeEngine({
         if (!mRes.ok) {
           throw new Error(`OpenCode message failed (${mRes.status}): ${await mRes.text()}`);
         }
-        const mJson = await mRes.json().catch(() => ({}));
+        const mJson = await mRes.json();
+        if (mJson?.info?.error) {
+          throw new Error(`OpenCode response error: ${JSON.stringify(mJson.info.error)}`);
+        }
         const totalTokens = mJson?.info?.tokens?.total ?? null;
         if (!finished) {
           stdout.write(JSON.stringify({
@@ -446,8 +505,8 @@ function createOpencodeEngine({
         }
       } catch (err) {
         if (!finished && !cancelled) {
-          stderr.write(String(err?.message || err) + "\n");
-          finish(1);
+          stderr.write(String(err?.message || err) + (err?.cause?.code ? ` (${err.cause.code})` : "") + "\n");
+          cancelTurn();
         }
       }
     })();
@@ -478,6 +537,7 @@ function createOpencodeEngine({
 
 module.exports = {
   ENGINE_ID,
+  requestTurn,
   resolveOpencodeBinary,
   buildOpencodeConfig,
   mapOpencodeEventToGooseLines,

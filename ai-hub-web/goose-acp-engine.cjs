@@ -360,7 +360,14 @@ function createGooseAcpEngine({
         }
         if (!acpSid) throw new Error("Goose ACP did not return a sessionId");
         turn.acpSessionId = acpSid;
+        handle.resolvedSessionId = acpSid;
         activeTurns.set(acpSid, turn);
+        if (!turn.cancelled) {
+          stdout.write(JSON.stringify({
+            type: "session_ready",
+            session_id: acpSid
+          }) + "\n");
+        }
 
         if (model) {
           await sendRpc("session/set_config_option", {

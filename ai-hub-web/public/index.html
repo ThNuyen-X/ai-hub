@@ -13396,6 +13396,17 @@
 
       // 2. Extract user and assistant message items
       (conversation || []).forEach(msg => {
+        if (msg.role === 'engine_switch') {
+          items.push({
+            role: 'engine_switch',
+            fromEngine: msg.fromEngine || '',
+            toEngine: msg.toEngine || '',
+            fromFamily: msg.fromFamily || '',
+            toFamily: msg.toFamily || '',
+            startedAt: msg.created || null
+          });
+          return;
+        }
         if (msg.role === 'user') {
           const userTexts = [];
           (msg.content || []).forEach(c => {
@@ -13521,7 +13532,7 @@
 
     function normalizePromptForCompare(text) {
       return String(text || '')
-        .replace(/<turn-context\b[^>]*>[\s\S]*?<\/turn-context>/gi, '')
+        .replace(/<(turn-context|ai-hub-instructions|cross-engine-handoff)\b[^>]*>[\s\S]*?<\/\1>\s*/gi, '')
         .replace(/^\[Yêu cầu:[^\]]*\]\s*/i, '')
         .trim();
     }
@@ -13612,6 +13623,30 @@
     }
 
     function renderSingleHistoryItem(item, container, prepend = false) {
+      if (item.role === 'engine_switch') {
+        const row = document.createElement('div');
+        row.className = 'engine-switch-divider w-full flex items-center justify-center gap-3 my-4 px-2 select-none';
+        const toLabel = (item.toFamily === 'opencode' || item.toEngine === 'opencode-server')
+          ? 'OpenCode'
+          : (item.toEngine === 'goose-acp' ? 'Goose ACP' : 'Goose');
+        const fromLabel = (item.fromFamily === 'opencode' || item.fromEngine === 'opencode-server')
+          ? 'OpenCode'
+          : (item.fromEngine === 'goose-acp' ? 'Goose ACP' : 'Goose');
+        row.innerHTML = `
+          <span class="flex-1 h-px" style="background: var(--border, rgba(148,163,184,0.22));"></span>
+          <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full border" style="color: var(--text-sub); border-color: var(--border, rgba(148,163,184,0.28)); background: var(--surface-2, rgba(148,163,184,0.08));">
+            Đã chuyển sang ${escapeHtml(toLabel)}${fromLabel && fromLabel !== toLabel ? ' · từ ' + escapeHtml(fromLabel) : ''}
+          </span>
+          <span class="flex-1 h-px" style="background: var(--border, rgba(148,163,184,0.22));"></span>
+        `;
+        item.domRow = row;
+        if (prepend && container.firstChild) {
+          container.insertBefore(row, container.firstChild);
+        } else {
+          container.appendChild(row);
+        }
+        return;
+      }
       if (item.role === 'subagent') {
         renderSubagentReportCard(item, container, prepend);
         item.domRow = prepend ? container.firstChild : container.lastChild;
@@ -14093,6 +14128,9 @@
     const FULL_CONV_BATCH_SIZE = 12;
 
     function historyItemText(item) {
+      if (item.role === 'engine_switch') {
+        return `Đã chuyển sang ${item.toEngine || item.toFamily || ''}`;
+      }
       if (item.role === 'user') return item.text || '';
       if (item.role === 'internal') {
         const qPrefix = item.questionText ? `[Đoạn chat của câu hỏi: ${item.questionText}]\n` : '';
@@ -15713,8 +15751,13 @@
         if (streamSessionId && typeof data.auxiliaryModel === 'string') rememberAuxiliaryModel(streamSessionId, data.auxiliaryModel);
         if (streamSessionId) setSessionModel(streamSessionId, data.model || currentSelectedModel);
         if (streamSessionId && streamSessionId !== currentSessionId) {
+          const prevSid = currentSessionId;
           rememberAuxiliaryModel(streamSessionId, getAuxiliaryModel(currentSessionId));
           currentSessionId = streamSessionId;
+          if (typeof window.syncAgentEngineForSession === 'function') window.syncAgentEngineForSession(streamSessionId);
+          if (window.zaloComposer && typeof window.zaloComposer.migrate === 'function') {
+            window.zaloComposer.migrate(currentWorkspace, prevSid, currentWorkspace, currentSessionId);
+          }
           updateSessionUrl(currentSessionId, true);
           loadWorkspaceTree();
         }

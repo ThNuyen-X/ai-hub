@@ -45,7 +45,7 @@ function visibleQuestion(row) {
   if (metadata?.userVisible === false || !Array.isArray(content)) return '';
   const text = content.filter(block => block && block.type !== 'toolResponse')
     .map(block => typeof block === 'string' ? block : typeof block.text === 'string' ? block.text : block.text?.value || '')
-    .join('\n').replace(/<turn-context\b[^>]*>[\s\S]*?<\/turn-context>/gi, '').trim();
+    .join('\n').replace(/<(turn-context|ai-hub-instructions|cross-engine-handoff)\b[^>]*>[\s\S]*?<\/\1>\s*/gi, '').trim();
   return /^#\s*Conversation Summary\b/i.test(text) ? '' : text;
 }
 

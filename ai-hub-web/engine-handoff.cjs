@@ -1,9 +1,15 @@
 'use strict';
 
 const HANDOFF_BLOCK_RE = /<cross-engine-handoff\b[^>]*>[\s\S]*?<\/cross-engine-handoff>\s*/gi;
+// Agent-only blocks injected by AI Hub; never part of what the user actually typed.
+const HIDDEN_PROMPT_BLOCKS_RE = /<(cross-engine-handoff|ai-hub-instructions|turn-context)\b[^>]*>[\s\S]*?<\/\1>\s*/gi;
 
 function stripCrossEngineHandoff(text) {
   return String(text || '').replace(HANDOFF_BLOCK_RE, '').trim();
+}
+
+function stripHiddenPromptBlocks(text) {
+  return String(text || '').replace(HIDDEN_PROMPT_BLOCKS_RE, '').trim();
 }
 
 function isCrossFamilySwitch({ resume, sessionId, requestedEngineId, isOpencodeSessionId }) {
@@ -23,30 +29,53 @@ function truncateMiddle(text, maxChars) {
   return `${s.slice(0, headLen).trimEnd()}\n...[trimmed ${s.length - headLen - tailLen} chars]...\n${s.slice(s.length - tailLen).trimStart()}`;
 }
 
-function extractMessageSummary(msg, maxMessageChars) {
-  if (!msg || (msg.role !== 'user' && msg.role !== 'assistant')) return '';
+function extractMessageParts(msg) {
+  if (!msg || (msg.role !== 'user' && msg.role !== 'assistant')) return null;
+  if (msg.role === 'user' && msg.metadata?.userVisible === false) return null;
   const parts = Array.isArray(msg.content) ? msg.content : [];
   const textChunks = [];
   const toolNames = [];
-
   for (const part of parts) {
     if (!part || typeof part !== 'object') continue;
     if (part.type === 'text' && typeof part.text === 'string') {
-      const cleaned = stripCrossEngineHandoff(part.text);
+      const cleaned = stripHiddenPromptBlocks(part.text);
       if (cleaned) textChunks.push(cleaned);
     } else if (part.type === 'toolRequest') {
       const name = part.toolCall?.value?.name || part.name || '';
-      if (name && toolNames.length < 8) toolNames.push(String(name));
+      if (name) toolNames.push(String(name));
     }
   }
+  return { text: textChunks.join('\n').trim(), toolNames };
+}
 
-  let body = textChunks.join('\n').trim();
-  if (toolNames.length > 0) {
-    const toolTag = `[Tools used: ${Array.from(new Set(toolNames)).join(', ')}]`;
-    body = body ? `${body}\n${toolTag}` : toolTag;
+// Collapse each engine turn into: user request + final assistant text + one compact tool tag.
+// Tool-only intermediate steps (dozens of reads/greps) carry no value for the next engine.
+function buildEntries(conversation, maxMessageChars) {
+  const entries = [];
+  let pending = null; // current assistant run
+  const flush = () => {
+    if (!pending) return;
+    const tools = Array.from(new Set(pending.tools)).slice(0, 6);
+    let body = pending.texts.length ? pending.texts[pending.texts.length - 1] : '';
+    if (tools.length) body = body ? `${body}\n[Tools used: ${tools.join(', ')}]` : `[Tools used: ${tools.join(', ')}]`;
+    if (body) entries.push({ role: 'Assistant', text: truncateMiddle(body, maxMessageChars) });
+    pending = null;
+  };
+  for (const msg of conversation) {
+    const parsed = extractMessageParts(msg);
+    if (!parsed) continue;
+    if (msg.role === 'assistant') {
+      if (!pending) pending = { texts: [], tools: [] };
+      if (parsed.text) pending.texts.push(parsed.text);
+      pending.tools.push(...parsed.toolNames);
+      continue;
+    }
+    if (!parsed.text) continue; // tool results / hidden runtime context
+    flush();
+    entries.push({ role: 'User', text: truncateMiddle(parsed.text, maxMessageChars) });
   }
-  if (!body) return '';
-  return truncateMiddle(body, maxMessageChars);
+  flush();
+  return entries;
 }
 
 function buildCrossEngineHandoffContext({
@@ -54,23 +83,15 @@ function buildCrossEngineHandoffContext({
   fromFamily = 'goose',
   toEngineId = 'opencode-server',
   detail = null,
-  maxTotalChars = 14000,
-  maxMessageChars = 1800
+  maxTotalChars = 6000,
+  maxMessageChars = 900
 } = {}) {
   const conversation = Array.isArray(detail?.conversation) ? detail.conversation : [];
-  const entries = [];
-  for (const msg of conversation) {
-    const summary = extractMessageSummary(msg, maxMessageChars);
-    if (!summary) continue;
-    entries.push({
-      role: msg.role === 'user' ? 'User' : 'Assistant',
-      text: summary
-    });
-  }
+  const entries = buildEntries(conversation, maxMessageChars);
   if (entries.length === 0) return '';
 
   const formatted = entries.map(e => `[${e.role}]: ${e.text}`);
-  let selected = [];
+  const selected = [];
   let usedChars = 0;
 
   // Keep the most recent turns within budget
@@ -91,7 +112,7 @@ function buildCrossEngineHandoffContext({
   if (omittedCount > 0) {
     const firstUser = entries.find(e => e.role === 'User');
     const anchor = firstUser
-      ? `[Initial User Request]: ${truncateMiddle(firstUser.text, 500)}\n(... ${omittedCount} earlier turns omitted ...)`
+      ? `[Initial User Request]: ${truncateMiddle(firstUser.text, 300)}\n(... ${omittedCount} earlier turns omitted ...)`
       : `(... ${omittedCount} earlier turns omitted ...)`;
     selected.unshift(anchor);
   }
@@ -102,7 +123,7 @@ function buildCrossEngineHandoffContext({
 
   return [
     `<cross-engine-handoff from="${safeFrom}" to="${safeTo}" previous_session="${safeSid}">`,
-    'The user switched agent engines mid-conversation. Continue seamlessly from this prior conversation context without repeating previous answers unless asked:',
+    'Engine switched mid-conversation. Prior context below; continue without repeating earlier answers:',
     '',
     selected.join('\n\n'),
     '</cross-engine-handoff>'
@@ -111,7 +132,9 @@ function buildCrossEngineHandoffContext({
 
 module.exports = {
   HANDOFF_BLOCK_RE,
+  HIDDEN_PROMPT_BLOCKS_RE,
   stripCrossEngineHandoff,
+  stripHiddenPromptBlocks,
   isCrossFamilySwitch,
   buildCrossEngineHandoffContext
 };

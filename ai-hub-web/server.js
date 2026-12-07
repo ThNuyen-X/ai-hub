@@ -164,11 +164,14 @@ const { createOpencodeEngine } = require("./opencode-engine.cjs");
 const {
   isOpencodeSessionId,
   listOpencodeSessions,
+  findOpencodeSession,
   getOpencodeSessionDetail,
   deleteOpencodeSession,
   renameOpencodeSession
 } = require("./opencode-store.cjs");
 const { isCrossFamilySwitch, buildCrossEngineHandoffContext } = require("./engine-handoff.cjs");
+const { createThreadStore, sliceMergedConversation } = require("./session-threads.cjs");
+const sessionThreads = createThreadStore(process.env.AI_HUB_THREADS_FILE || undefined);
 const agentEngines = createEngineRegistry({ goosePath: GOOSE_PATH, spawnImpl: spawn, execSyncImpl: execSync });
 agentEngines.register(createGooseAcpEngine({ goosePath: GOOSE_PATH }));
 agentEngines.register(createOpencodeEngine({
@@ -273,6 +276,29 @@ let activeSessionInfo = null;
 let activeSessionEvents = [];
 const activeClients = new Set();
 const recentlyCompletedSessions = new Map();
+const MAX_RESOLVED_SESSION_ALIASES = 500;
+const resolvedSessionAliases = new Map(); // tempOrOldSessionId -> realDbSessionId
+
+function recordResolvedSessionAlias(fromId, toId) {
+  if (!fromId || !toId || fromId === toId) return;
+  if (resolvedSessionAliases.has(fromId)) resolvedSessionAliases.delete(fromId);
+  resolvedSessionAliases.set(fromId, toId);
+  while (resolvedSessionAliases.size > MAX_RESOLVED_SESSION_ALIASES) {
+    const oldestKey = resolvedSessionAliases.keys().next().value;
+    if (oldestKey === undefined) break;
+    resolvedSessionAliases.delete(oldestKey);
+  }
+}
+
+function resolveSessionAlias(sessionId) {
+  let current = sessionId;
+  const visited = new Set();
+  while (current && resolvedSessionAliases.has(current) && !visited.has(current)) {
+    visited.add(current);
+    current = resolvedSessionAliases.get(current);
+  }
+  return current || sessionId;
+}
 
 function getRunningSession(sessionId, skipDbLookup = false) {
   if (!sessionId) return null;
@@ -1279,7 +1305,12 @@ function getSessionsList() {
 
 // Lay noi dung chi tiet cua mot phien lam viec
 
-function findStoredSession(sessionId) {
+function findStoredSessionDirect(sessionId) {
+  if (!sessionId) return null;
+  if (isOpencodeSessionId(sessionId)) {
+    const ocSession = findOpencodeSession(sessionId);
+    if (ocSession) return ocSession;
+  }
   const dbPath = path.join(process.env.APPDATA || "", "Block", "goose", "data", "sessions", "sessions.db");
   if (!fs.existsSync(dbPath)) return null;
   const db = new DatabaseSync(dbPath, { readOnly: true });
@@ -1291,7 +1322,21 @@ function findStoredSession(sessionId) {
   }
 }
 
+function findStoredSession(sessionId) {
+  const direct = findStoredSessionDirect(sessionId);
+  if (direct) return direct;
+  const mappedId = resolveSessionAlias(sessionId);
+  if (mappedId && mappedId !== sessionId) {
+    return findStoredSessionDirect(mappedId);
+  }
+  return null;
+}
+
 function getSessionDetail(sessionId, skipCliFallback = false, historyOptions = null) {
+  const mappedSessionId = resolveSessionAlias(sessionId);
+  if (mappedSessionId && mappedSessionId !== sessionId) {
+    sessionId = mappedSessionId;
+  }
   if (isOpencodeSessionId(sessionId)) {
     const ocDetail = getOpencodeSessionDetail(sessionId, historyOptions);
     if (ocDetail) return ocDetail;
@@ -1723,8 +1768,9 @@ const server = http.createServer((req, res) => {
         });
       }
     }
+    const mergedList = sessionThreads.mergeSessionsList(list, isTechnicalSessionName);
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-    res.end(JSON.stringify(list));
+    res.end(JSON.stringify(mergedList));
     return;
   }
 
@@ -1931,6 +1977,59 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptions = null) {
+  const thread = sessionThreads.getThreadBySessionId(sessionId);
+  if (!thread || !Array.isArray(thread.segments) || thread.segments.length < 2) {
+    return getSessionDetail(sessionId, skipCliFallback, historyOptions);
+  }
+  const segDetails = [];
+  for (const seg of thread.segments) {
+    const det = getSessionDetail(seg.sessionId, true, null);
+    if (det && (det.id || (Array.isArray(det.conversation) && det.conversation.length > 0))) {
+      segDetails.push({ seg, det });
+    }
+  }
+  if (segDetails.length === 0) {
+    return getSessionDetail(sessionId, skipCliFallback, historyOptions);
+  }
+  const stitched = [];
+  for (let i = 0; i < segDetails.length; i++) {
+    const { seg, det } = segDetails[i];
+    if (i > 0) {
+      const prevSeg = segDetails[i - 1].seg;
+      stitched.push({
+        id: `engine_switch_${prevSeg.sessionId}_${seg.sessionId}`,
+        role: "engine_switch",
+        fromEngine: prevSeg.engine,
+        toEngine: seg.engine,
+        fromFamily: prevSeg.family,
+        toFamily: seg.family,
+        fromSessionId: prevSeg.sessionId,
+        toSessionId: seg.sessionId,
+        created: seg.linkedAt || Date.now(),
+        content: []
+      });
+    }
+    if (Array.isArray(det.conversation) && det.conversation.length > 0) {
+      for (const m of det.conversation) stitched.push(m);
+    }
+  }
+  const latest = segDetails[segDetails.length - 1].det;
+  const paged = sliceMergedConversation(stitched, historyOptions);
+  const headName = (latest.name && !isTechnicalSessionName(latest.name))
+    ? latest.name
+    : (thread.title || segDetails.find(x => x.det.name && !isTechnicalSessionName(x.det.name))?.det.name || latest.name);
+  return {
+    ...latest,
+    name: headName,
+    conversation: paged.conversation,
+    ...(paged.historyPage ? { historyPage: paged.historyPage } : {}),
+    message_count: paged.historyPage ? undefined : stitched.length,
+    threadId: thread.id,
+    threadSegments: thread.segments.map(s => ({ sessionId: s.sessionId, engine: s.engine, family: s.family }))
+  };
+}
+
   // API: Chi tiet session cu
   if (req.method === "GET" && pathname === "/api/session") {
     const id = urlObj.searchParams.get("id");
@@ -1939,10 +2038,11 @@ const server = http.createServer((req, res) => {
       res.end(JSON.stringify({ error: "Thiếu mã phiên" }));
       return;
     }
-    const runningCtx = getRunningSession(id);
+    const headId = sessionThreads.getHeadSessionId(id);
+    const runningCtx = getRunningSession(id) || (headId !== id ? getRunningSession(headId) : null);
     const isRunning = !!(runningCtx && !runningCtx.isFinished);
     const historyOptions = urlObj.searchParams.has("limit") ? { limit: urlObj.searchParams.get("limit"), before: urlObj.searchParams.get("before") } : null;
-    const detail = getSessionDetail(id, isRunning, historyOptions) || {};
+    const detail = getMergedSessionDetail(id, isRunning, historyOptions) || {};
     detail.isRunning = isRunning;
     if (!detail.model) {
       const fallbackModel = runningCtx?.info?.model || extractSessionModel(null, id, detail.name);
@@ -2785,12 +2885,25 @@ const server = http.createServer((req, res) => {
           res.end(JSON.stringify({ ok: false, error: "Thiếu mã phiên" }));
           return;
         }
-        const result = deleteSession(id);
+        const threadIds = sessionThreads.removeThreadBySessionId(id);
+        let result = deleteSession(id);
+        if (threadIds.length > 1) {
+          let anyOk = !!(result && result.ok);
+          for (const segId of threadIds) {
+            if (segId === id) continue;
+            const segRes = deleteSession(segId);
+            if (segRes && segRes.ok) anyOk = true;
+          }
+          result = anyOk ? { ok: true, id, deletedSegmentIds: threadIds } : result;
+        }
         if (result && result.ok) {
-          deleteSessionDiffStore(id);
-          sessionQueue.clear([id], id);
-          try { hubPrefs.removeSessions([id]); } catch { /* Pin cleanup is best-effort. */ }
-          unreadSessionCompletions.delete(id);
+          for (const segId of threadIds) {
+            deleteSessionDiffStore(segId);
+            sessionQueue.clear([segId], segId);
+            unreadSessionCompletions.delete(segId);
+            sessionModels.delete(segId);
+          }
+          try { hubPrefs.removeSessions(threadIds); } catch { /* Pin cleanup is best-effort. */ }
           broadcastHubEvent("sessions_updated", { type: "session_deleted", sessionId: id });
         }
         res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
@@ -2817,9 +2930,18 @@ const server = http.createServer((req, res) => {
           res.end(JSON.stringify({ ok: false, error: "Vui lòng nhập tên mới hợp lệ" }));
           return;
         }
-        const result = renameSession(id, name.trim());
+        const trimmedName = name.trim();
+        const threadIds = sessionThreads.getAllSegmentIds(id);
+        sessionThreads.renameThread(id, trimmedName);
+        const result = renameSession(id, trimmedName);
+        if (threadIds.length > 1) {
+          for (const segId of threadIds) {
+            if (segId === id) continue;
+            try { renameSession(segId, trimmedName); } catch {}
+          }
+        }
         if (result && result.ok) {
-          broadcastHubEvent("sessions_updated", { type: "session_renamed", sessionId: id, name: name.trim() });
+          broadcastHubEvent("sessions_updated", { type: "session_renamed", sessionId: id, name: trimmedName });
         }
         res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
         res.end(JSON.stringify(result));
@@ -2986,11 +3108,23 @@ const server = http.createServer((req, res) => {
     if (targetCtx.retryTimer) { clearTimeout(targetCtx.retryTimer); targetCtx.retryTimer = null; }
     stopTurnHandle(targetCtx.process);
     try {
-      const stored = findStoredSession(targetCtx.info?.sessionId || targetCtx.sessionId);
+      const procResolvedId = targetCtx.process?.resolvedSessionId;
+      if (procResolvedId && typeof procResolvedId === "string") {
+        targetCtx.resolvedDbId = procResolvedId;
+        if (targetCtx.info) targetCtx.info.sessionId = procResolvedId;
+        recordResolvedSessionAlias(targetCtx.sessionId, procResolvedId);
+        if (targetCtx.tempName) recordResolvedSessionAlias(targetCtx.tempName, procResolvedId);
+      }
+      const stopLookupId = targetCtx.resolvedDbId || targetCtx.info?.sessionId || targetCtx.sessionId;
+      const stored = findStoredSession(stopLookupId) || (stopLookupId !== targetCtx.sessionId ? findStoredSession(targetCtx.sessionId) : null);
       if (stored) {
         targetCtx.resolvedDbId = stored.id;
         if (targetCtx.info) targetCtx.info.sessionId = stored.id;
+        recordResolvedSessionAlias(targetCtx.sessionId, stored.id);
+        if (targetCtx.tempName) recordResolvedSessionAlias(targetCtx.tempName, stored.id);
         sessionQueue.rekey(getSessionQueueAliases(stored.id, targetCtx), stored.id);
+      } else if (targetCtx.resolvedDbId) {
+        sessionQueue.rekey(getSessionQueueAliases(targetCtx.resolvedDbId, targetCtx), targetCtx.resolvedDbId);
       }
     } catch {}
     let stoppedFileChanges = [];
@@ -3212,7 +3346,8 @@ const server = http.createServer((req, res) => {
       }
       const rawCwd = data.cwd || data.workspace;
       const cwd = (rawCwd && fs.existsSync(rawCwd)) ? rawCwd : ((process.env.AI_HUB_DEFAULT_WORKSPACE && fs.existsSync(process.env.AI_HUB_DEFAULT_WORKSPACE)) ? process.env.AI_HUB_DEFAULT_WORKSPACE : process.cwd());
-      let sessionId = data.sessionId || `session_${Date.now()}`;
+      const requestedSessionId = data.sessionId ? sessionThreads.getHeadSessionId(data.sessionId) : "";
+      let sessionId = requestedSessionId || `session_${Date.now()}`;
       if (data.rewindLastTurn && data.sessionId) {
         const rewindRes = truncateLastUserTurn(data.sessionId, data.titlePrompt || prompt);
         if (rewindRes && rewindRes.sessionId) {
@@ -3318,13 +3453,15 @@ const server = http.createServer((req, res) => {
       let handoffMeta = null;
       let handoffSourceTitle = "";
       if (crossFamilyHandoff) {
-        const fromFamily = isOpencodeSessionId(sessionId) ? "opencode" : "goose";
-        const sourceDetail = getSessionDetail(sessionId, true);
+        const prevSessionId = sessionId;
+        const fromFamily = isOpencodeSessionId(prevSessionId) ? "opencode" : "goose";
+        const fromEngine = fromFamily === "opencode" ? "opencode-server" : "goose";
+        const sourceDetail = getMergedSessionDetail(prevSessionId, true, null);
         handoffSourceTitle = (sourceDetail?.name && !isTechnicalSessionName(sourceDetail.name))
           ? sourceDetail.name
           : (storedSession && !isTechnicalSessionName(storedSession.name) ? storedSession.name : "");
         handoffPrefix = buildCrossEngineHandoffContext({
-          sourceSessionId: sessionId,
+          sourceSessionId: prevSessionId,
           fromFamily,
           toEngineId: requestedEngineObj.id,
           detail: sourceDetail
@@ -3332,14 +3469,26 @@ const server = http.createServer((req, res) => {
         handoffMeta = {
           fromFamily,
           toEngineId: requestedEngineObj.id,
-          previousSessionId: sessionId
+          previousSessionId: prevSessionId
         };
-        console.log(`[ENGINE HANDOFF] ${fromFamily} (${sessionId}) -> ${requestedEngineObj.id} | context=${handoffPrefix.length} chars`);
+        console.log(`[ENGINE HANDOFF] ${fromFamily} (${prevSessionId}) -> ${requestedEngineObj.id} | context=${handoffPrefix.length} chars`);
         resume = false;
         sessionId = `session_${Date.now()}`;
+        sessionThreads.linkHandoff({
+          fromSessionId: prevSessionId,
+          fromEngine,
+          toSessionId: sessionId,
+          toEngine: requestedEngineObj.id,
+          title: handoffSourceTitle
+        });
+        try {
+          if (hubPrefs.isSessionPinned(prevSessionId)) {
+            hubPrefs.setSessionPin(sessionId, true);
+          }
+        } catch {}
       }
 
-      if (!resume) {
+      if (!resume && !crossFamilyHandoff) {
         try {
           makeWorkspaceSessionRoom(cwd, getSessionsList(), activeSessions.values(),
             s => !!(getRunningSession(s.id, true) || (s.tempName && getRunningSession(s.tempName, true)) || getRunningSession(s.name, true)),
@@ -3777,13 +3926,15 @@ const server = http.createServer((req, res) => {
                   }
                 } catch {}
               }
+            } else if (parsed.type === "session_ready") {
+              if (parsed.session_id && typeof parsed.session_id === "string") {
+                applyResolvedSessionId(parsed.session_id, { notifyClient: true });
+              }
             } else if (parsed.type === "error") {
               recordOrBroadcastError(parsed.error || "Lỗi tiến trình");
             } else if (parsed.type === "complete") {
-              if (parsed.session_id && typeof parsed.session_id === "string" && parsed.session_id !== sessionCtx.resolvedDbId) {
-                sessionCtx.resolvedDbId = parsed.session_id;
-                if (sessionCtx.info) sessionCtx.info.sessionId = parsed.session_id;
-                activeSessions.set(parsed.session_id, sessionCtx);
+              if (parsed.session_id && typeof parsed.session_id === "string") {
+                applyResolvedSessionId(parsed.session_id, { notifyClient: false });
               }
               const willRetryThinkingOnly =
                 isThinkingOnlyStep() &&
@@ -3861,20 +4012,59 @@ const server = http.createServer((req, res) => {
         if (text) broadcastToSession(sessionCtx, "stderr", { text });
       });
 
+      function applyResolvedSessionId(newId, { notifyClient = false } = {}) {
+        if (!newId || typeof newId !== "string") return;
+        const prevId = sessionCtx.resolvedDbId || sessionCtx.info?.sessionId || sessionId;
+        sessionId = newId;
+        sessionCtx.resolvedDbId = newId;
+        if (sessionCtx.info) sessionCtx.info.sessionId = newId;
+        activeSessions.set(newId, sessionCtx);
+        if (sessionCtx.sessionId && sessionCtx.sessionId !== newId) {
+          recordResolvedSessionAlias(sessionCtx.sessionId, newId);
+          sessionThreads.replaceSegmentId(sessionCtx.sessionId, newId);
+        }
+        if (sessionCtx.tempName && sessionCtx.tempName !== newId) {
+          recordResolvedSessionAlias(sessionCtx.tempName, newId);
+          sessionThreads.replaceSegmentId(sessionCtx.tempName, newId);
+        }
+        if (prevId && prevId !== newId) {
+          recordResolvedSessionAlias(prevId, newId);
+          sessionThreads.replaceSegmentId(prevId, newId);
+          try {
+            if (hubPrefs.isSessionPinned(prevId)) {
+              hubPrefs.setSessionPin(newId, true);
+              hubPrefs.removeSessions([prevId]);
+            }
+          } catch {}
+        }
+        if (model) sessionModels.set(newId, model);
+        try { auxiliarySettings.set(newId, sessionCtx.info?.auxiliaryModel || ""); } catch (error) { console.warn('[AUX SETTINGS] ' + error.message); }
+        sessionQueue.rekey(getSessionQueueAliases(newId, sessionCtx), newId);
+        if (notifyClient && prevId !== newId) {
+          broadcastToSession(sessionCtx, "session_info", {
+            sessionId: newId,
+            session_id: newId,
+            title,
+            model,
+            auxiliaryModel
+          });
+        }
+      }
+
       let turnFinalized = false;
       const finalizeTurn = (code) => {
         if (sessionCtx.process !== child || turnFinalized) return;
         turnFinalized = true;
         flushStdoutBuffer();
+        const candidateResolvedId = sessionCtx.resolvedDbId || child?.resolvedSessionId || sessionCtx.info?.sessionId || sessionId;
+        if (candidateResolvedId && candidateResolvedId !== sessionId) {
+          applyResolvedSessionId(candidateResolvedId, { notifyClient: false });
+        }
         let stored = null;
         try {
-          stored = findStoredSession(sessionId);
+          stored = findStoredSession(candidateResolvedId) || (candidateResolvedId !== sessionId ? findStoredSession(sessionId) : null);
           if (stored) {
-            sessionId = stored.id;
-            sessionCtx.resolvedDbId = stored.id;
-            sessionCtx.info.sessionId = stored.id;
-            sessionQueue.rekey(getSessionQueueAliases(stored.id, sessionCtx), stored.id);
-            try { auxiliarySettings.set(stored.id, sessionCtx.info.auxiliaryModel || ""); } catch (error) { console.warn('[AUX SETTINGS] ' + error.message); }
+            applyResolvedSessionId(stored.id, { notifyClient: false });
             if (!resume && isTechnicalSessionName(stored.name)) {
               const renamed = renameSession(sessionId, title);
               if (!renamed.ok) console.error("[SESSION TITLE] " + renamed.error);
@@ -3988,16 +4178,20 @@ const server = http.createServer((req, res) => {
         }
         sessionCtx.isFinished = true;
         cleanupScratchWithRetry(scratch);
+        const finalSessionId = stored?.id || sessionCtx.resolvedDbId || sessionCtx.info?.sessionId || sessionId;
+        sessionId = finalSessionId;
         recentlyCompletedSessions.set(sessionCtx.sessionId, sessionCtx);
         if (sessionCtx.tempName) recentlyCompletedSessions.set(sessionCtx.tempName, sessionCtx);
         if (sessionCtx.info?.sessionId) recentlyCompletedSessions.set(sessionCtx.info.sessionId, sessionCtx);
+        if (sessionCtx.resolvedDbId) recentlyCompletedSessions.set(sessionCtx.resolvedDbId, sessionCtx);
         setTimeout(() => {
           recentlyCompletedSessions.delete(sessionCtx.sessionId);
           if (sessionCtx.tempName) recentlyCompletedSessions.delete(sessionCtx.tempName);
           if (sessionCtx.info?.sessionId) recentlyCompletedSessions.delete(sessionCtx.info.sessionId);
+          if (sessionCtx.resolvedDbId) recentlyCompletedSessions.delete(sessionCtx.resolvedDbId);
         }, 15000);
 
-        broadcastToSession(sessionCtx, "finish", { exitCode: code, sessionId, session_id: sessionId, sessionFileChanges: finalFileChanges });
+        broadcastToSession(sessionCtx, "finish", { exitCode: code, sessionId: finalSessionId, session_id: finalSessionId, sessionFileChanges: finalFileChanges });
 
         for (const c of sessionCtx.clients) {
           try { c.end(); } catch {}
@@ -4006,6 +4200,7 @@ const server = http.createServer((req, res) => {
         activeSessions.delete(sessionCtx.sessionId);
         if (sessionCtx.tempName) activeSessions.delete(sessionCtx.tempName);
         if (sessionCtx.info?.sessionId) activeSessions.delete(sessionCtx.info.sessionId);
+        if (sessionCtx.resolvedDbId) activeSessions.delete(sessionCtx.resolvedDbId);
         if (activeProcess === child) {
           activeProcess = null;
           activeSessionId = null;
@@ -4039,13 +4234,18 @@ const server = http.createServer((req, res) => {
         console.error(`[GOOSE ERROR] ${err.message} for session ${sessionId}`);
         sessionCtx.isFinished = true;
         cleanupScratchWithRetry(scratch);
+        if (child?.resolvedSessionId && !sessionCtx.resolvedDbId) {
+          applyResolvedSessionId(child.resolvedSessionId, { notifyClient: false });
+        }
         recentlyCompletedSessions.set(sessionCtx.sessionId, sessionCtx);
         if (sessionCtx.tempName) recentlyCompletedSessions.set(sessionCtx.tempName, sessionCtx);
         if (sessionCtx.info?.sessionId) recentlyCompletedSessions.set(sessionCtx.info.sessionId, sessionCtx);
+        if (sessionCtx.resolvedDbId) recentlyCompletedSessions.set(sessionCtx.resolvedDbId, sessionCtx);
         setTimeout(() => {
           recentlyCompletedSessions.delete(sessionCtx.sessionId);
           if (sessionCtx.tempName) recentlyCompletedSessions.delete(sessionCtx.tempName);
           if (sessionCtx.info?.sessionId) recentlyCompletedSessions.delete(sessionCtx.info.sessionId);
+          if (sessionCtx.resolvedDbId) recentlyCompletedSessions.delete(sessionCtx.resolvedDbId);
         }, 15000);
 
         broadcastToSession(sessionCtx, "error", { error: err.message });
@@ -4056,6 +4256,7 @@ const server = http.createServer((req, res) => {
         activeSessions.delete(sessionCtx.sessionId);
         if (sessionCtx.tempName) activeSessions.delete(sessionCtx.tempName);
         if (sessionCtx.info?.sessionId) activeSessions.delete(sessionCtx.info.sessionId);
+        if (sessionCtx.resolvedDbId) activeSessions.delete(sessionCtx.resolvedDbId);
         if (activeProcess === child) {
           activeProcess = null;
           activeSessionId = null;

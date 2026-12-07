@@ -149,7 +149,12 @@ function Invoke-AIHubRestartWorker {
             }
 
             if ($agentCim) {
-                if ($agentCim.Name -ne 'goose.exe' -or $agentCim.ParentProcessId -ne $serverId) {
+                # OpenCode turns share a serve daemon, rather than a goose CLI process.
+                $isSupportedAgent = $agentCim.Name -eq 'goose.exe' -or (
+                    $agentCim.Name -eq 'opencode.exe' -and
+                    $agentCim.CommandLine -match '(?i)(?:^|["\s])serve(?:\s|$)'
+                )
+                if (-not $isSupportedAgent -or $agentCim.ParentProcessId -ne $serverId) {
                     throw 'Agent identity changed; refusing to stop a reused PID.'
                 }
                 if ($agentStartTime -and $agentCim.CreationDate) {

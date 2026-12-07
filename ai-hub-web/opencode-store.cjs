@@ -66,6 +66,24 @@ function listOpencodeSessions({ dbPath = resolveOpencodeDbPath(), cleanWorkspace
   }
 }
 
+function findOpencodeSession(sessionId, { dbPath = resolveOpencodeDbPath() } = {}) {
+  if (!isOpencodeSessionId(sessionId) || !dbPath || !fs.existsSync(dbPath)) return null;
+  let db;
+  try {
+    db = new DatabaseSync(dbPath, { readOnly: true });
+    const row = db.prepare("SELECT id, title FROM session WHERE id = ? LIMIT 1").get(sessionId);
+    if (!row) return null;
+    return {
+      id: row.id,
+      name: (row.title && String(row.title).trim()) || "OpenCode Session"
+    };
+  } catch {
+    return null;
+  } finally {
+    if (db) try { db.close(); } catch {}
+  }
+}
+
 function getOpencodeSessionDetail(sessionId, historyOptions = null, { dbPath = resolveOpencodeDbPath() } = {}) {
   if (!isOpencodeSessionId(sessionId) || !dbPath || !fs.existsSync(dbPath)) return null;
   let db;
@@ -243,6 +261,7 @@ module.exports = {
   resolveOpencodeDbPath,
   isOpencodeSessionId,
   listOpencodeSessions,
+  findOpencodeSession,
   getOpencodeSessionDetail,
   deleteOpencodeSession,
   renameOpencodeSession

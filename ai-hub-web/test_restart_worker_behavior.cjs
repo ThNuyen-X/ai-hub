@@ -354,6 +354,42 @@ if ($script:agentKilled7) { throw 'Test 7 Failed: Agent cleanup was performed de
 $resultCp7 = Get-Content -LiteralPath $h7.Checkpoint -Raw | ConvertFrom-Json
 if ($resultCp7.armed) { throw 'Test 7 Failed: Checkpoint must NOT be armed when server stop fails.' }
 
+# --- TEST 8: OpenCode serve is a supported child, including shared daemon handles ---
+Write-Host 'Running Test 8: OpenCode shared daemon restart...'
+$h8 = New-TestHarness 'test8_opencode'
+$server8 = Start-Process powershell.exe -ArgumentList '-NoProfile -Command "Start-Sleep -Seconds 15"' -PassThru
+$agent8 = Start-Process powershell.exe -ArgumentList '-NoProfile -Command "Start-Sleep -Seconds 15"' -PassThru
+$cp8 = @{
+    createdAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    ownerPid = $server8.Id
+    armed = $false
+    jobs = @(
+        @{ sessionId = 'oc_one'; oldPid = $agent8.Id; state = 'pending' },
+        @{ sessionId = 'oc_two'; oldPid = $agent8.Id; state = 'pending' }
+    )
+}
+[System.IO.File]::WriteAllText($h8.Checkpoint, ($cp8 | ConvertTo-Json -Depth 5))
+$script:launched8 = $false
+try {
+    Invoke-AIHubRestartWorker -CheckpointPath $h8.Checkpoint -LogDir $h8.LogDir -ScriptDir $scriptRoot -SkipMutex \`
+        -GetNetConnectionsAction { param($p) @([pscustomobject]@{ OwningProcess = $server8.Id }) } \`
+        -GetCimProcessAction { param($ProcessId)
+            if ($ProcessId -eq $server8.Id) {
+                return [pscustomobject]@{ Name = 'node.exe'; CommandLine = "node $(Join-Path $scriptRoot 'server.js')"; CreationDate = $server8.StartTime }
+            }
+            return [pscustomobject]@{ Name = 'opencode.exe'; ParentProcessId = $server8.Id; CommandLine = 'C:\\tools\\opencode.exe serve --hostname 127.0.0.1 --port 4096'; CreationDate = $agent8.StartTime }
+        } \`
+        -KillServerAction { param($Process, $TargetPid) $Process.Kill(); $null = $Process.WaitForExit(2000) } \`
+        -LaunchWebAction { $script:launched8 = $true } \`
+        -VerifyWebAction { param($p) }
+    $result8 = Get-Content -LiteralPath $h8.Checkpoint -Raw | ConvertFrom-Json
+    if (-not $script:launched8 -or -not $result8.armed -or -not $agent8.HasExited) { throw 'Test 8 Failed: OpenCode daemon was not stopped and replacement launched.' }
+    if (@($result8.jobs | Where-Object state -ne 'pending').Count) { throw 'Test 8 Failed: Shared daemon sessions must remain recoverable.' }
+} finally {
+    Safe-StopProcess $agent8
+    Safe-StopProcess $server8
+}
+
 Write-Output 'ALL_ORCHESTRATION_TESTS_PASSED'
 `;
 

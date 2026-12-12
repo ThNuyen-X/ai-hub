@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { buildWorkspaceEnvInstruction } = require("./workspace-config.cjs");
+const { workspaceLessonsFile, fileSize, WORKSPACE_LESSONS_SOFT_LIMIT } = require("./workspace-lessons.cjs");
 
 const LESSONS_FILE = path.resolve(__dirname, "..", "lessons.md");
 const _textFileCache = new Map();
@@ -29,7 +30,7 @@ function buildSystemInstruction(cwd, model = "") {
     "- QUY CHUẨN MƯỢT MÀ, ỔN ĐỊNH & TỐI ƯU TÀI NGUYÊN:\n" +
     "  + Tìm kiếm (Windows): Máy KHÔNG cài `rg`; ưu tiên `git grep -n -I \"<mẫu>\" -- <dir>` (hoặc `--no-index`) / `analyze`. CẤM `Select-String -Path \"...\\**\\*\"` và `Get-ChildItem -Filter a,b`; tránh truyền tiếng Việt có dấu trực tiếp qua `powershell -Command`. File <400 dòng đọc trọn 1 lượt; giới hạn dò tìm 3-6 lượt gọi tool rồi chuyển sang sửa & kiểm chứng.\n" +
     "  + Khối lớn: Không đọc toàn file >500 dòng khi chỉ sửa đoạn nhỏ; CẤM `ReadAllText | Select-String`. Khi đồng bộ khối lớn/lặp lại (SVG/HTML/JSON), dùng script ngắn trích xuất và ghép trực tiếp trên đĩa. Lọc gọn log diff/build; lưu ý CRLF trên Windows.\n" +
-    "  + Backend/Frontend/Test: Tránh `execSync`/N+1 trong API; SQLite `{ readOnly: true }` đóng trong `finally`; TTL cache; coalesce fetch & dọn EventSource/timer; luôn chạy `node --check`/test sau khi sửa; ghi bài học mới vào `D:\\ai-hub\\lessons.md`.\n" +
+    "  + Backend/Frontend/Test: Tránh `execSync`/N+1 trong API; SQLite `{ readOnly: true }` đóng trong `finally`; TTL cache; coalesce fetch & dọn EventSource/timer; luôn chạy `node --check`/test sau khi sửa; ghi bài học mới đúng nơi theo mục [GHI BÀI HỌC].\n" +
     "- SUBAGENT (DELEGATE): Ưu tiên làm trực tiếp; CẤM tuần tự hóa hoặc tạo subagent cho tác vụ nhỏ; chỉ dùng khi quét hàng trăm file hoặc chạy nhánh nghiên cứu song song.";
 
   const parts = [baseRules];
@@ -84,13 +85,40 @@ function buildSystemInstruction(cwd, model = "") {
   }
   const lessons = readCachedTextFile(LESSONS_FILE, 800);
   if (lessons) {
-    parts.push("[BÀI HỌC THỰC CHIẾN CHUNG (D:\\ai-hub\\lessons.md)]:\n" + lessons);
+    parts.push("[BÀI HỌC THỰC CHIẾN CHUNG (" + LESSONS_FILE + ")]:\n" + lessons);
   }
+  parts.push(buildLessonRoutingInstruction(cwd));
   return parts.join("\n\n");
+}
+
+function isHubWorkspace(cwd) {
+  if (!cwd) return false;
+  const c = path.resolve(cwd).toLowerCase();
+  const hub = path.resolve(__dirname, "..").toLowerCase();
+  return c === hub || c.startsWith(hub + path.sep);
+}
+
+function buildLessonRoutingInstruction(cwd) {
+  const lines = [
+    "[GHI BÀI HỌC - ĐÚNG NƠI, GỌN]:",
+    "- `" + LESSONS_FILE + "` (repo AI Hub công khai): CHỈ bài học dùng chung mọi workspace (AI Hub, goose/OpenCode, 9Router, Windows/cmd/PowerShell, kỹ thuật tổng quát không gắn dự án)."
+  ];
+  const wsFile = workspaceLessonsFile(cwd);
+  if (wsFile && !isHubWorkspace(cwd)) {
+    lines.push("- Bài học riêng của workspace này (hạ tầng, IP/host, UAT/PROD, khách hàng, nghiệp vụ, lỗ hổng, quy trình deploy): ghi vào `" + wsFile + "` (ngoài Git; tạo file nếu chưa có; đọc lại khi cần). KHÔNG ghi vào lessons.md chung và KHÔNG chép vào .goosehints/AGENTS.md của dự án.");
+    const size = fileSize(wsFile);
+    if (size > WORKSPACE_LESSONS_SOFT_LIMIT) {
+      lines.push("- File bài học workspace đã " + Math.round(size / 1024) + "KB: trước khi thêm mục mới, gộp/xóa mục trùng hoặc lỗi thời để giữ dưới ~" + Math.round(WORKSPACE_LESSONS_SOFT_LIMIT / 1024) + "KB.");
+    }
+  }
+  lines.push("- Chỉ ghi khi có bài học mới, tái sử dụng được; 1-2 dòng/mục; sửa/gộp mục cũ thay vì thêm trùng. Không ghi mật khẩu, token, khóa, thông tin đăng nhập; không ghi nhật ký sự cố hay số liệu đo một lần.");
+  lines.push("- .goosehints chỉ chứa quy tắc ổn định, ngắn (<2KB); không chép bài học/nhật ký vào đó.");
+  return lines.join("\n");
 }
 
 module.exports = {
   LESSONS_FILE,
   readCachedTextFile,
-  buildSystemInstruction
+  buildSystemInstruction,
+  buildLessonRoutingInstruction
 };

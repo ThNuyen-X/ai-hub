@@ -1,7 +1,7 @@
 # Sổ Tay Quy Chuẩn Kỹ Thuật & Bài Học Thực Chiến (AI Hub Global Memory)
 
 > File này lưu trữ các nguyên tắc tối ưu tài nguyên và bài học thực chiến xuyên suốt các phiên (sessions) và dự án (workspaces).
-> **Quy tắc tự học**: Khi xử lý xong một lỗi hóc búa hoặc phát hiện tối ưu quan trọng mới, hãy bổ sung ngắn gọn (1-2 dòng) vào mục **Bài Học Thực Chiến** bên dưới.
+> **Quy tắc tự học**: File này CHỈ chứa bài học chung về AI Hub, goose/OpenCode, 9Router, Windows/cmd/PowerShell và công cụ dùng xuyên workspace. Bài học riêng của dự án (hạ tầng, IP, tên máy chủ, khách hàng, nghiệp vụ, lỗ hổng) ghi vào file bài học riêng của workspace được chỉ định trong system prompt (`ai-hub-data/workspace-lessons/`). Mỗi mục 1-2 dòng, gộp/sửa mục cũ thay vì thêm trùng.
 
 ## 1. Quy Chuẩn Vận Hành Cốt Lõi (Luôn Áp Dụng)
 - **Tiết kiệm Token, RAM & Lượt gọi (Turns)**:
@@ -131,9 +131,13 @@
 - **Windows wildcard listener shadowing:** A dev server on 127.0.0.1:20130 can shadow Hub on 0.0.0.0:20130. Use isolated loopback 127.0.0.2 for Hub internal LLM/terminal/recovery calls when bound to wildcard; never stop a foreign workspace process.
 - **Docker Desktop disk reclaim (Windows):** prune xong phai chay `fstrim -av` qua container privileged (nsenter -t 1 -m) roi `wsl --shutdown` + diskpart `compact vdisk` moi thu nho docker_data.vhdx; khi sua settings-store.json bang PS 5.1 phai ghi UTF-8 KHONG BOM (Set-Content -Encoding UTF8 them BOM lam Docker backend crash).
 - **restart.cjs 'fetch failed':** env phien goose co the ke thua AI_HUB_RESTART_FROM_PORT cu (vd 20130) tu lan migrate port -> restart goi sai cong; da fix (server.js xoa bien khi khoi dong, restart.cjs khong truyen sang server moi); phien cu thi `set AI_HUB_RESTART_FROM_PORT=39999` truoc khi chay.
-
 - [AI Hub restart / OpenCode] restart-web.ps1 must accept a direct-child opencode.exe serve daemon, not only goose.exe; keep parent PID, retained handle and start-time validation. Multiple sessions may share the same daemon PID. Regression must exercise shared daemon shutdown and checkpoint arming.
-
 - [OpenCode headless turns] Default fetch headers timeout (300s) can detach Hub while daemon stays busy. Use cancellable node:http for synchronous /message; surface permission.asked and inspect pending /permission on resume. Allow only Hub logs external_directory, never all external paths; abort the daemon session on transport failures.
 - **Handoff/khoi an trong prompt**: Moi khoi agent-only (`<ai-hub-instructions>`, `<cross-engine-handoff>`, `<turn-context>`) phai duoc loc o ca 3 noi: tom tat handoff (`engine-handoff.cjs`), `session-history.cjs`, `normalizePromptForCompare` (index.html); tom tat handoff nen gop moi luot thanh user + cau tra loi cuoi + 1 tag tool.
 - **Harness vm cho server.js**: khi gia lap `process.env` (LOCALAPPDATA/APPDATA='test'), scratch that van ghi ra `<cwd>\test\...`; dat env tro vao thu muc scratch va kiem tra `git status` sau khi chay.
+- **Vá bundle minify của gói npm bên thứ ba (9Router)**: Mỗi bản build đổi tên chunk và biến minify; giữ bảng profile theo phiên bản (checksum + tên biến), chạy `check` trên tarball `npm pack` trước khi `npm install -g`, và dùng hàm sinh patch chung để bản cũ vẫn nhận diện được trạng thái đã vá.
+- [Tooling] Tool write khong expand bien moi truong (%AI_HUB_SCRATCH_DIR%) trong duong dan -> tao thu muc rac trong workspace; luon dung duong dan tuyet doi da expand.
+- [Perf/cmd] Trong cmd, `set VAR=1 && ...` gan ca dau cach vao gia tri (VAR="1 "); dung `set VAR=1&& ...` hoac .strip() khi doc env.
+- [Long rollout scripts] Tool calls time out at ~300s; split build/push and K8s rollout into separate calls, and make any status helper import functions without re-running main() (CRLF broke a string split and re-executed the rollout).
+- **[9Router Gemini Model Variants & Adaptive Thinking]**: Trên 9Router, hậu tố `-high` (như `ag/gemini-3.8-flash-high`) ép budget suy luận tối đa ngay cả ở các bước gọi shell/đọc file đơn giản, làm tăng độ trễ gấp ~2-3 lần. Bản `ag/gemini-3.8-flash` (không hậu tố) dùng suy luận thích ứng (adaptive thinking: ~140 reasoning tokens cho bước gọi tool nhẹ và tự tăng lên ~850+ tokens cho bước sửa code phức tạp). Tránh dùng `ag/gemini-4-argon-low/medium` cho tác vụ bảo mật/SSO vì upstream `gemini-4-argon-trial` dễ dính false-positive safety filter, và khi nâng cấp ID model cần kèm `normalizeModelId` ở cả client (`localStorage`) lẫn server để tự động chuyển tiếp mượt các phiên cũ.
+- [Multiple Chrome profiles] Keep distinct MCP names and broker pipes for personal autoConnect and an explicitly authorized SSO profile endpoint. DevToolsActivePort presence alone does not prove browser connectivity; verify a real tool call.

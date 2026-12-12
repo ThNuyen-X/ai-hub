@@ -52,4 +52,11 @@ for (const cwd of [path.resolve(__dirname, ".."), path.resolve(__dirname, "..", 
   assert.ok(prompt.includes("If wt.exe is unavailable"));
 }
 
+const { workspaceLessonsFile } = require("./workspace-lessons.cjs");
+const otherWs = path.resolve(__dirname, "..", "..", "other-workspace");
+const otherPrompt = buildSystemInstruction(otherWs);
+assert.ok(otherPrompt.includes("[GHI BÀI HỌC"), "lesson routing must be injected");
+assert.ok(otherPrompt.includes(workspaceLessonsFile(otherWs)), "non-hub workspace gets its private lessons file");
+assert.ok(workspaceLessonsFile(otherWs).includes("ai-hub-data"), "workspace lessons stay in gitignored ai-hub-data");
+assert.ok(!promptForAiHub.includes(path.join("ai-hub-data", "workspace-lessons")), "AI Hub workspace writes to shared lessons only");
 console.log("System instruction & memory checks passed (including web-wide workspace terminal policy)");

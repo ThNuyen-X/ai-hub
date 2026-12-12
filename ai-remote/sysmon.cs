@@ -40,6 +40,7 @@ static class SysMon {
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
     [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS s);
     [DllImport("user32.dll", SetLastError = true)] static extern IntPtr RegisterPowerSettingNotification(IntPtr h, ref Guid g, int flags);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool UnregisterPowerSettingNotification(IntPtr h);
     [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSRegisterSessionNotification(IntPtr h, int flags);
     [DllImport("wtsapi32.dll", SetLastError = true)] static extern bool WTSQuerySessionInformationW(IntPtr server, int sessionId, int infoClass, out IntPtr buffer, out int bytes);
     [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr p);
@@ -163,12 +164,25 @@ static class SysMon {
 
         EventWindow w = new EventWindow();
         Guid[] guids = { GUID_CONSOLE_DISPLAY_STATE, GUID_LIDSWITCH_STATE_CHANGE, GUID_SESSION_USER_PRESENCE, GUID_POWER_SAVING_STATUS };
-        for (int i = 0; i < guids.Length; i++) { Guid g = guids[i]; RegisterPowerSettingNotification(w.Handle, ref g, 0); }
+        IntPtr[] regs = new IntPtr[guids.Length];
+        for (int i = 0; i < guids.Length; i++) { Guid g = guids[i]; regs[i] = RegisterPowerSettingNotification(w.Handle, ref g, 0); }
         WTSRegisterSessionNotification(w.Handle, 0);
 
+        // Windows doi khi ngung gui su kien man hinh cho dang ky cu (helper chay lau).
+        // Dang ky lai dinh ky: Windows gui ngay gia tri hien tai -> trang thai khong bi ket.
+        int tick = 0;
         System.Windows.Forms.Timer t = new System.Windows.Forms.Timer();
         t.Interval = 2000;
-        t.Tick += delegate { Emit(true); };
+        t.Tick += delegate {
+            if (++tick % 2 == 0) {
+                for (int i = 0; i < 3; i++) {
+                    if (regs[i] != IntPtr.Zero) UnregisterPowerSettingNotification(regs[i]);
+                    Guid g = guids[i];
+                    regs[i] = RegisterPowerSettingNotification(w.Handle, ref g, 0);
+                }
+            }
+            Emit(true);
+        };
         t.Start();
         Emit(true);
         Application.Run();

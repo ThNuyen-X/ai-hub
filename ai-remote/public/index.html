@@ -692,6 +692,10 @@
     .compact-screen.off, .compact-screen.locked { color: var(--rose); }
     .compact-screen.idle, .compact-screen.dimmed { color: var(--amber); }
     .compact-screen.on { color: var(--emerald); }
+    .hw-screen-state { margin-top: 3px; font-size: 11px; font-weight: 600; color: var(--text-dim); }
+    .hw-screen-state.off, .hw-screen-state.locked { color: var(--rose); }
+    .hw-screen-state.idle, .hw-screen-state.dimmed { color: var(--amber); }
+    .hw-screen-state.on { color: var(--emerald); }
 
     .stat-pill.uptime { cursor: pointer; }
     .stat-pill.uptime:active { background: var(--card-hover); }
@@ -2440,6 +2444,7 @@
           <div>
             <div class="hw-text-title">Tắt màn hình</div>
             <div class="hw-text-desc">Tắt tức thì, máy vẫn chạy nền</div>
+            <div class="hw-screen-state" id="btn-sys-screen-state">Hiện tại: đang đọc…</div>
           </div>
         </div>
 
@@ -3583,6 +3588,13 @@
       if (txt) txt.innerText = ui.text;
       const cs = document.getElementById("compact-screen");
       if (cs) { cs.className = "compact-screen " + ui.cls; cs.innerText = ui.short; }
+      const sd = document.getElementById("btn-sys-screen-state");
+      if (sd) {
+        const since = p && p.display === "off" && p.displaySince ? " từ " + formatClockShort(p.displaySince) : "";
+        const label = p ? "Hiện tại: " + ui.text + since : "Hiện tại: chưa rõ trạng thái";
+        if (sd.textContent !== label) sd.textContent = label;
+        sd.className = "hw-screen-state " + ui.cls;
+      }
 
       const parts = [];
       if (p) {
@@ -3610,11 +3622,12 @@
       setStatBar("idle-bar", idleSec === null ? 0 : Math.min(100, (idleSec / 1800) * 100), 17, 60, false);
 
       if (b) {
-        const boltSvg = b.isCharging
-          ? ' <svg class="icon" style="width:13px;height:13px;vertical-align:-2px;color:var(--amber);fill:currentColor;stroke:none;" viewBox="0 0 24 24" aria-label="Đang sạc"><title>Đang sạc</title><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>'
-          : b.acOnline ? ' <span style="font-size:10px;color:var(--text-dim)" title="Đang cắm điện">AC</span>' : "";
+        const boltTitle = b.isCharging ? "Đang sạc" : "Đang cắm điện (pin đầy/không sạc)";
+        const boltSvg = (b.isCharging || b.acOnline === true)
+          ? ' <svg class="icon batt-bolt" style="width:13px;height:13px;vertical-align:-2px;color:' + (b.isCharging ? 'var(--amber)' : 'var(--emerald)') + ';fill:currentColor;stroke:none;" viewBox="0 0 24 24" aria-label="' + boltTitle + '"><title>' + boltTitle + '</title><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>'
+          : "";
         if (b.hasBattery === false || b.percent === null || b.percent === undefined) {
-          document.getElementById("batt-box").innerHTML = b.acOnline === false ? "--" : "AC";
+          document.getElementById("batt-box").innerHTML = b.acOnline === false ? "--" : "AC" + boltSvg;
           document.getElementById("compact-batt").innerHTML = "Không pin";
           setStatBar("batt-bar", 100, 40, 20, true);
         } else {
@@ -3834,6 +3847,10 @@
         const res = await fetch(`/api/system/${a}`, { method: "POST" });
         const d = await res.json();
         showToast(d.message || "Thành công!");
+        if ((a === 'screen-off' || a === 'lock') && typeof pullStatus === 'function') {
+          setTimeout(pullStatus, 1500);
+          setTimeout(pullStatus, 4000);
+        }
       } catch (e) { showToast(`Lỗi: ${e.message}`); }
     }
 

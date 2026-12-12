@@ -57,6 +57,31 @@ assert.equal(mockEnv.JDK, 'D:\\jdk-17');
 assert.equal(mockEnv.JAVA_HOME, 'D:\\jdk-17');
 assert.equal(mockEnv.MAVEN_HOME, 'D:\\tools\\maven');
 
+// 6b. Secrets are masked in the prompt but still reach the session env
+const fakeJwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0LXVzZXIifQ.c2lnbmF0dXJlLXZhbHVlLXg';
+saveWorkspaceConfig(testWs, [
+  { name: 'JDK', value: 'D:\\jdk-17' },
+  { name: 'k8s dash token', value: 'tok-VALUE-123' },
+  { name: 'DB_PASSWORD', value: 'pw-VALUE-456' },
+  { name: 'client secret', value: 'sec-VALUE-789' },
+  { name: 'innocent', value: fakeJwt },
+  { name: 'OPENVPN_USERNAME', value: 'plain.user' }
+]);
+const masked = buildSystemInstruction(testWs);
+for (const leak of ['tok-VALUE-123', 'pw-VALUE-456', 'sec-VALUE-789', fakeJwt]) {
+  assert.ok(!masked.includes(leak), 'secret value must not appear in system prompt: ' + leak);
+}
+assert.ok(masked.includes('JDK: D:\\jdk-17'), 'non-secret values stay visible');
+assert.ok(masked.includes('OPENVPN_USERNAME: plain.user'), 'username is not treated as secret');
+assert.ok(masked.includes('%K8S_DASH_TOKEN%'), 'prompt points to the env var name');
+assert.ok(masked.includes('$env:DB_PASSWORD'));
+const secretEnv = {};
+applyWorkspaceEnvToProcessEnv(secretEnv, testWs);
+assert.equal(secretEnv.K8S_DASH_TOKEN, 'tok-VALUE-123', 'shell still receives the real token');
+assert.equal(secretEnv.DB_PASSWORD, 'pw-VALUE-456');
+assert.equal(secretEnv.CLIENT_SECRET, 'sec-VALUE-789');
+assert.equal(secretEnv.INNOCENT, fakeJwt);
+
 // 7. Cleanup
 removeWorkspaceConfig(testWs);
 assert.deepEqual(getWorkspaceConfig(testWs), []);

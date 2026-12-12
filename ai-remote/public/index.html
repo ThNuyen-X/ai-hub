@@ -657,6 +657,42 @@
       transition: background 0.15s ease, border-color 0.15s ease;
     }
 
+    .presence-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 2px 0 10px;
+      min-width: 0;
+    }
+    .presence-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--card-inner);
+      color: var(--text-dim);
+    }
+    .presence-chip .icon { width: 14px; height: 14px; }
+    .presence-chip.on { background: var(--emerald-bg); color: var(--emerald); }
+    .presence-chip.idle, .presence-chip.dimmed { background: var(--amber-bg); color: var(--amber); }
+    .presence-chip.off, .presence-chip.locked { background: var(--rose-bg); color: var(--rose); }
+    .presence-detail {
+      flex: 1;
+      min-width: 0;
+      font-size: 11.5px;
+      color: var(--text-dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .compact-screen.off, .compact-screen.locked { color: var(--rose); }
+    .compact-screen.idle, .compact-screen.dimmed { color: var(--amber); }
+    .compact-screen.on { color: var(--emerald); }
+
     .stat-pill.uptime { cursor: pointer; }
     .stat-pill.uptime:active { background: var(--card-hover); }
     .stat-pill.uptime.warn {
@@ -666,6 +702,9 @@
     .stat-pill.uptime.warn .stat-val { color: var(--amber); }
 
     .stat-label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       font-size: 10.5px;
       font-weight: 500;
       color: var(--text-dim);
@@ -1974,6 +2013,7 @@
       <span class="compact-host" id="compact-host-name">Laptop</span>
     </div>
     <div class="compact-metrics">
+      <span class="compact-screen" id="compact-screen" title="Màn hình">--</span>
       <span id="compact-uptime">--p</span>
       <span id="compact-batt">--%</span>
       <span id="compact-ram">RAM --%</span>
@@ -2038,6 +2078,14 @@
       </button>
     </div>
 
+    <div class="presence-row" id="presence-row">
+      <span class="presence-chip" id="presence-chip">
+        <svg class="icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+        <span id="presence-text">Đang đọc…</span>
+      </span>
+      <span class="presence-detail" id="presence-detail"></span>
+    </div>
+
     <div class="status-metrics">
       <div class="stat-pill uptime" id="uptime-pill" onclick="switchView('schedule')" title="Xem chi tiết hoạt động">
         <span class="stat-label">Hoạt động</span>
@@ -2053,6 +2101,21 @@
         <span class="stat-label">Bộ nhớ</span>
         <span class="stat-val" id="ram-box">--%</span>
         <div class="stat-bar-track"><div class="stat-bar-fill" id="ram-bar"></div></div>
+      </div>
+      <div class="stat-pill cpu">
+        <span class="stat-label">CPU</span>
+        <span class="stat-val" id="cpu-box">--%</span>
+        <div class="stat-bar-track"><div class="stat-bar-fill" id="cpu-bar"></div></div>
+      </div>
+      <div class="stat-pill disk">
+        <span class="stat-label" id="disk-label">Ổ đĩa</span>
+        <span class="stat-val" id="disk-box">--%</span>
+        <div class="stat-bar-track"><div class="stat-bar-fill" id="disk-bar"></div></div>
+      </div>
+      <div class="stat-pill idle">
+        <span class="stat-label" title="Thời gian không chạm chuột/bàn phím">Rảnh</span>
+        <span class="stat-val" id="idle-box">--</span>
+        <div class="stat-bar-track"><div class="stat-bar-fill" id="idle-bar"></div></div>
       </div>
     </div>
 
@@ -3472,6 +3535,113 @@
       window.addEventListener("touchcancel", endPull, { passive: true });
     })();
 
+    function formatIdleShort(sec) {
+      if (sec === null || sec === undefined || !Number.isFinite(Number(sec))) return "--";
+      sec = Math.max(0, Math.round(Number(sec)));
+      if (sec < 60) return sec + "s";
+      const m = Math.floor(sec / 60);
+      if (m < 60) return m + "p";
+      const h = Math.floor(m / 60);
+      return h + "h" + (m % 60 ? " " + (m % 60) + "p" : "");
+    }
+
+    function formatClockShort(ms) {
+      if (!ms) return "";
+      const dt = new Date(ms);
+      const hm = dt.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+      return dt.toDateString() === new Date().toDateString() ? hm : hm + " " + dt.getDate() + "/" + (dt.getMonth() + 1);
+    }
+
+    // Trạng thái hiện diện: màn hình bật/tắt/mờ, khóa, rảnh -> nhãn + lớp màu.
+    function describePresenceUi(p) {
+      if (!p) return { cls: "", text: "Không rõ màn hình", short: "?" };
+      if (p.display === "off") return { cls: "off", text: "Màn hình tắt", short: "Tắt MH" };
+      if (p.locked === true) return { cls: "locked", text: "Đã khóa · màn hình bật", short: "Khóa" };
+      if (p.display === "dimmed") return { cls: "dimmed", text: "Màn hình mờ", short: "Mờ" };
+      if (p.idleSec >= 300) return { cls: "idle", text: "Bật · rảnh " + formatIdleShort(p.idleSec), short: "Rảnh" };
+      if (p.display === "on") return { cls: "on", text: "Màn hình bật · đang dùng", short: "Bật MH" };
+      return { cls: "", text: "Không rõ màn hình", short: "?" };
+    }
+
+    function setStatBar(id, pct, warnAt, highAt, reverse) {
+      const bar = document.getElementById(id);
+      if (!bar) return;
+      const v = Math.max(0, Math.min(100, Number(pct) || 0));
+      bar.style.width = v + "%";
+      const level = reverse
+        ? (v <= highAt ? "high" : v <= warnAt ? "warn" : "good")
+        : (v >= highAt ? "high" : v >= warnAt ? "warn" : "good");
+      bar.className = "stat-bar-fill " + level;
+    }
+
+    function applyMachineStatus(d) {
+      const p = d.presence || null;
+      const ui = describePresenceUi(p);
+      const chip = document.getElementById("presence-chip");
+      if (chip) chip.className = "presence-chip " + ui.cls;
+      const txt = document.getElementById("presence-text");
+      if (txt) txt.innerText = ui.text;
+      const cs = document.getElementById("compact-screen");
+      if (cs) { cs.className = "compact-screen " + ui.cls; cs.innerText = ui.short; }
+
+      const parts = [];
+      if (p) {
+        if (p.display === "off" && p.displaySince) parts.push("tắt lúc " + formatClockShort(p.displaySince));
+        if (p.locked === true && p.lockedSince) parts.push("khóa lúc " + formatClockShort(p.lockedSince));
+        if (p.lid === "closed") parts.push("Gập nắp");
+        if (p.lastResumeAt) parts.push("Thức dậy " + formatClockShort(p.lastResumeAt));
+        else if (p.lastSuspendAt) parts.push("Ngủ " + formatClockShort(p.lastSuspendAt));
+      } else if (d.monitor && d.monitor.error) {
+        parts.push(d.monitor.error);
+      }
+      const b = d.battery || null;
+      if (b) {
+        if (b.acOnline === true) parts.push("Cắm sạc");
+        else if (b.acOnline === false) parts.push("Dùng pin" + (b.secondsLeft ? " ~" + formatIdleShort(b.secondsLeft) : ""));
+        if (b.saver) parts.push("Tiết kiệm pin");
+      }
+      if (d.os && d.os.name) parts.push(d.os.name);
+      const det = document.getElementById("presence-detail");
+      if (det) { det.innerText = parts.join(" · "); det.title = parts.join("\n"); }
+
+      const idleSec = p ? p.idleSec : null;
+      const idleBox = document.getElementById("idle-box");
+      if (idleBox) idleBox.innerText = formatIdleShort(idleSec);
+      setStatBar("idle-bar", idleSec === null ? 0 : Math.min(100, (idleSec / 1800) * 100), 17, 60, false);
+
+      if (b) {
+        const boltSvg = b.isCharging
+          ? ' <svg class="icon" style="width:13px;height:13px;vertical-align:-2px;color:var(--amber);fill:currentColor;stroke:none;" viewBox="0 0 24 24" aria-label="Đang sạc"><title>Đang sạc</title><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>'
+          : b.acOnline ? ' <span style="font-size:10px;color:var(--text-dim)" title="Đang cắm điện">AC</span>' : "";
+        if (b.hasBattery === false || b.percent === null || b.percent === undefined) {
+          document.getElementById("batt-box").innerHTML = b.acOnline === false ? "--" : "AC";
+          document.getElementById("compact-batt").innerHTML = "Không pin";
+          setStatBar("batt-bar", 100, 40, 20, true);
+        } else {
+          const battPct = Math.max(0, Math.min(100, Number(b.percent) || 0));
+          document.getElementById("batt-box").innerHTML = battPct + "%" + boltSvg;
+          document.getElementById("compact-batt").innerHTML = "Pin " + battPct + "%" + boltSvg;
+          setStatBar("batt-bar", battPct, 40, 20, true);
+        }
+      }
+
+      const cpuBox = document.getElementById("cpu-box");
+      if (cpuBox) {
+        const cpuPct = d.cpu && Number.isFinite(d.cpu.percent) ? d.cpu.percent : null;
+        cpuBox.innerText = cpuPct === null ? "--%" : cpuPct + "%";
+        cpuBox.title = d.cpu ? (d.cpu.model || "") + " · " + (d.cpu.cores || "?") + " luồng" : "";
+        setStatBar("cpu-bar", cpuPct || 0, 70, 90, false);
+      }
+      const diskBox = document.getElementById("disk-box");
+      if (diskBox && d.disk) {
+        diskBox.innerText = d.disk.percent + "%";
+        diskBox.title = "Còn trống " + d.disk.freeGB + " / " + d.disk.totalGB + " GB";
+        const dl = document.getElementById("disk-label");
+        if (dl) dl.innerText = "Ổ " + d.disk.drive + " · " + Math.round(d.disk.freeGB) + "G";
+        setStatBar("disk-bar", d.disk.percent, 80, 92, false);
+      }
+    }
+
     async function pullStatus() {
       const statusVersion = scheduleStatusVersion;
       try {
@@ -3486,19 +3656,7 @@
         document.getElementById("compact-host-name").innerText = host;
         document.getElementById("ip-val").innerText = d.tailscaleIp || fallbackHost;
 
-        if (d.battery) {
-          const battPct = Math.max(0, Math.min(100, Number(d.battery.percent) || 0));
-          const boltSvg = d.battery.isCharging
-            ? ' <svg class="icon" style="width:13px;height:13px;vertical-align:-2px;color:var(--amber);fill:currentColor;stroke:none;" viewBox="0 0 24 24" aria-label="Đang sạc"><title>Đang sạc</title><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>'
-            : "";
-          document.getElementById("batt-box").innerHTML = `${battPct}%${boltSvg}`;
-          document.getElementById("compact-batt").innerHTML = `Pin ${battPct}%${boltSvg}`;
-          const battBar = document.getElementById("batt-bar");
-          if (battBar) {
-            battBar.style.width = battPct + "%";
-            battBar.className = "stat-bar-fill " + (battPct <= 20 ? "high" : battPct <= 40 ? "warn" : "good");
-          }
-        }
+        applyMachineStatus(d);
         if (d.memory) {
           const ramPct = Math.max(0, Math.min(100, Number(d.memory.percent) || 0));
           document.getElementById("ram-box").innerText = `${ramPct}%`;

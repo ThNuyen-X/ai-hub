@@ -1,10 +1,11 @@
 # Bo Tot Remote Controller
 
-Remote Windows control panel on port 20139, intended for a trusted LAN or Tailscale network. Do not expose this service to the public Internet.
+Remote Windows control panel on port 39998 (next to AI Hub Web on 39999; it runs as a separate process because it starts/stops/restarts AI Hub). Override with `AI_REMOTE_PORT`. Intended for a trusted LAN or Tailscale network. Do not expose this service to the public Internet.
 
 ## Features
 - Responsive phone/desktop interface and installable PWA on a secure origin.
-- System uptime, battery and memory status.
+- System uptime, battery/AC, memory, CPU load and system-drive usage.
+- Presence: screen on/off/dimmed, locked, idle time, lid, last sleep/resume, battery saver. Provided by `sysmon.exe`, an event-driven helper that `system-monitor.cjs` compiles automatically from `sysmon.cs` with the built-in .NET Framework `csc.exe` (the exe is gitignored).
 - Screen off, lock, shutdown and restart controls.
 - Countdown scheduling and daily/one-time shutdown, sleep and hibernate schedules.
 - Wake schedule for a sleeping or hibernating laptop.

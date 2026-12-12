@@ -1,7 +1,7 @@
 # Cua so dem nguoc toi gian, hien dai (WPF) tren laptop.
 # Duoc goi boi server.cjs (showCountdownPopup). Chi chua ky tu ASCII;
 # chuoi tieng Viet truyen qua bien moi truong POPUP_*.
-param([int]$Port = 20139)
+param([int]$Port = 39998)
 
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore

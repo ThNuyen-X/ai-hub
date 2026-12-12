@@ -331,7 +331,9 @@
 
     /* Spring micro-transitions */
     .ease-spring {
-      transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+      transition-property: color, background-color, border-color, opacity, transform, box-shadow;
+      transition-duration: 0.18s;
+      transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     /* Glassmorphism Backdrop Blur */
@@ -941,6 +943,21 @@
         visibility: hidden !important;
         pointer-events: none !important;
       }
+    }
+    @media (hover: none) and (pointer: coarse), (max-width: 767px) {
+      #sidebar button:not(.w-full):not([class*="w-full"]) { min-width: 32px; min-height: 32px; }
+      #btnExpandAll { padding: 6px 4px; }
+      /* icon-only actions in chat and composer (copy, regenerate, remove queue item...) */
+      #chatFeed button, .composer-outer button { min-height: 32px; }
+      #chatFeed button:has(> svg:only-child), .composer-outer button:has(> svg:only-child),
+      #chatFeed button.p-1, .composer-outer button.p-1 { min-width: 32px; }
+    }
+    /* Phones: keep the composer from eating the conversation when the queue has several items */
+    @media (max-width: 767px) {
+      #sessionPromptQueueList { max-height: 92px; overflow-y: auto; overscroll-behavior: contain; }
+    }
+    @media (max-width: 767px) and (max-height: 700px) {
+      #sessionPromptQueueList { max-height: 46px; }
     }
     .question-context-action { font-size: 11px; color: #3b82f6; flex-shrink: 0; }
     .question-context-highlight .user-bubble { outline: 2px solid #3b82f6; outline-offset: 4px; }
@@ -1943,6 +1960,15 @@
     #filePreviewSheetBody th, #filePreviewSheetBody td { border: 1px solid var(--border-subtle); padding: 5px 9px; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
     #filePreviewSheetBody th { background: var(--bg-hover); font-weight: 600; position: sticky; top: 0; z-index: 10; }
     #filePreviewSheetBody tr:hover td { background: var(--bg-hover); }
+    .secret-mask { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; padding: 0 3px; border-radius: 5px; background: rgba(244, 63, 94, 0.10); border: 1px dashed rgba(244, 63, 94, 0.35); vertical-align: baseline; white-space: nowrap; }
+    .secret-mask .secret-dots::before { content: "••••••••"; } .secret-mask .secret-dots { letter-spacing: 1px; color: var(--text-sub); user-select: none; }
+    .secret-mask .secret-value { display: none; white-space: pre-wrap; word-break: break-all; color: var(--text-main); }
+    .secret-mask.revealed { white-space: normal; }
+    .secret-mask.revealed .secret-value { display: inline; }
+    .secret-mask.revealed .secret-dots { display: none; }
+    .secret-mask .secret-eye { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border-radius: 4px; color: var(--text-sub); background: transparent; border: 0; cursor: pointer; flex-shrink: 0; }
+    .secret-mask .secret-eye:hover { color: var(--text-main); background: var(--bg-hover); }
+    .secret-mask .secret-eye svg { width: 13px; height: 13px; }
   </style>
 </head>
 <body class="h-screen w-screen flex overflow-hidden">
@@ -2247,7 +2273,7 @@
   <main class="flex-1 flex flex-col h-full min-w-0 relative" style="background: transparent;">
     
     <!-- Top Navigation Header -->
-    <header class="h-14 px-2 sm:px-4 md:px-5 flex items-center justify-between border-b shrink-0 z-20 backdrop-blur-md transition-all"
+    <header class="h-14 px-2 sm:px-4 md:px-5 flex items-center justify-between border-b shrink-0 z-20 backdrop-blur-md"
             style="background-color: var(--glass-bg); border-color: var(--border);">
       
       <!-- Left Side: Navigation & Desktop Dynamic Session Info -->
@@ -2305,7 +2331,7 @@
             <!-- Live Stopwatch Timer Badge -->
             <div id="headerLiveTimerBadge" class="hidden items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2 py-0.5 ml-1 sm:ml-2 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-400 text-[10px] sm:text-[11px] shrink-0">
               <span class="w-1.5 h-1.5 rounded-full bg-blue-400 animate-ping"></span>
-              <span id="headerLiveTimerText">00:00.0s</span>
+              <span id="headerLiveTimerText" class="tabular-nums inline-block text-right" style="min-width: 3.4em;">00:00.0s</span>
             </div>
           </div>
 
@@ -2478,7 +2504,7 @@
           <svg id="fullscreenIconCompress" class="w-3.5 h-3.5 text-amber-400 shrink-0 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 4v4H5m4 0L4 3m11 1v4h4m-4 0l5-5M9 20v-4H5m4 0l-5 5m11-1v-4h4m-4 0l5 5"/>
           </svg>
-          <span class="hidden md:inline text-[11px] font-medium" id="fullscreenBtnText">Toàn màn hình</span>
+          <span class="hidden xl:inline text-[11px] font-medium" id="fullscreenBtnText">Toàn màn hình</span>
         </button>
 
         <!-- Full Conversation Popup Trigger Button (Desktop only: hidden on mobile < 640px) -->
@@ -2491,7 +2517,7 @@
           <svg class="w-3.5 h-3.5 text-blue-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
           </svg>
-          <span class="hidden md:inline text-[11px] font-medium">Toàn bộ chat</span>
+          <span class="hidden xl:inline text-[11px] font-medium">Toàn bộ chat</span>
         </button>
 
         <!-- Terminal Drawer Toggle Button (Desktop only: hidden on mobile < 640px) -->
@@ -2504,7 +2530,7 @@
           <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
           </svg>
-          <span class="hidden md:inline text-[11px]">Terminal</span>
+          <span class="hidden xl:inline text-[11px]">Terminal</span>
           <span id="terminalDrawerBadge" class="hidden w-2 h-2 rounded-full bg-blue-500"></span>
         </button>
 
@@ -7340,8 +7366,146 @@
 
     marked.setOptions({ renderer: customRenderer, breaks: true, gfm: true });
 
+    // ===== Che giá trị biến bí mật của workspace trong chat (icon con mắt để hiện/ẩn) =====
+    const SECRET_EYE_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+    const SECRET_EYE_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19M14.12 14.12a3 3 0 11-4.24-4.24M1 1l22 22"/></svg>';
+    const SECRET_PLACEHOLDER_RE = /\[ĐÃ ẨN - bí mật;[^\]\n]*?(?:%([A-Za-z_][A-Za-z0-9_]*)%[^\]\n]*)?\]/g;
+    const workspaceSecretCache = new Map(); // wsKey -> { at, list: [{name, envKey, value}], promise }
+    const WORKSPACE_SECRET_TTL_MS = 30000;
+
+    function workspaceSecretKey(ws) { return String(ws || '').trim().replace(/[\\/]+$/, '').toLowerCase(); }
+
+    function getCachedWorkspaceSecrets(ws) {
+      const key = workspaceSecretKey(ws);
+      if (!key) return [];
+      const entry = workspaceSecretCache.get(key);
+      if (entry && Date.now() - entry.at < WORKSPACE_SECRET_TTL_MS) return entry.list;
+      if (!entry || !entry.promise) loadWorkspaceSecrets(ws);
+      return entry ? entry.list : null;
+    }
+
+    function loadWorkspaceSecrets(ws) {
+      const key = workspaceSecretKey(ws);
+      if (!key) return Promise.resolve([]);
+      const prev = workspaceSecretCache.get(key);
+      if (prev && prev.promise) return prev.promise;
+      const holder = { at: prev ? prev.at : 0, list: prev ? prev.list : null, promise: null };
+      holder.promise = fetch('/api/workspace-config?workspace=' + encodeURIComponent(ws))
+        .then(r => r.ok ? r.json() : { envs: [] })
+        .then(data => {
+          const list = (Array.isArray(data.envs) ? data.envs : [])
+            .filter(e => e && e.secret && e.value)
+            .map(e => ({ name: e.name, envKey: e.envKey || '', value: String(e.value) }));
+          const changed = JSON.stringify(list) !== JSON.stringify(holder.list || []);
+          workspaceSecretCache.set(key, { at: Date.now(), list, promise: null });
+          if (changed && list.length && workspaceSecretKey(currentWorkspace) === key) {
+            const feed = document.getElementById('chatFeed');
+            if (feed) maskSecretsInElement(feed);
+          }
+          return list;
+        })
+        .catch(() => { workspaceSecretCache.set(key, { at: Date.now(), list: holder.list || [], promise: null }); return []; });
+      workspaceSecretCache.set(key, holder);
+      return holder.promise;
+    }
+
+    function invalidateWorkspaceSecrets(ws) {
+      workspaceSecretCache.delete(workspaceSecretKey(ws));
+      loadWorkspaceSecrets(ws);
+    }
+
+    function createSecretMaskNode(value, label) {
+      const wrap = document.createElement('span');
+      wrap.className = 'secret-mask';
+      wrap.title = label ? ('Giá trị bí mật: ' + label) : 'Giá trị bí mật';
+      const dots = document.createElement('span');
+      dots.className = 'secret-dots';
+      
+      const val = document.createElement('span');
+      val.className = 'secret-value';
+      val.textContent = value;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'secret-eye';
+      btn.title = 'Hiện giá trị';
+      btn.setAttribute('aria-label', 'Hiện/ẩn giá trị bí mật');
+      btn.innerHTML = SECRET_EYE_OPEN;
+      wrap.append(dots, val, btn);
+      return wrap;
+    }
+
+    function toggleSecretMask(btn) {
+      const wrap = btn && btn.closest('.secret-mask');
+      if (!wrap) return;
+      const on = wrap.classList.toggle('revealed');
+      btn.innerHTML = on ? SECRET_EYE_OFF : SECRET_EYE_OPEN;
+      btn.title = on ? 'Ẩn giá trị' : 'Hiện giá trị';
+    }
+
+    document.addEventListener('click', (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('.secret-mask .secret-eye') : null;
+      if (!btn) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      toggleSecretMask(btn);
+    }, true);
+
+    function escapeRegExpLiteral(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+    function maskSecretsInElement(rootEl, ws) {
+      if (!rootEl || !rootEl.ownerDocument) return;
+      const list = getCachedWorkspaceSecrets(ws || currentWorkspace) || [];
+      const byKey = new Map();
+      list.forEach(e => { if (e.envKey) byKey.set(e.envKey.toUpperCase(), e); });
+      const values = list.map(e => e.value).filter(v => v.length >= 4).sort((a, b) => b.length - a.length);
+      const valueRe = values.length ? values.map(escapeRegExpLiteral).join('|') : '';
+      const combined = new RegExp(SECRET_PLACEHOLDER_RE.source + (valueRe ? '|(' + valueRe + ')' : ''), 'g');
+      const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          const v = node.nodeValue;
+          if (!v || v.length < 4) return NodeFilter.FILTER_REJECT;
+          const p = node.parentElement;
+          if (!p || p.closest('.secret-mask, textarea, input, script, style')) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+      const nodes = [];
+      while (walker.nextNode()) {
+        const n = walker.currentNode;
+        combined.lastIndex = 0;
+        if (combined.test(n.nodeValue)) nodes.push(n);
+      }
+      for (const node of nodes) {
+        const text = node.nodeValue;
+        const frag = document.createDocumentFragment();
+        let last = 0, m;
+        combined.lastIndex = 0;
+        while ((m = combined.exec(text)) !== null) {
+          if (!m[0]) { combined.lastIndex++; continue; }
+          let value = null, label = '';
+          if (m[2]) {
+            value = m[2];
+            const hit = list.find(e => e.value === value);
+            label = hit ? hit.name : '';
+          } else {
+            const hit = m[1] ? byKey.get(m[1].toUpperCase()) : null;
+            if (!hit) continue; // placeholder without a known value -> keep as text
+            value = hit.value;
+            label = hit.name;
+          }
+          if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+          frag.appendChild(createSecretMaskNode(value, label));
+          last = m.index + m[0].length;
+        }
+        if (last === 0) continue;
+        if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+        if (node.parentNode) node.parentNode.replaceChild(frag, node);
+      }
+    }
+
     function enhanceChatElement(rootEl) {
       if (!rootEl) return;
+      try { maskSecretsInElement(rootEl); } catch (e) { console.warn('Secret masking failed:', e); }
       try {
         const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, {
           acceptNode: function(node) {
@@ -7350,7 +7514,7 @@
             while (p && p !== rootEl) {
               const tag = p.tagName ? p.tagName.toLowerCase() : '';
               if (tag === 'pre' || tag === 'code' || tag === 'a' || tag === 'button' || tag === 'textarea' || tag === 'input' || tag === 'summary' ||
-                  (p.classList && (p.classList.contains('local-path-badge') || p.classList.contains('chat-web-link')))) {
+                  (p.classList && (p.classList.contains('local-path-badge') || p.classList.contains('chat-web-link') || p.classList.contains('secret-mask')))) {
                 return NodeFilter.FILTER_REJECT;
               }
               p = p.parentElement;
@@ -9227,8 +9391,12 @@
       liveExecutionTimerInterval = setInterval(() => {
         const elapsed = Math.max(0, (Date.now() - liveExecutionStartTime) / 1000);
         const formatted = elapsed.toFixed(1) + 's';
-        if (headerLiveTimerText) headerLiveTimerText.innerText = formatted;
-        if (termStatus && isGenerating) termStatus.innerText = `Running (${formatted})`;
+        if (headerLiveTimerText && headerLiveTimerText.textContent !== formatted) headerLiveTimerText.textContent = formatted;
+        if (termStatus && isGenerating) {
+          // Drawer status cập nhật mỗi giây là đủ, tránh reflow liên tục.
+          const statusText = `Running (${Math.floor(elapsed)}s)`;
+          if (termStatus.textContent !== statusText) termStatus.textContent = statusText;
+        }
       }, 250);
     }
 
@@ -9267,6 +9435,9 @@
 
     let initialBottomFollow = false;
     let bottomFollowFrame = 0;
+    function isWelcomeOnlyFeed() {
+      return !!chatFeed.querySelector('#welcomeBanner') && !chatFeed.querySelector('.user-bubble, .ai-content-body, [data-turn-question]');
+    }
     function cancelInitialBottomFollow(markScrolledUp = false) {
       initialBottomFollow = false;
       if (bottomFollowFrame) {
@@ -9290,7 +9461,7 @@
         if (!initialBottomFollow || isChatUserScrolledUp) return;
         _programmaticScrollGuard = true;
         chatFeed.style.paddingBottom = (document.querySelector('.composer-outer').getBoundingClientRect().height + 20) + 'px';
-        chatFeed.scrollTop = chatFeed.scrollHeight;
+        chatFeed.scrollTop = isWelcomeOnlyFeed() ? 0 : chatFeed.scrollHeight;
         _programmaticScrollGuard = false;
         updateComposerBottomArrow();
       });
@@ -10078,17 +10249,17 @@
       const dismissKey = sess?.id || currentSessionId || '';
       const threshold = isKiro ? KIRO_HEAVY_SESSION_TOKENS : HEAVY_SESSION_TOKENS;
       if (!modelId || !dismissKey || totalTokens < threshold || dismissedKiroBannerSessions.has(dismissKey)) {
-        banner.classList.add('hidden');
+        if (!banner.classList.contains('hidden')) banner.classList.add('hidden');
         return;
       }
       const geminiBtn = document.getElementById('switchGeminiNeonBtn');
       if (geminiBtn) geminiBtn.classList.toggle('hidden', modelId.includes('gemini'));
       const textEl = document.getElementById('kiroContextBannerText');
       if (textEl && !isKiro) {
-        textEl.textContent = `Phiên đang dài (~${Math.round(totalTokens / 1000)}K tokens). Nên tóm tắt và chuyển sang phiên mới để giảm context.`;
+        { const nextText = `Phiên đang dài (~${Math.round(totalTokens / 1000)}K tokens). Nên tóm tắt và chuyển sang phiên mới để giảm context.`; if (textEl.textContent !== nextText) textEl.textContent = nextText; }
       } else if (textEl) {
         const kTokens = Math.round(totalTokens / 1000);
-        textEl.textContent = `Phiên Kiro đang nặng (~${kTokens}K tokens, không có cache — dễ chạm 429).`;
+        { const nextText = `Phiên Kiro đang nặng (~${kTokens}K tokens, không có cache — dễ chạm 429).`; if (textEl.textContent !== nextText) textEl.textContent = nextText; }
       }
       const sonnetBtn = document.getElementById('kiroSwitchSonnetBtn');
       if (sonnetBtn) {
@@ -12228,6 +12399,7 @@
           if (typeof showToast === 'function') {
             showToast('Đã lưu cấu hình biến & công cụ workspace!', 'success');
           }
+          invalidateWorkspaceSecrets(currentConfigWorkspacePath);
           closeWorkspaceConfigModal();
         } else {
           if (statusEl) statusEl.textContent = 'Lỗi: ' + (data.error || 'Không thể lưu');
@@ -12510,7 +12682,8 @@
     }
     async function _loadWorkspaceTreeImpl() {
       const refreshInd = typeof document !== 'undefined' ? document.getElementById('sidebarRefreshIndicator') : null;
-      if (refreshInd) refreshInd.classList.remove('hidden');
+      // Chỉ hiện spinner khi đồng bộ chậm (>700ms) để tránh nhấp nháy với các lần làm mới nền.
+      const refreshIndTimer = refreshInd ? setTimeout(() => refreshInd.classList.remove('hidden'), 700) : null;
       if (workspaceTree && (!allSessionsCache || allSessionsCache.length === 0) && (!allWorkspacesCache || allWorkspacesCache.length === 0)) {
         if (typeof buildWorkspaceTreeSkeletonHtml === 'function') {
           workspaceTree.innerHTML = buildWorkspaceTreeSkeletonHtml();
@@ -12539,14 +12712,14 @@
           }
           updateSessionUrl(currentSessionId, true);
         }
-        if (selectedSession) currentSessionTitle.innerText = selectedSession.name;
+        if (selectedSession && currentSessionTitle.textContent !== String(selectedSession.name || '')) currentSessionTitle.innerText = selectedSession.name;
         updateKiroContextBanner();
         if (currentSessionId && /^\/[^/]+\/[^/]+\/?$/.test(window.location.pathname)) {
           updateSessionUrl(currentSessionId, true);
         }
 
         const base = currentWorkspace.split(/[\\/]/).pop() || currentWorkspace;
-        if (heroWorkspaceLabel) heroWorkspaceLabel.innerText = currentWorkspace;
+        if (heroWorkspaceLabel && heroWorkspaceLabel.textContent !== String(currentWorkspace || '')) heroWorkspaceLabel.innerText = currentWorkspace;
 
         // Auto-reconnect if running task
         if (allowAutoReconnect && infoRes.isBusy && infoRes.activeSessionId && !isGenerating) {
@@ -12654,7 +12827,12 @@
 
         renderQuickWorkspaces(allWorkspacesCache);
 
-        workspaceTree.innerHTML = '';
+        // Diff theo từng nhóm workspace: chỉ thay nhóm có HTML thay đổi, giữ nguyên node còn lại để tránh chớp sidebar.
+        const prevGroupEls = new Map();
+        Array.from(workspaceTree.children).forEach(el => {
+          if (el && el._renderHtml != null) prevGroupEls.set(el.getAttribute('data-ws-path'), el);
+        });
+        const nextGroupEls = [];
 
         for (const [k, groupData] of sortedWorkspaceEntries(grouped)) {
           const wsPath = groupData.wsPath;
@@ -12671,13 +12849,9 @@
           const isWsRunning = sessions.some(s => s.isRunning);
           const unreadCount = sessions.filter(isSessionUnread).length;
 
-          const groupEl = document.createElement('div');
-          groupEl.className = 'workspace-group-item mb-1';
-          groupEl.setAttribute('data-ws-path', wsPath);
-
           const accordionId = 'acc_' + escapeHtmlId(wsPath);
 
-          groupEl.innerHTML = `
+          const groupHtml = `
             <!-- Folder Row -->
             <div data-ws-folder-row="1" data-path="${escapeHtml(wsPath)}"
                  class="px-2.5 py-1.5 flex items-center justify-between cursor-pointer rounded-lg ease-spring hover:bg-[var(--bg-hover)] select-none group"
@@ -12810,8 +12984,24 @@
             </div>
           `;
 
-          workspaceTree.appendChild(groupEl);
+          let groupEl = prevGroupEls.get(wsPath);
+          if (!groupEl || groupEl._renderHtml !== groupHtml) {
+            if (!groupEl) {
+              groupEl = document.createElement('div');
+              groupEl.className = 'workspace-group-item mb-1';
+              groupEl.setAttribute('data-ws-path', wsPath);
+            }
+            groupEl.innerHTML = groupHtml;
+            groupEl._renderHtml = groupHtml;
+          }
+          nextGroupEls.push(groupEl);
         }
+
+        const keepGroupEls = new Set(nextGroupEls);
+        Array.from(workspaceTree.children).forEach(el => { if (!keepGroupEls.has(el)) el.remove(); });
+        nextGroupEls.forEach((el, idx) => {
+          if (workspaceTree.children[idx] !== el) workspaceTree.insertBefore(el, workspaceTree.children[idx] || null);
+        });
 
       } catch (err) {
         console.error('Error loading workspaces tree:', err);
@@ -12824,7 +13014,8 @@
           `;
         }
       } finally {
-        if (refreshInd) refreshInd.classList.add('hidden');
+        if (refreshIndTimer) clearTimeout(refreshIndTimer);
+        if (refreshInd && !refreshInd.classList.contains('hidden')) refreshInd.classList.add('hidden');
       }
     }
 
@@ -12837,14 +13028,14 @@
 
       const pinned = allSessions.filter(s => pinnedSessionsSet.has(s.id));
       if (pinned.length === 0) {
-        section.classList.add('hidden');
+        if (!section.classList.contains('hidden')) section.classList.add('hidden');
         return;
       }
 
-      section.classList.remove('hidden');
-      if (badge) badge.innerText = pinned.length;
+      if (section.classList.contains('hidden')) section.classList.remove('hidden');
+      if (badge && badge.textContent !== String(pinned.length)) badge.innerText = pinned.length;
 
-      list.innerHTML = pinned.map(s => {
+      const pinnedHtml = pinned.map(s => {
         const isSelected = (currentSessionId && (s.id === currentSessionId || (s.tempName && s.tempName === currentSessionId) || s.name === currentSessionId));
         return `
           <div class="session-item group/pin flex items-center justify-between px-2 py-1 rounded-md text-xs cursor-pointer ease-spring ${
@@ -12872,6 +13063,10 @@
           </div>
         `;
       }).join('');
+      if (list._renderHtml !== pinnedHtml) {
+        list.innerHTML = pinnedHtml;
+        list._renderHtml = pinnedHtml;
+      }
     }
 
     function toggleWorkspaceAccordion(wsPath) {
@@ -13548,7 +13743,7 @@
 
     function normalizePromptForCompare(text) {
       return String(text || '')
-        .replace(/<(turn-context|ai-hub-instructions|cross-engine-handoff)\b[^>]*>[\s\S]*?<\/\1>\s*/gi, '')
+        .replace(/<(turn-context|ai-hub-instructions|cross-engine-handoff|ai-hub-lessons)\b[^>]*>[\s\S]*?<\/\1>\s*/gi, '')
         .replace(/^\[Yêu cầu:[^\]]*\]\s*/i, '')
         .trim();
     }
@@ -16900,7 +17095,7 @@
         return;
       }
 
-      container.innerHTML = workspaces.map(ws => {
+      const quickHtml = workspaces.map(ws => {
         const isCurrent = (normPath(ws) === normPath(currentWorkspace));
         const base = ws.split(/[\\/]/).pop() || ws;
         return `
@@ -16934,6 +17129,10 @@
           </div>
         `;
       }).join('');
+      if (container._renderHtml !== quickHtml) {
+        container.innerHTML = quickHtml;
+        container._renderHtml = quickHtml;
+      }
     }
 
     async function deleteSessionPrompt(e, sessionId, sessionName, wsPath) {
@@ -17066,8 +17265,8 @@
             if (row.getBoundingClientRect().top > bounds.top) break;
           }
         }
-        bar.hidden = !text;
-        if (text) {
+        if (bar.hidden !== !text) bar.hidden = !text;
+        if (text && bar.dataset.question !== text) {
           const label = bar.querySelector('.question-context-text');
           if (label.textContent !== text) label.textContent = text;
           bar.dataset.question = text;
@@ -17132,8 +17331,8 @@
       _composerArrowRafId = 0;
       const arrow = document.getElementById('composerBottomArrow');
       const distance = chatFeed.scrollHeight - chatFeed.scrollTop - chatFeed.clientHeight;
-      const isScrolledUp = distance > 8;
-      if (arrow) arrow.hidden = !isScrolledUp;
+      const isScrolledUp = distance > 8 && !isWelcomeOnlyFeed();
+      if (arrow && arrow.hidden !== !isScrolledUp) arrow.hidden = !isScrolledUp;
     }
     function scheduleComposerBottomArrow() {
       if (_composerArrowRafId) return;
@@ -17148,7 +17347,7 @@
     function syncComposerOverlaySpace() {
       const wasAtBottom = !isChatUserScrolledUp && (chatFeed.scrollHeight - chatFeed.scrollTop - chatFeed.clientHeight <= 16);
       chatFeed.style.paddingBottom = (composerOuter.getBoundingClientRect().height + 20) + 'px';
-      if (!isChatUserScrolledUp && (wasAtBottom || initialBottomFollow)) {
+      if (!isChatUserScrolledUp && (wasAtBottom || initialBottomFollow) && !isWelcomeOnlyFeed()) {
         _programmaticScrollGuard = true;
         chatFeed.scrollTop = chatFeed.scrollHeight;
         _programmaticScrollGuard = false;

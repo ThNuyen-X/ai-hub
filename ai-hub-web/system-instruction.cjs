@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { buildWorkspaceEnvInstruction } = require("./workspace-config.cjs");
 const { workspaceLessonsFile, fileSize, WORKSPACE_LESSONS_SOFT_LIMIT } = require("./workspace-lessons.cjs");
+const { selectRelevantLessons } = require("./lessons-store.cjs");
 
 const LESSONS_FILE = path.resolve(__dirname, "..", "lessons.md");
 const _textFileCache = new Map();
@@ -23,14 +24,14 @@ function readCachedTextFile(filePath, maxChars = 2500) {
   }
 }
 
-function buildSystemInstruction(cwd, model = "") {
+function buildSystemInstruction(cwd, model = "", opts = {}) {
   const baseRules =
     "QUY TẮC BẮT BUỘC:\n" +
     "- Trước lệnh shell quan trọng (build/deploy/sửa lớn/hệ thống), viết 1 câu <15 từ báo mục đích. Thao tác đọc nhẹ gọi thẳng & gộp nhiều bước vào 1 lệnh (`&` hoặc song song, tránh gọi rời rạc gây 429).\n" +
     "- QUY CHUẨN MƯỢT MÀ, ỔN ĐỊNH & TỐI ƯU TÀI NGUYÊN:\n" +
     "  + Tìm kiếm (Windows): Máy KHÔNG cài `rg`; ưu tiên `git grep -n -I \"<mẫu>\" -- <dir>` (hoặc `--no-index`) / `analyze`. CẤM `Select-String -Path \"...\\**\\*\"` và `Get-ChildItem -Filter a,b`; tránh truyền tiếng Việt có dấu trực tiếp qua `powershell -Command`. File <400 dòng đọc trọn 1 lượt; giới hạn dò tìm 3-6 lượt gọi tool rồi chuyển sang sửa & kiểm chứng.\n" +
     "  + Khối lớn: Không đọc toàn file >500 dòng khi chỉ sửa đoạn nhỏ; CẤM `ReadAllText | Select-String`. Khi đồng bộ khối lớn/lặp lại (SVG/HTML/JSON), dùng script ngắn trích xuất và ghép trực tiếp trên đĩa. Lọc gọn log diff/build; lưu ý CRLF trên Windows.\n" +
-    "  + Backend/Frontend/Test: Tránh `execSync`/N+1 trong API; SQLite `{ readOnly: true }` đóng trong `finally`; TTL cache; coalesce fetch & dọn EventSource/timer; luôn chạy `node --check`/test sau khi sửa; ghi bài học mới đúng nơi theo mục [GHI BÀI HỌC].\n" +
+    "  + Backend/Frontend/Test: Tránh `execSync`/N+1 trong API; SQLite `{ readOnly: true }` đóng trong `finally`; TTL cache; coalesce fetch & dọn EventSource/timer; luôn chạy `node --check`/test sau khi sửa.\n" +
     "- SUBAGENT (DELEGATE): Ưu tiên làm trực tiếp; CẤM tuần tự hóa hoặc tạo subagent cho tác vụ nhỏ; chỉ dùng khi quét hàng trăm file hoặc chạy nhánh nghiên cứu song song.";
 
   const parts = [baseRules];
@@ -83,9 +84,11 @@ function buildSystemInstruction(cwd, model = "") {
       parts.push(wsEnvInstruction);
     }
   }
-  const lessons = readCachedTextFile(LESSONS_FILE, 800);
-  if (lessons) {
-    parts.push("[BÀI HỌC THỰC CHIẾN CHUNG (" + LESSONS_FILE + ")]:\n" + lessons);
+  // Lessons are not part of the system prompt (it must stay byte-identical across turns for prompt caching);
+  // see buildTurnLessonsBlock. opts.query is kept only for callers that explicitly want them inline.
+  if (opts.query) {
+    const lessonsBlock = buildRelevantLessonsInstruction(cwd, opts.query);
+    if (lessonsBlock) parts.push(lessonsBlock);
   }
   parts.push(buildLessonRoutingInstruction(cwd));
   return parts.join("\n\n");
@@ -98,21 +101,67 @@ function isHubWorkspace(cwd) {
   return c === hub || c.startsWith(hub + path.sep);
 }
 
+function lessonFilesFor(cwd) {
+  const own = cwd && !isHubWorkspace(cwd) ? workspaceLessonsFile(cwd) : "";
+  return [own, LESSONS_FILE].filter(Boolean);
+}
+
+function cleanQuery(query) {
+  return String(query || "")
+    .replace(/<(turn-context|ai-hub-instructions|cross-engine-handoff|ai-hub-lessons)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .slice(0, 4000);
+}
+
+// Only the few lessons that match the current request are injected (budget ~2.2K chars),
+// so the prompt stays small while the stored notebooks can grow.
+function buildRelevantLessonsInstruction(cwd, query) {
+  const q = cleanQuery(query);
+  if (!q.trim()) return "";
+  const picked = selectRelevantLessons(lessonFilesFor(cwd), q);
+  if (!picked.length) return "";
+  return "[BÀI HỌC LIÊN QUAN] (tự chọn theo từ khóa câu hỏi; chỉ áp dụng khi đúng ngữ cảnh/workspace hiện tại, mục không liên quan thì bỏ qua; quy tắc trong .goosehints/hướng dẫn hệ thống luôn ưu tiên hơn):\n" + picked.map(p => "- " + p.text).join("\n");
+}
+
+// Lessons already shown earlier in the same conversation are still in its history: do not repeat them.
+const SESSION_LESSON_TTL_MS = 3 * 60 * 60 * 1000;
+const sessionLessonMemory = new Map();
+
+function rememberSessionLessons(sessionKey, keys) {
+  const now = Date.now();
+  for (const [k, v] of sessionLessonMemory) if (now - v.at > SESSION_LESSON_TTL_MS) sessionLessonMemory.delete(k);
+  while (sessionLessonMemory.size > 300) sessionLessonMemory.delete(sessionLessonMemory.keys().next().value);
+  const entry = sessionLessonMemory.get(sessionKey) || { at: now, keys: new Set() };
+  entry.at = now;
+  for (const k of keys) entry.keys.add(k);
+  sessionLessonMemory.set(sessionKey, entry);
+}
+
+// Hidden per-turn block prepended to the user's prompt (stripped from UI/history/titles like <turn-context>).
+function buildTurnLessonsBlock(cwd, query, { sessionKey = "" } = {}) {
+  const q = cleanQuery(query);
+  if (!q.trim()) return "";
+  const seen = sessionKey ? sessionLessonMemory.get(sessionKey)?.keys : null;
+  const picked = selectRelevantLessons(lessonFilesFor(cwd), q)
+    .filter(p => !seen || !seen.has(p.file + ":" + p.text.slice(0, 80)));
+  if (!picked.length) return "";
+  if (sessionKey) rememberSessionLessons(sessionKey, picked.map(p => p.file + ":" + p.text.slice(0, 80)));
+  return "<ai-hub-lessons>\nBài học liên quan (chọn tự động theo từ khóa; chỉ áp dụng khi đúng ngữ cảnh, mục không liên quan thì bỏ qua; quy tắc hệ thống/.goosehints luôn ưu tiên):\n" +
+    picked.map(p => "- " + p.text).join("\n") + "\n</ai-hub-lessons>\n\n";
+}
+
 function buildLessonRoutingInstruction(cwd) {
+  const cli = 'node "' + path.join(__dirname, "lesson.cjs") + '"';
+  const wsFile = cwd && !isHubWorkspace(cwd) ? workspaceLessonsFile(cwd) : "";
   const lines = [
-    "[GHI BÀI HỌC - ĐÚNG NƠI, GỌN]:",
-    "- `" + LESSONS_FILE + "` (repo AI Hub công khai): CHỈ bài học dùng chung mọi workspace (AI Hub, goose/OpenCode, 9Router, Windows/cmd/PowerShell, kỹ thuật tổng quát không gắn dự án)."
+    "[BÀI HỌC]: Tra thêm: `" + cli + ' find "<từ khóa>"`. Ghi khi có bài học mới tái sử dụng được: `' + cli + ' add "<1-2 câu>" --tag "<chủ đề>"` (tự chống trùng/chặn bí mật; KHÔNG sửa tay hay đọc cả file bài học).'
   ];
-  const wsFile = workspaceLessonsFile(cwd);
-  if (wsFile && !isHubWorkspace(cwd)) {
-    lines.push("- Bài học riêng của workspace này (hạ tầng, IP/host, UAT/PROD, khách hàng, nghiệp vụ, lỗ hổng, quy trình deploy): ghi vào `" + wsFile + "` (ngoài Git; tạo file nếu chưa có; đọc lại khi cần). KHÔNG ghi vào lessons.md chung và KHÔNG chép vào .goosehints/AGENTS.md của dự án.");
+  if (wsFile) {
+    lines.push("- Mặc định ghi vào file riêng workspace (ngoài Git): `" + wsFile + "`; chỉ thêm `--shared` cho bài học chung mọi workspace (AI Hub, goose, Windows...). Không chép bài học vào .goosehints.");
     const size = fileSize(wsFile);
     if (size > WORKSPACE_LESSONS_SOFT_LIMIT) {
-      lines.push("- File bài học workspace đã " + Math.round(size / 1024) + "KB: trước khi thêm mục mới, gộp/xóa mục trùng hoặc lỗi thời để giữ dưới ~" + Math.round(WORKSPACE_LESSONS_SOFT_LIMIT / 1024) + "KB.");
+      lines.push("- File bài học workspace đã " + Math.round(size / 1024) + "KB: gộp/xóa mục cũ (`--replace <dòng>`) trước khi thêm.");
     }
   }
-  lines.push("- Chỉ ghi khi có bài học mới, tái sử dụng được; 1-2 dòng/mục; sửa/gộp mục cũ thay vì thêm trùng. Không ghi mật khẩu, token, khóa, thông tin đăng nhập; không ghi nhật ký sự cố hay số liệu đo một lần.");
-  lines.push("- .goosehints chỉ chứa quy tắc ổn định, ngắn (<2KB); không chép bài học/nhật ký vào đó.");
   return lines.join("\n");
 }
 
@@ -120,5 +169,8 @@ module.exports = {
   LESSONS_FILE,
   readCachedTextFile,
   buildSystemInstruction,
-  buildLessonRoutingInstruction
+  buildLessonRoutingInstruction,
+  buildRelevantLessonsInstruction,
+  buildTurnLessonsBlock,
+  isHubWorkspace
 };

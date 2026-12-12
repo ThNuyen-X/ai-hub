@@ -47,7 +47,7 @@ const { DatabaseSync } = require("node:sqlite");
 const { isTechnicalSessionName, sessionTitle, titleFromContent } = require("./session-title.cjs");
 const { cleanWorkspacePath, workspaceKey } = require("./workspace-path.cjs");
 const { MAX_WORKSPACE_SESSIONS, makeWorkspaceSessionRoom } = require("./workspace-session-limit.cjs");
-const { buildSystemInstruction } = require("./system-instruction.cjs");
+const { buildSystemInstruction, buildTurnLessonsBlock } = require("./system-instruction.cjs");
 const { validateModel: validateAuxiliaryModel, coordinationInstruction } = require("./auxiliary-model.cjs");
 const auxiliarySettings = require("./auxiliary-settings.cjs").createSettings();
 const hubPrefs = require("./hub-prefs.cjs").createPrefs();
@@ -70,7 +70,9 @@ const {
   getWorkspaceConfig,
   saveWorkspaceConfig,
   removeWorkspaceConfig,
-  applyWorkspaceEnvToProcessEnv
+  applyWorkspaceEnvToProcessEnv,
+  isSecretWorkspaceEntry,
+  envKeyForName
 } = require("./workspace-config.cjs");
 const {
   startTurnSnapshot,
@@ -843,7 +845,7 @@ function extractUserPromptTextFromContentJson(contentJson) {
     else if (c.text && typeof c.text.value === "string") userTexts.push(c.text.value);
   }
   return String(userTexts.join("\n") || "")
-    .replace(/<turn-context\b[^>]*>[\s\S]*?<\/turn-context>/gi, "")
+    .replace(/<(turn-context|ai-hub-lessons)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
     .replace(/^\[Yêu cầu:[^\]]*\]\s*/i, "")
     .trim();
 }
@@ -1920,7 +1922,7 @@ const server = http.createServer((req, res) => {
       if (msg.role === 'user' && msg.metadata?.userVisible === false) continue;
       const text = msg.content.filter(block => block?.type === 'text')
         .map(block => typeof block.text === 'string' ? block.text : '').join('\n')
-        .replace(/<turn-context\b[^>]*>[\s\S]*?<\/turn-context>/gi, '').trim()
+        .replace(/<(turn-context|ai-hub-lessons)\b[^>]*>[\s\S]*?<\/\1>/gi, '').trim()
         .slice(-Math.min(2400, remaining));
       if (!text) continue;
       messages.push({ role: msg.role, text });
@@ -2819,7 +2821,7 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
       res.end(JSON.stringify({ ok: false, error: "Thiếu đường dẫn workspace" }));
       return;
     }
-    const envs = getWorkspaceConfig(ws);
+    const envs = getWorkspaceConfig(ws).map(e => ({ ...e, secret: isSecretWorkspaceEntry(e.name, e.value), envKey: envKeyForName(e.name) }));
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ ok: true, workspace: ws, envs }));
     return;
@@ -4246,7 +4248,9 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
       });
       };
 
-      launchGooseTurn(prompt, false);
+      // Relevant lessons go into the user turn (hidden block), not --system: a per-turn system prompt would
+      // invalidate the provider's prompt cache for the whole conversation on every turn.
+      launchGooseTurn(buildTurnLessonsBlock(cwd, prompt, { sessionKey: sessionId }) + prompt, false);
       return sessionCtx;
   }
 

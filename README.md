@@ -5,7 +5,7 @@ Local web UI, Windows Control Panel, CLI launchers, and optional remote controll
 ## Repository Layout
 
 - `ai-hub-web/`: Web Pro UI (`public/index.html`), Node.js HTTP/SSE backend (`server.js`), MCP bridges, restart recovery, and `test_*.cjs` regression suite.
-- `ai-remote/`: Optional Remote Windows control panel on port `20139` (see `ai-remote/README.md`).
+- `ai-remote/`: Optional Remote Windows control panel on port `39998` (see `ai-remote/README.md`).
 - `start-web.bat`: Private local configuration and foreground web launcher (excluded from Git).
 - `launch-web.ps1` / `launch-web.vbs`: Silent background web launcher (reads `start-web.bat --export-env`, waits for HTTP readiness, and opens the browser).
 - `AiHubControl.cs` / `build-control.ps1`: Compiles the Windows tray/control panel executable (`ai-hub.exe`, excluded from Git).

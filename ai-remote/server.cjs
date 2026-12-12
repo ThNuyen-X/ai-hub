@@ -8,8 +8,10 @@ const path = require("node:path");
 const os = require("node:os");
 const net = require("node:net");
 const { spawn, exec, execFile, execSync } = require("node:child_process");
+const systemMonitor = require("./system-monitor.cjs");
 
-const PORT = parseInt(process.env.AI_REMOTE_PORT || "20139", 10);
+// Remote chạy tiến trình riêng (nó bật/tắt/restart AI Hub 39999) nên dùng cổng kề 39998.
+const PORT = parseInt(process.env.AI_REMOTE_PORT || "39998", 10);
 const HOST = process.env.AI_REMOTE_HOST || "0.0.0.0";
 const AI_HUB_DIR = "D:\\ai-hub";
 const AI_HUB_WEB_DIR = path.join(AI_HUB_DIR, "ai-hub-web");
@@ -148,11 +150,12 @@ function getBatteryInfo(callback) {
   }
   const cmd = `powershell -NoProfile -NonInteractive -Command "$b = Get-CimInstance Win32_Battery; if ($b) { [PSCustomObject]@{Percent=$b.EstimatedChargeRemaining; Status=$b.BatteryStatus} | ConvertTo-Json -Compress } else { '{}' }"`;
   exec(cmd, { timeout: 3000 }, (err, stdout) => {
-    let result = { percent: 100, isCharging: true };
+    let result = { hasBattery: false, percent: null, isCharging: false };
     if (!err && stdout.trim()) {
       try {
         const parsed = JSON.parse(stdout.trim());
         if (typeof parsed.Percent === "number") {
+          result.hasBattery = true;
           result.percent = parsed.Percent;
           result.isCharging = parsed.Status === 2 || parsed.Status === 6 || parsed.Status === 7 || parsed.Status === 8;
         }
@@ -729,28 +732,22 @@ const server = http.createServer((req, res) => {
 
   // --- 1. TRẠNG THÁI TỔNG QUAN HỆ THỐNG, UPTIME, LỊCH TẮT & AI HUB ---
   if (req.method === "GET" && pathname === "/api/status") {
-    getBatteryInfo(async (battery) => {
+    const snap = systemMonitor.getSnapshot();
+    const respond = async (battery) => {
       const hubStatus = await checkAiHubServerStatus();
-      const totalMem = os.totalmem();
-      const freeMem = os.freemem();
-      const usedMem = totalMem - freeMem;
-      const memPercent = Math.round((usedMem / totalMem) * 100);
-      const cpus = os.cpus();
-      const cpuCount = cpus.length;
-      const cpuModel = cpus[0] ? cpus[0].model.trim() : "Unknown CPU";
       const summary = buildStatusScheduleSummary();
-
       sendJson({
         tailscaleIp: getTailscaleIp(),
         hostname: os.hostname(),
-        platform: "Windows 11",
-        cpu: { model: cpuModel, cores: cpuCount },
-        memory: {
-          totalMB: Math.round(totalMem / 1048576),
-          usedMB: Math.round(usedMem / 1048576),
-          percent: memPercent
-        },
-        battery: battery,
+        platform: snap.os.name,
+        os: snap.os,
+        bootAt: snap.bootAt,
+        cpu: snap.cpu,
+        memory: snap.memory,
+        disk: snap.disk,
+        battery,
+        presence: snap.presence,
+        monitor: snap.monitor,
         aiHub: hubStatus,
         shutdownState: {
           active: shutdownState.active,
@@ -764,7 +761,12 @@ const server = http.createServer((req, res) => {
         } : null,
         ...summary
       });
-    });
+    };
+    if (snap.power) {
+      respond(snap.power);
+    } else {
+      getBatteryInfo((b) => respond({ ...b, acOnline: null, saver: false }));
+    }
     return;
   }
 
@@ -1070,7 +1072,15 @@ server.on("error", (err) => {
   }
 });
 
+for (const sig of ["exit", "SIGINT", "SIGTERM"]) {
+  process.on(sig, () => {
+    systemMonitor.stop();
+    if (sig !== "exit") process.exit(0);
+  });
+}
+
 server.listen(PORT, HOST, () => {
+  systemMonitor.start();
   syncWakeTask().catch(() => {});
   const ip = getTailscaleIp();
   console.log("========================================================");

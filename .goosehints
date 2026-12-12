@@ -5,7 +5,7 @@
 - **Web Pro UI Frontend**: `D:\ai-hub\ai-hub-web\public\index.html` (Single-page UI hỗ trợ chạy nhiều phiên song song, quản lý workspace, Git, file preview, terminal log).
 - **CLI Launchers**: `D:\ai-hub\run-ai.bat`, `D:\ai-hub\run-ai.ps1`, `D:\ai-hub\start-web.bat`.
 - **Cơ Sở Dữ Liệu Phiên Goose**: `%APPDATA%\Block\goose\data\sessions\sessions.db` (SQLite, đọc trực tiếp bằng `node:sqlite` ở chế độ `{ readOnly: true }`).
-- **Bộ Nhớ Bài Học Chung**: `D:\ai-hub\lessons.md` (Chứa quy chuẩn tối ưu tài nguyên và kinh nghiệm khắc phục lỗi).
+- **Bài Học**: `D:\ai-hub\lessons.md` (chung, repo công khai) + `ai-hub-data\workspace-lessons\` (riêng workspace, ngoài Git). Bài học: tra/ghi bằng `node D:\ai-hub\ai-hub-web\lesson.cjs find|add` (AI Hub tự nạp mục liên quan vào prompt; không đọc/sửa tay cả file bài học).
 
 ## 2. Quy Tắc Bắt Buộc Khi Sửa Đổi AI Hub
 - **Đa phiên (Multi-session)**: Luôn bảo toàn trạng thái `activeSessions` khi chuyển đổi qua lại giữa các phiên; không gửi lại prompt gây nhân đôi tin nhắn khi phiên đang chạy.

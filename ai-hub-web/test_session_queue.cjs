@@ -6,7 +6,8 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { DatabaseSync } = require('node:sqlite');
 const { MAX_SESSION_QUEUE, createSessionQueue } = require('./session-queue.cjs');
-function promptOf(args) { const a = args.find((x) => String(x).startsWith('--text=')); if (a) return a.slice(7); const i = args.indexOf('--text'); return i >= 0 ? args[i + 1] : undefined; }
+// User-visible prompt (AI Hub may prepend hidden agent-only blocks such as <ai-hub-lessons>).
+function promptOf(args) { const a = args.find((x) => String(x).startsWith('--text=')); const i = args.indexOf('--text'); const raw = a ? a.slice(7) : (i >= 0 ? args[i + 1] : undefined); return raw === undefined ? raw : require('./engine-handoff.cjs').stripHiddenPromptBlocks(raw); }
 
 // 1. Unit tests for session-queue.cjs (FIFO, max 5 limit, alias rekeying, remove, clear, disk persistence)
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-hub-queue-test-'));

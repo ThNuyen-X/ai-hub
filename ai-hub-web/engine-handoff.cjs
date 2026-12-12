@@ -2,7 +2,7 @@
 
 const HANDOFF_BLOCK_RE = /<cross-engine-handoff\b[^>]*>[\s\S]*?<\/cross-engine-handoff>\s*/gi;
 // Agent-only blocks injected by AI Hub; never part of what the user actually typed.
-const HIDDEN_PROMPT_BLOCKS_RE = /<(cross-engine-handoff|ai-hub-instructions|turn-context)\b[^>]*>[\s\S]*?<\/\1>\s*/gi;
+const HIDDEN_PROMPT_BLOCKS_RE = /<(cross-engine-handoff|ai-hub-instructions|turn-context|ai-hub-lessons)\b[^>]*>[\s\S]*?<\/\1>\s*/gi;
 
 function stripCrossEngineHandoff(text) {
   return String(text || '').replace(HANDOFF_BLOCK_RE, '').trim();

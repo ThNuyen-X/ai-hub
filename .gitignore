@@ -51,3 +51,5 @@ ai-hub-web/public/vendor/
 .goose/
 .gooseignore
 .serena/
+/ai-remote/sysmon.exe 
+/ai-remote/sysmon.exe.build.exe 

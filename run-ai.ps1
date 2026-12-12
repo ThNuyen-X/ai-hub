@@ -36,7 +36,7 @@ QUY TAC BAT BUOC:
   + Khong doc toan bo file lon (>500 dong) khi chi sua doan nho; CAM dung [System.IO.File]::ReadAllText(...) | Select-String gay tran context, hay dung git grep -n -I hoac Select-String -Path; luu y chuan dong CRLF tren Windows.
   + Backend/DB: Tranh execSync/spawn trong hot-path API; tranh loi N+1 query; doc SQLite che do readOnly va dong ket noi trong finally; dung TTL cache.
   + Frontend/Stream: Chong goi trung (coalesce/debounce); don sach EventSource/timer/.streaming-cursor khi ket thuc hoac chuyen phien; thanh tien trinh (.live-progress-container) luon dat duoi .ai-content-body.
-  + Kiem chung & Tu hoc: Luon chay node --check hoac test lien quan sau khi sua code. Tham khao .goosehints tai workspace va cap nhat bai hoc moi vao $LessonsPath.
+  + Kiem chung & Tu hoc: Luon chay node --check hoac test lien quan sau khi sua code. Tham khao .goosehints tai workspace. Bai hoc: tra/ghi bang node `"$PSScriptRoot\ai-hub-web\lesson.cjs`" find|add (kho chung $LessonsPath), khong doc/sua tay ca file.
 "@
 
 Clear-Host

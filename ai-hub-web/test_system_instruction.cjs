@@ -8,12 +8,33 @@ assert.ok(fs.existsSync(LESSONS_FILE), "Shared lessons.md should exist");
 const promptForAiHub = buildSystemInstruction(path.resolve(__dirname, ".."));
 assert.ok(promptForAiHub.includes("QUY CHUẨN MƯỢT MÀ, ỔN ĐỊNH & TỐI ƯU TÀI NGUYÊN"));
 assert.ok(promptForAiHub.includes("[WORKSPACE HINTS (.goosehints)]"));
-assert.ok(promptForAiHub.includes("[BÀI HỌC THỰC CHIẾN CHUNG"));
+assert.ok(!promptForAiHub.includes("[BÀI HỌC LIÊN QUAN]"), "no query -> no lesson entries injected");
+const promptWithQuery = buildSystemInstruction(path.resolve(__dirname, ".."), "", { query: "goose CLI --text prompt bắt đầu bằng gạch đầu dòng bị lỗi clap exit 2" });
+assert.ok(promptWithQuery.includes("[BÀI HỌC LIÊN QUAN]"), "matching lessons are injected for the request");
+assert.ok(promptWithQuery.includes("[goose CLI args]"), "most relevant shared lesson is selected");
+assert.ok(promptWithQuery.length - promptForAiHub.length < 2600, "lesson injection stays within budget");
+assert.ok(promptForAiHub.includes("lesson.cjs") && promptForAiHub.includes("[BÀI HỌC]"), "lesson CLI routing is present");
 assert.ok(promptForAiHub.includes("AI Hub Workspace Architecture"));
 
 const serverSrc = fs.readFileSync(path.join(__dirname, "server.js"), "utf8");
 assert.ok(serverSrc.includes('require("./system-instruction.cjs")'));
-assert.ok(serverSrc.includes("buildSystemInstruction(cwd, model)"));
+assert.ok(serverSrc.includes("buildSystemInstruction(cwd, model) + scratchPolicyInstruction()"), "system prompt is static per workspace/model (prompt cache)");
+assert.ok(serverSrc.includes("buildTurnLessonsBlock(cwd, prompt, { sessionKey: sessionId }) + prompt"), "lessons travel with the user turn");
+{
+  const { buildTurnLessonsBlock } = require("./system-instruction.cjs");
+  const q = "goose CLI --text prompt bắt đầu bằng gạch đầu dòng bị lỗi clap exit 2";
+  const a = buildSystemInstruction(path.resolve(__dirname, ".."), "m");
+  const b = buildSystemInstruction(path.resolve(__dirname, ".."), "m");
+  assert.equal(a, b, "system prompt is byte-identical across turns");
+  const first = buildTurnLessonsBlock(path.resolve(__dirname, ".."), q, { sessionKey: "test-session" });
+  assert.ok(first.startsWith("<ai-hub-lessons>") && first.includes("[goose CLI args]"));
+  assert.equal(buildTurnLessonsBlock(path.resolve(__dirname, ".."), q, { sessionKey: "test-session" }), "", "same lessons are not repeated in one conversation");
+  assert.ok(buildTurnLessonsBlock(path.resolve(__dirname, ".."), q, { sessionKey: "other-session" }).includes("[goose CLI args]"));
+  assert.equal(buildTurnLessonsBlock(path.resolve(__dirname, ".."), "chào bạn"), "");
+  const { stripHiddenPromptBlocks } = require("./engine-handoff.cjs");
+  assert.equal(stripHiddenPromptBlocks(first + "câu hỏi"), "câu hỏi");
+  assert.equal(require("./session-title.cjs").sessionTitle(first + "Sửa lỗi sidebar"), "Sửa lỗi sidebar");
+}
 
 const batSrc = fs.readFileSync(path.resolve(__dirname, "..", "run-ai.bat"), "utf8");
 assert.ok(batSrc.includes("lessons.md"));
@@ -55,7 +76,7 @@ for (const cwd of [path.resolve(__dirname, ".."), path.resolve(__dirname, "..", 
 const { workspaceLessonsFile } = require("./workspace-lessons.cjs");
 const otherWs = path.resolve(__dirname, "..", "..", "other-workspace");
 const otherPrompt = buildSystemInstruction(otherWs);
-assert.ok(otherPrompt.includes("[GHI BÀI HỌC"), "lesson routing must be injected");
+assert.ok(otherPrompt.includes("[BÀI HỌC]"), "lesson routing must be injected");
 assert.ok(otherPrompt.includes(workspaceLessonsFile(otherWs)), "non-hub workspace gets its private lessons file");
 assert.ok(workspaceLessonsFile(otherWs).includes("ai-hub-data"), "workspace lessons stay in gitignored ai-hub-data");
 assert.ok(!promptForAiHub.includes(path.join("ai-hub-data", "workspace-lessons")), "AI Hub workspace writes to shared lessons only");

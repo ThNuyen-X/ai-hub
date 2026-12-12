@@ -92,13 +92,36 @@ function removeWorkspaceConfig(wsPath) {
   return false;
 }
 
+// Names that hold credentials: never echo their values into the model prompt.
+const SECRET_NAME_RE = /(token|password|passwd|pwd|secret|api[\s_-]?key|private[\s_-]?key|credential|cookie|session[\s_-]?key|bearer)/i;
+// Values that look like credentials even under an innocent name (JWT, PEM key, common provider prefixes).
+const SECRET_VALUE_RE = /^(eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|sk-[\w-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abpr]-[\w-]{10,}|AKIA[0-9A-Z]{16})/;
+
+function envKeyForName(name) {
+  const envKey = String(name || "").trim().replace(/[^A-Za-z0-9_]/g, "_").toUpperCase();
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(envKey) ? envKey : "";
+}
+
+function isSecretWorkspaceEntry(name, value) {
+  return SECRET_NAME_RE.test(String(name || "")) || SECRET_VALUE_RE.test(String(value || "").trim());
+}
+
+function describeWorkspaceEntryForPrompt(entry) {
+  if (!isSecretWorkspaceEntry(entry.name, entry.value)) return `  - ${entry.name}: ${entry.value}`;
+  const envKey = envKeyForName(entry.name);
+  const ref = envKey
+    ? `đọc qua biến môi trường %${envKey}% (cmd) / $env:${envKey} (PowerShell) / process.env.${envKey}`
+    : "không có tên biến môi trường hợp lệ, hỏi người dùng nếu cần";
+  return `  - ${entry.name}: [ĐÃ ẨN - bí mật; ${ref}. KHÔNG in, echo, ghi log hay ghi giá trị này ra file]`;
+}
+
 function buildWorkspaceEnvInstruction(wsPath) {
   if (!wsPath) return "";
   const entries = getWorkspaceConfig(wsPath);
   const valid = entries.filter(e => e.name && e.value);
   if (valid.length === 0) return "";
 
-  const lines = valid.map(e => `  - ${e.name}: ${e.value}`);
+  const lines = valid.map(describeWorkspaceEntryForPrompt);
   return (
     "[CẤU HÌNH BIẾN MÔI TRƯỜNG & CÔNG CỤ WORKSPACE]:\n" +
     "Workspace này có các biến / đường dẫn công cụ / script thực thi được người dùng thiết lập riêng:\n" +
@@ -122,8 +145,8 @@ function applyWorkspaceEnvToProcessEnv(targetEnv, wsPath) {
       targetEnv[name] = value;
     }
     // Chuẩn hóa tên có khoảng trắng sang snake_case UPPER (ví dụ "deploy docker" -> "DEPLOY_DOCKER")
-    const envKey = name.replace(/[^A-Za-z0-9_]/g, "_").toUpperCase();
-    if (envKey && /^[A-Za-z_][A-Za-z0-9_]*$/.test(envKey)) {
+    const envKey = envKeyForName(name);
+    if (envKey) {
       targetEnv[envKey] = value;
     }
 
@@ -166,5 +189,7 @@ module.exports = {
   saveWorkspaceConfig,
   removeWorkspaceConfig,
   buildWorkspaceEnvInstruction,
-  applyWorkspaceEnvToProcessEnv
+  applyWorkspaceEnvToProcessEnv,
+  isSecretWorkspaceEntry,
+  envKeyForName
 };

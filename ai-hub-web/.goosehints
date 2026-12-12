@@ -2,5 +2,5 @@
 
 - **Backend**: `server.js` (Port `39999`, SSE streaming, multi-session `activeSessions`, direct SQLite read from `%APPDATA%\Block\goose\data\sessions\sessions.db`).
 - **Frontend**: `public/index.html` (Multi-session chat UI, `.live-progress-container` placed below `.ai-content-body`, coalesced `loadWorkspaceTree`).
-- **Shared Lessons**: `D:\ai-hub\lessons.md`.
+- **Lessons**: `node lesson.cjs find|add` (store: `lessons-store.cjs`; shared `D:\ai-hub\lessons.md`, per-workspace `ai-hub-data\workspace-lessons\`). Prompt injects only matching entries.
 - **Verification**: Always run `node --check server.js` and `node test_chat_ui.cjs` (plus other `test_*.cjs` files) after edits.

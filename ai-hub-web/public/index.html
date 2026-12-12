@@ -10550,7 +10550,7 @@
       if (url.pathname === '/' && !url.searchParams.has('session')) {
         allowAutoReconnect = false;
         currentWorkspace = '';
-        newSession(false);
+        newSession(false, { noWorkspaceFallback: true });
         currentSessionFolder.innerText = 'Chọn workspace';
         currentSessionFolderTag.innerText = '';
         currentSessionTitle.innerText = 'Trang chủ';
@@ -11249,7 +11249,7 @@
       stopLiveExecutionTimer(true);
     }
 
-    function newSession(updateUrl = true) {
+    function newSession(updateUrl = true, opts = {}) {
       stopLiveTerminalWatch();
       detachActiveStream();
       initialBottomFollow = false;
@@ -11267,8 +11267,8 @@
         if (sidebar) sidebar.classList.add('-translate-x-full');
         if (backdrop) backdrop.classList.add('hidden');
       }
-            // Auto fallback workspace for mobile / new sessions
-      if (!currentWorkspace) {
+            // Auto fallback workspace for mobile / new sessions (skip on homepage)
+      if (!currentWorkspace && !(opts && opts.noWorkspaceFallback)) {
         try {
           const savedWs = localStorage.getItem('ai_hub_last_workspace');
           if (savedWs) currentWorkspace = savedWs;

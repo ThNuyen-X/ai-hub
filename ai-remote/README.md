@@ -16,6 +16,9 @@ Remote Windows control panel on port 39998 (next to AI Hub Web on 39999; it runs
 
 Phone push notifications, ntfy, Telegram and notification SSE endpoints have been removed. The uptime warning is displayed only in the control panel.
 
+## 9Router tunnel (port 39997)
+The daemon also publishes the 9Router dashboard/API running on the VPS at `http://<this PC>:39997` through `ssh -N -L` (`router-tunnel.cjs`), for when the VPS is unreachable over Tailscale. Only connections from this PC or over Tailscale are accepted. It needs key-based SSH for the `taleverse-vps` host in `~/.ssh/config` (override with `ROUTER_TUNNEL_SSH_HOST`; port with `ROUTER_TUNNEL_PORT`, the port below it is used internally). SSH reconnects automatically.
+
 ## Run
 - Foreground: `start-remote.bat`
 - Background: `launch-remote.vbs`

@@ -9,6 +9,7 @@ const os = require("node:os");
 const net = require("node:net");
 const { spawn, exec, execFile, execSync } = require("node:child_process");
 const systemMonitor = require("./system-monitor.cjs");
+const routerTunnel = require("./router-tunnel.cjs");
 
 // Remote chạy tiến trình riêng (nó bật/tắt/restart AI Hub 39999) nên dùng cổng kề 39998.
 const PORT = parseInt(process.env.AI_REMOTE_PORT || "39998", 10);
@@ -1075,6 +1076,7 @@ server.on("error", (err) => {
 for (const sig of ["exit", "SIGINT", "SIGTERM"]) {
   process.on(sig, () => {
     systemMonitor.stop();
+    routerTunnel.stop();
     if (sig !== "exit") process.exit(0);
   });
 }
@@ -1090,4 +1092,5 @@ server.listen(PORT, HOST, () => {
   console.log(`- Truy cap local: http://127.0.0.1:${PORT}`);
   console.log(`- Qua Tailscale : http://${ip}:${PORT}`);
   console.log("========================================================");
+  routerTunnel.start();
 });

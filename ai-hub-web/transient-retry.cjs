@@ -1,4 +1,5 @@
 const http = require("node:http");
+const https = require("node:https");
 
 const MAX_TRANSIENT_RETRIES = 3;
 const DEFAULT_MAX_RESET_WAIT_SEC = 300;
@@ -283,6 +284,8 @@ function createLlmRetryProxy(options = {}) {
   const getTargetPort = typeof options.getTargetPort === "function"
     ? options.getTargetPort
     : () => Number(options.targetPort || 20128);
+  // Optional full target (protocol/host/port/basePath/apiKey) from the active LLM profile.
+  const getTarget = typeof options.getTarget === "function" ? options.getTarget : null;
   const maxRetries = options.maxRetries !== undefined ? Number(options.maxRetries) : 4;
   const minModelIntervalMs = options.minModelIntervalMs !== undefined ? Number(options.minModelIntervalMs) : 1150;
   const kiroMinIntervalMs = options.kiroMinIntervalMs !== undefined
@@ -593,16 +596,27 @@ function createLlmRetryProxy(options = {}) {
               cancelSlot = null;
               return;
             }
-            const targetHost = getTargetHost();
-            const targetPort = getTargetPort();
+            let target = null;
+            try { target = getTarget ? getTarget() : null; } catch {}
+            const targetHost = target?.hostname || getTargetHost();
+            const targetPort = target?.port || getTargetPort();
+            const upHeaders = { ...forwardHeaders, host: target?.defaultPort ? targetHost : `${targetHost}:${targetPort}` };
+            if (target && target.apiKey) upHeaders.authorization = `Bearer ${target.apiKey}`;
+            let upPath = req.url;
+            if (target && typeof target.basePath === "string") {
+              const url = String(req.url || "/");
+              const rest = url === "/v1" ? "" : (url.startsWith("/v1/") || url.startsWith("/v1?")) ? url.slice(3) : url;
+              upPath = (target.basePath.replace(/\/+$/, "") + rest) || "/";
+            }
+            const transport = target?.protocol === "https:" ? https : http;
 
-            const upReq = http.request(
+            const upReq = transport.request(
               {
                 hostname: targetHost,
                 port: targetPort,
-                path: req.url,
+                path: upPath,
                 method: req.method,
-                headers: { ...forwardHeaders, host: `${targetHost}:${targetPort}` }
+                headers: upHeaders
               },
               (upRes) => {
                 const statusCode = upRes.statusCode || 502;

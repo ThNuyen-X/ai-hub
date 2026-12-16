@@ -713,6 +713,17 @@
       overflow: hidden;
       will-change: transform, opacity;
     }
+    .llm-toast-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+    .llm-toast-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.45; user-select: text; }
+    .llm-toast-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .llm-toast-btn { font-size: 12px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text-main); cursor: pointer; }
+    .llm-toast-btn:hover { background: var(--bg-hover); }
+    .llm-toast-btn.is-primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
+    .llm-toast-btn.is-danger { color: #f87171; border-color: rgba(239, 68, 68, 0.45); }
+    dialog > #toastContainer { position: fixed; }
+    .llm-status.is-busy, button.is-busy { animation: llmStatusPulse 1s ease-in-out infinite; }
+    button.is-busy { cursor: progress; }
+    @keyframes llmStatusPulse { 50% { opacity: 0.45; } }
     .toast-item.toast-enter {
       animation: toastSlideIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
@@ -1575,6 +1586,23 @@
       outline: 2px solid #10b981;
       outline-offset: 2px;
     }
+    /* UiSelect: dropdown thay cho <select> mac dinh cua trinh duyet (select goc van giu de doc gia tri). */
+    select.ui-select-native { display: none !important; }
+    .ui-select-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: .4rem; min-width: 0; text-align: left;
+      border: 1px solid var(--border); border-radius: .375rem; background: var(--bg-input); color: var(--text-main); padding: .3rem .5rem; cursor: pointer; }
+    .ui-select-btn:hover { background: var(--bg-hover); }
+    .ui-select-btn[aria-expanded="true"] { border-color: #10b981; }
+    .ui-select-btn > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ui-select-btn > svg { flex: none; width: .75rem; height: .75rem; opacity: .6; transition: transform .15s; }
+    .ui-select-btn[aria-expanded="true"] > svg { transform: rotate(180deg); }
+    .ui-select-menu { position: fixed; z-index: 2147483000; min-width: 8rem; max-height: 280px; overflow-y: auto; padding: .25rem;
+      border: 1px solid var(--border); border-radius: .6rem; background: var(--spotlight-bg, var(--bg-card)); color: var(--text-main);
+      box-shadow: var(--shadow-popover, 0 10px 30px rgba(0,0,0,.35)); font-size: 12px; }
+    .ui-select-menu [role="option"] { display: flex; align-items: center; gap: .4rem; width: 100%; padding: .35rem .5rem; border-radius: .4rem;
+      border: none; background: transparent; color: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
+    .ui-select-menu [role="option"]:hover, .ui-select-menu [role="option"].is-active { background: var(--bg-hover); }
+    .ui-select-menu [role="option"][aria-selected="true"] { color: #10b981; font-weight: 600; }
+    .ui-select-menu [role="option"] .ui-select-check { width: .8rem; flex: none; }
     #modelDropdownMenu { max-width:calc(100vw - 24px);max-height:calc(100dvh - 90px);overflow-y:auto; }
     .browser-activity, .browser-tool-card {
       box-sizing: border-box;
@@ -2005,6 +2033,7 @@
          style="background-color: var(--bg-sidebar); border-color: var(--border);">
     
     <script src="/model-levels.js"></script>
+    <script src="/model-catalog.js"></script>
   <script>
       // Restore before the main app initializes, avoiding an expanded flash on reload.
       try {
@@ -2145,11 +2174,31 @@
         </div>
       </details>
 
+      <details id="llmProfileSettings" class="rounded-lg border px-2 py-1.5 text-[11px]" style="border-color: var(--border-subtle);">
+        <summary class="cursor-pointer font-medium">Cài đặt nhà cung cấp AI</summary>
+        <div class="flex flex-col gap-1.5 pt-2">
+          <label for="llmProfileSelect">Cấu hình đang dùng</label>
+          <div class="flex gap-1.5">
+            <select id="llmProfileSelect" data-ui-select class="flex-1 min-w-0 w-full rounded border p-1.5" style="background: var(--bg-input); border-color: var(--border); color: var(--text-main);" onchange="llmProfilesUI.onSelect(this.value)"></select>
+            <button type="button" id="llmProfileUseBtn" class="rounded border px-2 py-1 hover:bg-[var(--bg-hover)] ease-spring disabled:opacity-50" style="border-color: var(--border);" onclick="llmProfilesUI.activateSelected()">Dùng</button>
+          </div>
+          <span id="llmProfileInfo" class="break-all" style="color: var(--text-sub);"></span>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" class="rounded border px-2 py-1 hover:bg-[var(--bg-hover)] ease-spring disabled:opacity-50" style="border-color: var(--border);" onclick="llmProfilesUI.openForm(null)">+ Thêm</button>
+            <button type="button" id="llmProfileEditBtn" class="rounded border px-2 py-1 hover:bg-[var(--bg-hover)] ease-spring disabled:opacity-50" style="border-color: var(--border);" onclick="llmProfilesUI.openForm(llmProfilesUI.selectedId())">Sửa</button>
+            <button type="button" id="llmProfileDupBtn" class="rounded border px-2 py-1 hover:bg-[var(--bg-hover)] ease-spring disabled:opacity-50" style="border-color: var(--border);" onclick="llmProfilesUI.duplicateSelected()">Nhân bản</button>
+            <button type="button" id="llmProfileResetBtn" class="rounded border px-2 py-1 hover:bg-[var(--bg-hover)] ease-spring disabled:opacity-50 hidden" style="border-color: var(--border);" onclick="llmProfilesUI.resetSelected()" title="Đưa cấu hình về bản mẫu trong llm-presets.json (URL, key, danh sách model)">Khôi phục mẫu</button>
+            <button type="button" id="llmProfileDeleteBtn" class="rounded border px-2 py-1 hover:bg-[var(--bg-hover)] ease-spring disabled:opacity-50 text-red-400" style="border-color: var(--border);" onclick="llmProfilesUI.deleteSelected()">Xoá</button>
+          </div>
+          <span style="color: var(--text-sub);">Áp dụng cho lượt chat mới; phiên đang chạy giữ kết nối cũ đến hết lượt.</span>
+        </div>
+      </details>
+
       <details class="rounded-lg border px-2 py-1.5 text-[11px]" style="border-color: var(--border-subtle);">
         <summary class="cursor-pointer font-medium">Cài đặt âm thanh</summary>
         <div class="flex flex-col gap-2 pt-2">
           <label for="soundChoice">Tiếng thông báo</label>
-          <select id="soundChoice" onchange="soundPreferences.select(this.value)" class="w-full rounded border p-1.5" style="background: var(--bg-input); border-color: var(--border);">
+          <select id="soundChoice" data-ui-select onchange="soundPreferences.select(this.value)" class="w-full rounded border p-1.5" style="background: var(--bg-input); border-color: var(--border);">
             <option value="chime">Giai điệu mặc định</option>
             <option value="bell">Chuông trong trẻo</option>
             <option value="soft">Hai nốt dịu nhẹ</option>
@@ -4251,137 +4300,10 @@
     window._aiResultResponses = {};
 
     // MODELS DEFINITIONS
-    const MODELS = [
-      { id: "cx/gpt-6.1-sol", name: "GPT-6.1 Sol", full: "cx/gpt-6.1-sol", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-6.1-sol[1m]", name: "GPT-6.1 Sol / 1M", full: "cx/gpt-6.1-sol[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-6.1-terra", name: "GPT-6.1 Terra", full: "cx/gpt-6.1-terra", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-6.1-terra[1m]", name: "GPT-6.1 Terra / 1M", full: "cx/gpt-6.1-terra[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-6-astra", name: "GPT-6 Astra", full: "cx/gpt-6-astra", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-6-astra[1m]", name: "GPT-6 Astra / 1M", full: "cx/gpt-6-astra[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-6-sol", name: "GPT-6 Sol", full: "cx/gpt-6-sol", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-6-sol[1m]", name: "GPT-6 Sol / 1M", full: "cx/gpt-6-sol[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-6-luna", name: "GPT-6 Luna", full: "cx/gpt-6-luna", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-6-luna[1m]", name: "GPT-6 Luna / 1M", full: "cx/gpt-6-luna[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-5.6-sol", name: "GPT-5.6 Sol", full: "cx/gpt-5.6-sol", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-5.6-sol[1m]", name: "GPT-5.6 Sol / 1M", full: "cx/gpt-5.6-sol[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-5.6-sol-review", name: "GPT-5.6 Sol Review", full: "cx/gpt-5.6-sol-review", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-5.6-terra", name: "GPT-5.6 Terra", full: "cx/gpt-5.6-terra", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-5.6-terra[1m]", name: "GPT-5.6 Terra / 1M", full: "cx/gpt-5.6-terra[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-5.6-terra-review", name: "GPT-5.6 Terra Review", full: "cx/gpt-5.6-terra-review", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-5.6-luna", name: "GPT-5.6 Luna", full: "cx/gpt-5.6-luna", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-5.6-luna[1m]", name: "GPT-5.6 Luna / 1M", full: "cx/gpt-5.6-luna[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-5.6-luna-review", name: "GPT-5.6 Luna Review", full: "cx/gpt-5.6-luna-review", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-reserve", name: "GPT Reserve", full: "cx/gpt-reserve", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/codex-auto-review", name: "Codex Auto Review", full: "cx/codex-auto-review", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cc/claude-opus-5-5", name: "Claude Opus 5.5", full: "cc/claude-opus-5-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude", iconBg: "rgba(217, 119, 6, 0.1)" },
-      { id: "cc/claude-opus-5", name: "Claude Opus 5", full: "cc/claude-opus-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude", iconBg: "rgba(217, 119, 6, 0.1)" },
-      { id: "cc/claude-sonnet-5-5", name: "Claude Sonnet 5.5", full: "cc/claude-sonnet-5-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude", iconBg: "rgba(217, 119, 6, 0.1)" },
-      { id: "cc/claude-sonnet-5", name: "Claude Sonnet 5", full: "cc/claude-sonnet-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude", iconBg: "rgba(217, 119, 6, 0.1)" },
-      { id: "cc/claude-haiku-5-5", name: "Claude Haiku 5.5", full: "cc/claude-haiku-5-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude", iconBg: "rgba(217, 119, 6, 0.1)" },
-      { id: "cc/claude-haiku-4-5-20251001", name: "Claude Haiku 4.5", full: "cc/claude-haiku-4-5-20251001", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude", iconBg: "rgba(217, 119, 6, 0.1)" },
-      { id: "ag/gpt-oss-120b-medium", name: "GPT OSS 120B", full: "ag/gpt-oss-120b-medium", group: "gemini", provider: "Antigravity", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "ag/claude-sonnet-5-5-high", name: "Claude Sonnet 5.5", full: "ag/claude-sonnet-5-5-high", group: "gemini", provider: "Antigravity", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "claude", iconBg: "rgba(217, 119, 6, 0.1)" },
-      { id: "ag/claude-opus-5-5-high", name: "Claude Opus 5.5", full: "ag/claude-opus-5-5-high", group: "gemini", provider: "Antigravity", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "claude", iconBg: "rgba(217, 119, 6, 0.1)" },
-      { id: "ag/gemini-4-neon-high", name: "Gemini 4 Neon", full: "ag/gemini-4-neon-high", group: "gemini", provider: "DeepMind", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "gemini", iconBg: "rgba(66, 133, 244, 0.1)" },
-      { id: "ag/gemini-4-hydrogen-high", name: "Gemini 4 Hydrogen", full: "ag/gemini-4-hydrogen-high", group: "gemini", provider: "DeepMind", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "gemini", iconBg: "rgba(66, 133, 244, 0.1)" },
-      { id: "ag/gemini-3.8-flash", name: "Gemini 3.8 Flash", full: "ag/gemini-3.8-flash", group: "gemini", provider: "Google", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "gemini", iconBg: "rgba(66, 133, 244, 0.1)" },
-      { id: "ag/gemini-2.5-flash", name: "Gemini 2.5 Flash", full: "ag/gemini-2.5-flash", group: "gemini", provider: "Google", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "gemini", iconBg: "rgba(66, 133, 244, 0.1)" },
-      { id: "ag/gemini-4-argon-high", name: "Gemini 4 Argon", full: "ag/gemini-4-argon-high", group: "gemini", provider: "DeepMind", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "argon", iconBg: "rgba(66, 133, 244, 0.1)" },
-      { id: "kr/claude-opus-5.5", name: "Kiro Claude Opus 5.5", full: "kr/claude-opus-5.5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-5", name: "Kiro Claude Opus 5", full: "kr/claude-opus-5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-4.8", name: "Kiro Claude Opus 4.8", full: "kr/claude-opus-4.8", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-4.7", name: "Kiro Claude Opus 4.7", full: "kr/claude-opus-4.7", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-4.5", name: "Kiro Claude Opus 4.5", full: "kr/claude-opus-4.5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-sonnet-5.5", name: "Kiro Claude Sonnet 5.5", full: "kr/claude-sonnet-5.5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-sonnet-5", name: "Kiro Claude Sonnet 5", full: "kr/claude-sonnet-5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-sonnet-4.6", name: "Kiro Claude Sonnet 4.6", full: "kr/claude-sonnet-4.6", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-sonnet-4.5", name: "Kiro Claude Sonnet 4.5", full: "kr/claude-sonnet-4.5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-haiku-4.5", name: "Kiro Claude Haiku 4.5", full: "kr/claude-haiku-4.5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/gpt-5.6-sol", name: "Kiro GPT-5.6 Sol", full: "kr/gpt-5.6-sol", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/gpt-5.6-terra", name: "Kiro GPT-5.6 Terra", full: "kr/gpt-5.6-terra", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/gpt-5.6-luna", name: "Kiro GPT-5.6 Luna", full: "kr/gpt-5.6-luna", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/deepseek-3.2", name: "Kiro DeepSeek 3.2", full: "kr/deepseek-3.2", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/qwen3-coder-next", name: "Kiro Qwen3 Coder Next", full: "kr/qwen3-coder-next", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/glm-5", name: "Kiro GLM-5", full: "kr/glm-5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/MiniMax-M2.5", name: "Kiro MiniMax M2.5", full: "kr/MiniMax-M2.5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "ag/gemini-4-carbon-high", name: "Gemini 4 Carbon", full: "ag/gemini-4-carbon-high", group: "gemini", provider: "Antigravity", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "gemini", iconBg: "rgba(66, 133, 244, 0.1)" },
-      { id: "cx/gpt-6.2-sol", name: "GPT-6.2 Sol", full: "cx/gpt-6.2-sol", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-6.2-sol[1m]", name: "GPT-6.2 Sol / 1M", full: "cx/gpt-6.2-sol[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-6.2-astra", name: "GPT-6.2 Astra", full: "cx/gpt-6.2-astra", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "cx/gpt-6.2-astra[1m]", name: "GPT-6.2 Astra / 1M", full: "cx/gpt-6.2-astra[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai", iconBg: "rgba(16, 185, 129, 0.1)" },
-      { id: "kr/claude-opus-5.5-thinking", name: "Kiro Claude Opus 5.5 / Thinking", full: "kr/claude-opus-5.5-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-5.5-agentic", name: "Kiro Claude Opus 5.5 / Agentic", full: "kr/claude-opus-5.5-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-5.5-thinking-agentic", name: "Kiro Claude Opus 5.5 / Thinking + Agentic", full: "kr/claude-opus-5.5-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-5-thinking", name: "Kiro Claude Opus 5 / Thinking", full: "kr/claude-opus-5-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-5-agentic", name: "Kiro Claude Opus 5 / Agentic", full: "kr/claude-opus-5-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-5-thinking-agentic", name: "Kiro Claude Opus 5 / Thinking + Agentic", full: "kr/claude-opus-5-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-4.8-thinking", name: "Kiro Claude Opus 4.8 / Thinking", full: "kr/claude-opus-4.8-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-4.8-thinking-agentic", name: "Kiro Claude Opus 4.8 / Thinking + Agentic", full: "kr/claude-opus-4.8-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-4.7-thinking", name: "Kiro Claude Opus 4.7 / Thinking", full: "kr/claude-opus-4.7-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-4.7-agentic", name: "Kiro Claude Opus 4.7 / Agentic", full: "kr/claude-opus-4.7-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-sonnet-5-thinking", name: "Kiro Claude Sonnet 5 / Thinking", full: "kr/claude-sonnet-5-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-haiku-4.5-thinking", name: "Kiro Claude Haiku 4.5 / Thinking", full: "kr/claude-haiku-4.5-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-sonnet-4.5-thinking", name: "Kiro Claude Sonnet 4.5 / Thinking", full: "kr/claude-sonnet-4.5-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/gpt-5.6-sol-thinking", name: "Kiro GPT-5.6 Sol / Thinking", full: "kr/gpt-5.6-sol-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/gpt-5.6-luna-thinking", name: "Kiro GPT-5.6 Luna / Thinking", full: "kr/gpt-5.6-luna-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-sonnet-5-agentic", name: "Kiro Claude Sonnet 5 / Agentic", full: "kr/claude-sonnet-5-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-haiku-4.5-agentic", name: "Kiro Claude Haiku 4.5 / Agentic", full: "kr/claude-haiku-4.5-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/gpt-5.6-terra-agentic", name: "Kiro GPT-5.6 Terra / Agentic", full: "kr/gpt-5.6-terra-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/gpt-5.6-sol-agentic", name: "Kiro GPT-5.6 Sol / Agentic", full: "kr/gpt-5.6-sol-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/gpt-5.6-luna-agentic", name: "Kiro GPT-5.6 Luna / Agentic", full: "kr/gpt-5.6-luna-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-haiku-4.5-thinking-agentic", name: "Kiro Claude Haiku 4.5 / Thinking + Agentic", full: "kr/claude-haiku-4.5-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-sonnet-4.5-thinking-agentic", name: "Kiro Claude Sonnet 4.5 / Thinking + Agentic", full: "kr/claude-sonnet-4.5-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/gpt-5.6-terra-thinking-agentic", name: "Kiro GPT-5.6 Terra / Thinking + Agentic", full: "kr/gpt-5.6-terra-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/gpt-5.6-sol-thinking-agentic", name: "Kiro GPT-5.6 Sol / Thinking + Agentic", full: "kr/gpt-5.6-sol-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-4.8-agentic", name: "Kiro Claude Opus 4.8 / Agentic", full: "kr/claude-opus-4.8-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-4.7-thinking-agentic", name: "Kiro Claude Opus 4.7 / Thinking + Agentic", full: "kr/claude-opus-4.7-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-4.5-thinking", name: "Kiro Claude Opus 4.5 / Thinking", full: "kr/claude-opus-4.5-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-opus-4.5-thinking-agentic", name: "Kiro Claude Opus 4.5 / Thinking + Agentic", full: "kr/claude-opus-4.5-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/gpt-5.6-terra-thinking", name: "Kiro GPT-5.6 Terra / Thinking", full: "kr/gpt-5.6-terra-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-sonnet-4.5-agentic", name: "Kiro Claude Sonnet 4.5 / Agentic", full: "kr/claude-sonnet-4.5-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/claude-sonnet-5-thinking-agentic", name: "Kiro Claude Sonnet 5 / Thinking + Agentic", full: "kr/claude-sonnet-5-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      { id: "kr/gpt-5.6-luna-thinking-agentic", name: "Kiro GPT-5.6 Luna / Thinking + Agentic", full: "kr/gpt-5.6-luna-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro", iconBg: "rgba(139, 92, 246, 0.1)" },
-      {"id":"kr/claude-opus-4.5-agentic","name":"Kiro Claude Opus 4.5 / Agentic","full":"kr/claude-opus-4.5-agentic","group":"kiro","provider":"Kiro","tag":"Live checked 2026-11-28: streaming + tool round-trip","iconType":"kiro","iconBg":"rgba(139, 92, 246, 0.1)"}
-    ];
+    // Danh sach 9Router goc o public/model-catalog.js; cau hinh dang dung (Cai dat nha cung cap AI) thay the khi tai xong.
+    const MODELS = ModelCatalog.models.map(m => ({ ...m, iconBg: ModelCatalog.iconBg(m.iconType) }));
 
-    const MODEL_PROVIDERS = [
-      {
-            "id": "chatgpt",
-            "name": "ChatGPT",
-            "subtitle": "GPT-6.2 / GPT-6.1 / GPT-6 / GPT-5.6 / Review",
-            "provider": "OpenAI",
-            "iconType": "openai",
-            "iconBg": "rgba(16, 185, 129, 0.12)",
-            "badgeColor": "text-emerald-400 bg-emerald-500/10 border-emerald-500/20"
-      },
-      {
-            "id": "claude",
-            "name": "Claude",
-            "subtitle": "Opus / Sonnet / Haiku",
-            "provider": "Anthropic",
-            "iconType": "claude",
-            "iconBg": "rgba(217, 119, 6, 0.12)",
-            "badgeColor": "text-amber-400 bg-amber-500/10 border-amber-500/20"
-      },
-      {
-            "id": "gemini",
-            "name": "Gemini",
-            "subtitle": "Gemini / Claude Sonnet & Opus / GPT OSS",
-            "provider": "Google Antigravity",
-            "iconType": "gemini",
-            "iconBg": "rgba(66, 133, 244, 0.12)",
-            "badgeColor": "text-blue-400 bg-blue-500/10 border-blue-500/20"
-      },
-      {
-            "id": "kiro",
-            "name": "Kiro",
-            "subtitle": "Claude / GPT-5.6 / DeepSeek / Qwen / GLM-5 / MiniMax",
-            "provider": "AWS Kiro",
-            "iconType": "kiro",
-            "iconBg": "rgba(139, 92, 246, 0.12)",
-            "badgeColor": "text-violet-400 bg-violet-500/10 border-violet-500/20"
-      }
-];
+    const MODEL_PROVIDERS = ModelCatalog.providers.map(p => ({ ...p }));
 
     // Brand artwork: Lobe Icons (MIT). Sources are recorded in public/model-icons-sources.md.
     let modelIconSequence = 0;
@@ -10051,7 +9973,7 @@
       const currentLabelEl = document.getElementById('modelProviderModalCurrentLabel');
       
       if (titleEl) titleEl.innerText = `Mô hình ${provider.name} (${provider.provider})`;
-      if (subEl) subEl.innerText = `${groupModels.length} mô hình tối ưu sẵn sàng qua 9Router`;
+      if (subEl) subEl.innerText = `${groupModels.length} mô hình sẵn sàng qua ${(typeof window !== 'undefined' && window.activeLlmProfileName) || 'nhà cung cấp AI'}`;
       if (iconEl) {
         iconEl.style.background = provider.iconBg;
         iconEl.innerHTML = MODEL_ICONS[provider.iconType] || MODEL_ICONS.openai;
@@ -12652,6 +12574,10 @@
             }
           } catch (_) {}
           loadWorkspaceTree();
+        });
+
+        hubSource.addEventListener('llm_profile_changed', () => {
+          if (window.llmProfilesUI) window.llmProfilesUI.reload();
         });
 
         hubSource.onerror = () => {
@@ -17708,6 +17634,628 @@
         } catch {}
       }
       loadAgentEngines();
+    })();
+  </script>
+  <dialog id="llmProfileDialog" class="auxiliary-dialog fixed inset-0 m-auto p-0 z-50 rounded-2xl border shadow-2xl overflow-hidden w-[min(960px,calc(100vw-1rem))]"
+          aria-labelledby="llmProfileDialogTitle" onclick="if(event.target===this) llmProfilesUI.closeForm()">
+    <form id="llmProfileForm" class="flex flex-col max-h-[90dvh] text-xs" onsubmit="event.preventDefault(); llmProfilesUI.save();">
+      <div class="flex items-center justify-between gap-2 px-4 py-3 border-b" style="border-color: var(--border-subtle);">
+        <h3 id="llmProfileDialogTitle" class="text-sm font-bold">Cấu hình nhà cung cấp AI</h3>
+        <button type="button" class="auxiliary-dialog-close text-lg leading-none px-2" aria-label="Đóng" onclick="llmProfilesUI.closeForm()">×</button>
+      </div>
+      <div class="overflow-y-auto p-4 flex flex-col gap-3">
+        <input type="hidden" id="llmProfileId">
+        <input type="hidden" id="llmProfilePresetId">
+        <label id="llmProfilePresetRow" class="hidden flex flex-col gap-1">Bắt đầu từ mẫu
+          <select id="llmProfilePreset" data-ui-select class="w-full rounded border p-1.5" style="background: var(--bg-input); border-color: var(--border); color: var(--text-main);" onchange="llmProfilesUI.applyPreset(this.value)"></select>
+        </label>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <label class="flex flex-col gap-1">Tên cấu hình
+            <input id="llmProfileName" required maxlength="80" placeholder="VD: OpenRouter cá nhân" class="w-full rounded border p-1.5" style="background: var(--bg-input); border-color: var(--border); color: var(--text-main);">
+          </label>
+          <label class="flex flex-col gap-1">Base URL (OpenAI-compatible)
+            <input id="llmProfileBaseUrl" maxlength="500" placeholder="https://openrouter.ai/api/v1" class="w-full rounded border p-1.5" style="background: var(--bg-input); border-color: var(--border); color: var(--text-main);" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="flex flex-col gap-1">API key
+            <input id="llmProfileApiKey" type="password" maxlength="1000" placeholder="sk-..." class="w-full rounded border p-1.5" style="background: var(--bg-input); border-color: var(--border); color: var(--text-main);" autocomplete="new-password" spellcheck="false">
+          </label>
+          <div class="flex flex-col gap-1 justify-end">
+            <label class="flex items-center gap-1.5"><input id="llmProfileClearKey" type="checkbox"> <span id="llmProfileClearKeyLabel">Xoá API key đã lưu</span></label>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" class="rounded border px-2 py-1 hover:bg-[var(--bg-hover)] ease-spring disabled:opacity-50" style="border-color: var(--border);" onclick="llmProfilesUI.testDraft()">Kiểm tra kết nối</button>
+              <button type="button" class="rounded border px-2 py-1 hover:bg-[var(--bg-hover)] ease-spring disabled:opacity-50" style="border-color: var(--border);" onclick="llmProfilesUI.fetchModels()">Tải danh sách model từ /models</button>
+            </div>
+          </div>
+        </div>
+
+        <section class="flex flex-col gap-2 rounded-lg border p-2" style="border-color: var(--border-subtle);" aria-labelledby="llmModelsTitle">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 id="llmModelsTitle" class="font-semibold">Model của cấu hình (<span id="llmModelCount">0</span>)</h4>
+            <div class="flex flex-wrap gap-1.5">
+              <input id="llmModelFilter" type="search" placeholder="Lọc model..." class="rounded border p-1" style="background: var(--bg-input); border-color: var(--border); color: var(--text-main);" oninput="llmProfilesUI.renderModels()">
+              <button type="button" class="rounded border px-2 py-1 hover:bg-[var(--bg-hover)] ease-spring disabled:opacity-50" style="border-color: var(--border);" onclick="llmProfilesUI.addModel()">+ Thêm model</button>
+              <button type="button" class="rounded border px-2 py-1 hover:bg-[var(--bg-hover)] ease-spring disabled:opacity-50" style="border-color: var(--border);" onclick="llmProfilesUI.toggleBulk()">Dán danh sách</button>
+              <button type="button" class="rounded border px-2 py-1 hover:bg-[var(--bg-hover)] ease-spring disabled:opacity-50" style="border-color: var(--border);" onclick="llmProfilesUI.loadCatalog()" title="Nạp danh sách model 9Router gốc (public/model-catalog.js)">Nạp model 9Router gốc</button>
+            </div>
+          </div>
+          <div id="llmModelBulk" class="hidden flex flex-col gap-1.5">
+            <textarea id="llmModelBulkText" rows="4" class="w-full rounded border p-1.5 font-mono" style="background: var(--bg-input); border-color: var(--border); color: var(--text-main);" spellcheck="false"
+                      placeholder="Mỗi dòng: id | tên hiển thị | nhóm | context | max output&#10;openai/gpt-4o | GPT-4o | OpenAI | 128000 | 16384&#10;deepseek-chat"></textarea>
+            <div class="flex gap-1.5">
+              <button type="button" class="rounded border px-2 py-1 hover:bg-[var(--bg-hover)] ease-spring disabled:opacity-50" style="border-color: var(--border);" onclick="llmProfilesUI.applyBulk(false)">Thêm vào danh sách</button>
+              <button type="button" class="rounded border px-2 py-1 hover:bg-[var(--bg-hover)] ease-spring disabled:opacity-50" style="border-color: var(--border);" onclick="llmProfilesUI.applyBulk(true)">Thay toàn bộ</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-[11px] border-collapse">
+              <thead>
+                <tr class="text-left" style="color: var(--text-sub);">
+                  <th class="p-1 font-medium text-center" title="Hiện model trong bộ chọn model khi chat (bỏ tích = ẩn, không xoá). Ô này bật/tắt tất cả model đang lọc."><input id="llmModelShowAll" type="checkbox" aria-label="Hiện/ẩn tất cả model đang lọc" onchange="llmProfilesUI.setAllVisible(this.checked)"></th>
+                  <th class="p-1 font-medium" title="Dùng cho phiên mới khi chưa chọn model">Mặc định</th>
+                  <th class="p-1 font-medium" title="Model dùng khi bấm &quot;Tóm tắt &amp; chuyển phiên&quot; (phiên quá dài hoặc model hết quota): AI Hub nhờ model này tóm tắt cuộc trò chuyện rồi mở phiên mới. Tích tối đa 5, thử lần lượt; không tích = dùng model mặc định.">Tóm tắt phiên</th>
+                  <th class="p-1 font-medium">Model ID (gửi lên API)</th>
+                  <th class="p-1 font-medium">Tên hiển thị</th>
+                  <th class="p-1 font-medium" title="chatgpt / claude / gemini / kiro dùng lại tab 9Router; tên khác tạo tab mới">Nhóm</th>
+                  <th class="p-1 font-medium">Biểu tượng</th>
+                  <th class="p-1 font-medium" title="Giới hạn context (token). Để trống = mặc định Hub">Context</th>
+                  <th class="p-1 font-medium" title="Số token output tối đa. Để trống = mặc định nhà cung cấp">Max output</th>
+                  <th class="p-1"></th>
+                </tr>
+              </thead>
+              <tbody id="llmModelRows"></tbody>
+            </table>
+            <datalist id="llmGroupOptions"><option value="chatgpt"><option value="claude"><option value="gemini"><option value="kiro"></datalist>
+          </div>
+          <p id="llmModelEmpty" class="hidden" style="color: var(--text-sub);">Chưa có model. Bấm "Tải danh sách model từ /models", "+ Thêm model" hoặc "Dán danh sách".</p>
+          <p style="color: var(--text-sub);">Cột đầu: model có tích mới xuất hiện trong bộ chọn model khi chat (ô ở tiêu đề bật/tắt tất cả). <b>Tóm tắt phiên</b>: model dùng cho nút "Tóm tắt &amp; chuyển phiên" (tối đa 5, thử lần lượt, bỏ trống = model mặc định).</p>
+          <p style="color: var(--text-sub);">Nhóm quyết định cách chia tab trong bộ chọn model (chatgpt/claude/gemini/kiro giữ tab và mức suy luận như 9Router). Context/Max output dùng cho Goose và OpenCode khi nhà cung cấp không khai báo.</p>
+        </section>
+
+      </div>
+      <div class="flex items-center justify-end gap-1.5 px-4 py-3 border-t" style="border-color: var(--border-subtle);">
+        <span id="llmProfileFormStatus" class="llm-status mr-auto min-w-0 break-all" role="status" aria-live="polite" style="color: var(--text-sub);"></span>
+        <button type="button" class="rounded border px-2 py-1 hover:bg-[var(--bg-hover)] ease-spring disabled:opacity-50" style="border-color: var(--border);" onclick="llmProfilesUI.closeForm()">Huỷ</button>
+        <button type="submit" class="rounded border px-2 py-1 hover:bg-[var(--bg-hover)] ease-spring disabled:opacity-50 bg-blue-600 text-white border-blue-500 px-4">Lưu cấu hình</button>
+      </div>
+    </form>
+  </dialog>
+  <script>
+    // UiSelect: thay giao dien <select data-ui-select> bang dropdown cung phong cach Hub. Select goc van giu
+    // (an) nen code cu doc/ghi .value, onchange va data-k khong doi; gan .value se tu cap nhat nhan nut.
+    window.UiSelect = (function () {
+      let menu = null, owner = null, active = -1;
+      const valueDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+      const chevron = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>';
+      function label(sel) { const o = sel.options[sel.selectedIndex]; return o ? o.textContent : ''; }
+      function sync(sel) {
+        const btn = sel._uiBtn;
+        if (!btn) return;
+        btn.querySelector('span').textContent = label(sel) || '\u00a0';
+        btn.disabled = sel.disabled;
+        btn.title = label(sel);
+      }
+      function close(focusBtn) {
+        if (!menu) return;
+        const sel = owner;
+        menu.remove(); menu = null; owner = null; active = -1;
+        document.removeEventListener('pointerdown', onOutside, true);
+        window.removeEventListener('resize', onViewport);
+        window.removeEventListener('scroll', onViewport, true);
+        if (sel && sel._uiBtn) { sel._uiBtn.setAttribute('aria-expanded', 'false'); if (focusBtn) sel._uiBtn.focus(); }
+      }
+      function onOutside(e) { if (menu && !menu.contains(e.target) && e.target !== owner?._uiBtn && !owner?._uiBtn.contains(e.target)) close(false); }
+      function onViewport(e) { if (menu && !(e && e.type === 'scroll' && menu.contains(e.target))) close(false); }
+      function choose(i) {
+        const sel = owner;
+        if (!sel || !sel.options[i]) return;
+        const changed = sel.selectedIndex !== i;
+        sel.selectedIndex = i;
+        sync(sel);
+        close(true);
+        if (changed) sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      function setActive(i) {
+        const items = menu ? [...menu.querySelectorAll('[role="option"]')] : [];
+        if (!items.length) return;
+        active = (i + items.length) % items.length;
+        items.forEach((el, k) => el.classList.toggle('is-active', k === active));
+        items[active].scrollIntoView({ block: 'nearest' });
+      }
+      function place(btn) {
+        const r = btn.getBoundingClientRect();
+        menu.style.minWidth = Math.max(r.width, 128) + 'px';
+        const h = Math.min(menu.scrollHeight, 280);
+        const below = window.innerHeight - r.bottom - 8;
+        menu.style.top = (below >= h || below >= r.top ? r.bottom + 4 : Math.max(8, r.top - h - 4)) + 'px';
+        menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - menu.offsetWidth - 8)) + 'px';
+      }
+      function open(sel) {
+        if (owner === sel) { close(true); return; }
+        close(false);
+        owner = sel;
+        menu = document.createElement('div');
+        menu.className = 'ui-select-menu';
+        menu.setAttribute('role', 'listbox');
+        [...sel.options].forEach((o, i) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.setAttribute('role', 'option');
+          b.setAttribute('aria-selected', String(i === sel.selectedIndex));
+          b.disabled = o.disabled;
+          b.innerHTML = '<span class="ui-select-check">' + (i === sel.selectedIndex ? '✓' : '') + '</span><span></span>';
+          b.lastChild.textContent = o.textContent;
+          b.addEventListener('click', () => choose(i));
+          b.addEventListener('mousemove', () => setActive(i));
+          menu.appendChild(b);
+        });
+        menu.addEventListener('keydown', onKey);
+        // Inside a modal <dialog> the menu must live in the dialog (top layer), otherwise it is inert.
+        (sel.closest('dialog[open]') || document.body).appendChild(menu);
+        sel._uiBtn.setAttribute('aria-expanded', 'true');
+        place(sel._uiBtn);
+        setActive(Math.max(0, sel.selectedIndex));
+        menu.querySelectorAll('[role="option"]')[active]?.focus({ preventScroll: true });
+        document.addEventListener('pointerdown', onOutside, true);
+        window.addEventListener('resize', onViewport);
+        window.addEventListener('scroll', onViewport, true);
+      }
+      function onKey(e) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); setActive(active + 1); menu.querySelectorAll('[role="option"]')[active]?.focus(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(active - 1); menu.querySelectorAll('[role="option"]')[active]?.focus(); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
+        else if (e.key === 'Tab') close(false);
+      }
+      function enhance(sel) {
+        if (!sel || sel._uiBtn) { if (sel) sync(sel); return; }
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ui-select-btn ' + sel.className.replace(/\bhidden\b/g, '');
+        btn.style.cssText = sel.style.cssText;
+        btn.setAttribute('aria-haspopup', 'listbox');
+        btn.setAttribute('aria-expanded', 'false');
+        if (sel.getAttribute('aria-label')) btn.setAttribute('aria-label', sel.getAttribute('aria-label'));
+        if (sel.id) { const lbl = document.querySelector('label[for="' + sel.id + '"]'); if (lbl) { lbl.htmlFor = ''; lbl.addEventListener('click', () => btn.focus()); } }
+        btn.innerHTML = '<span></span>' + chevron;
+        btn.addEventListener('click', () => open(sel));
+        btn.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(sel); } });
+        sel._uiBtn = btn;
+        sel.classList.add('ui-select-native');
+        sel.after(btn);
+        // Programmatic sel.value = x, option list rebuilds and change events keep the button label in sync.
+        Object.defineProperty(sel, 'value', { configurable: true, get() { return valueDesc.get.call(this); }, set(v) { valueDesc.set.call(this, v); sync(this); } });
+        new MutationObserver(() => sync(sel)).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+        sel.addEventListener('change', () => sync(sel));
+        sync(sel);
+      }
+      function enhanceAll(root) { (root || document).querySelectorAll('select[data-ui-select]').forEach(enhance); }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => enhanceAll()); else enhanceAll();
+      return { enhance, enhanceAll, sync, close };
+    })();
+  </script>
+  <script>
+    // LLM PROVIDER PROFILES: nhieu cau hinh endpoint OpenAI-compatible, moi cau hinh co bo model rieng.
+    window.llmProfilesUI = (function () {
+      const CATALOG_PROVIDERS = new Map(ModelCatalog.providers.map(p => [p.id, p]));
+      const ICON_LABELS = { openai: 'OpenAI', claude: 'Claude', gemini: 'Gemini', argon: 'Gemini Argon', kiro: 'Kiro' };
+      const GROUP_COLORS = ['rgba(59, 130, 246, 0.12)', 'rgba(16, 185, 129, 0.12)', 'rgba(217, 119, 6, 0.12)', 'rgba(139, 92, 246, 0.12)', 'rgba(236, 72, 153, 0.12)', 'rgba(20, 184, 166, 0.12)'];
+      let state = { activeId: '', profiles: [], presets: [] };
+      let rows = [];
+      let defaultModel = '';
+      let summaryModels = new Set();
+      let loading = null;
+      const $ = id => document.getElementById(id);
+      const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+      // Toasts for this panel. The global showToast() only shows errors/warnings, so success/info toasts
+      // are built here with the same .toast-item styling. While the modal <dialog> is open the toast
+      // host is moved inside it: elements outside a modal dialog are inert and drawn under its backdrop.
+      function toastHost() {
+        const host = $('toastContainer');
+        if (!host) return null;
+        const dlg = $('llmProfileDialog');
+        const parent = dlg && dlg.open ? dlg : document.body;
+        if (host.parentElement !== parent) parent.appendChild(host);
+        return host;
+      }
+      function restoreToastHost() {
+        const host = $('toastContainer');
+        if (host && host.parentElement !== document.body) document.body.appendChild(host);
+      }
+      // buttons: [{ label, value, primary, danger }]. Returns a Promise resolving to the chosen value,
+      // or null when closed/expired. Without buttons the toast auto-hides.
+      function toast(message, type = 'info', buttons = null, ttl) {
+        const host = toastHost();
+        if (!host) return Promise.resolve(null);
+        while (host.children.length >= 4) host.firstElementChild.remove();
+        const el = document.createElement('div');
+        el.className = 'toast-item toast-enter llm-toast toast-' + (type === 'ok' ? 'success' : type);
+        el.setAttribute('role', type === 'error' || buttons ? 'alertdialog' : 'status');
+        const body = document.createElement('div');
+        body.className = 'llm-toast-body';
+        const text = document.createElement('span');
+        text.className = 'llm-toast-text';
+        text.textContent = String(message || '');
+        body.appendChild(text);
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'toast-close-btn';
+        close.textContent = 'x';
+        close.setAttribute('aria-label', 'Đóng thông báo');
+        let timer, watch, settle;
+        const result = new Promise(r => { settle = r; });
+        const done = value => {
+          clearTimeout(timer); clearInterval(watch);
+          if (el.isConnected) { el.classList.add('toast-leave'); setTimeout(() => el.remove(), 200); }
+          settle(value);
+        };
+        close.addEventListener('click', () => done(null));
+        if (buttons && buttons.length) {
+          const row = document.createElement('div');
+          row.className = 'llm-toast-actions';
+          for (const b of buttons) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'llm-toast-btn' + (b.primary ? ' is-primary' : '') + (b.danger ? ' is-danger' : '');
+            btn.textContent = b.label;
+            btn.addEventListener('click', () => done(b.value));
+            row.appendChild(btn);
+          }
+          body.appendChild(row);
+          // Another toast may push this one out of the stack: treat that as "closed".
+          watch = setInterval(() => { if (!el.isConnected) done(null); }, 400);
+        }
+        el.append(body, close);
+        host.appendChild(el);
+        const life = ttl != null ? ttl : buttons ? 30000 : type === 'error' ? 9000 : 4000;
+        if (life > 0) timer = setTimeout(() => done(null), life);
+        if (buttons && buttons.length) el.querySelector('.llm-toast-btn.is-primary, .llm-toast-btn')?.focus();
+        return result;
+      }
+      function ask(message, buttons) { return toast(message, 'warning', buttons); }
+      // Footer line inside the form: only for in-progress text and neutral hints. Results (true/'error'/'ok')
+      // are shown as toasts so every button gives visible feedback.
+      function setStatus(text, kind) {
+        const el = $('llmProfileFormStatus');
+        const result = kind === true || kind === 'error' || kind === 'ok';
+        if (el) {
+          el.textContent = result ? '' : (text || '');
+          el.classList.toggle('is-busy', kind === 'busy');
+          el.style.color = 'var(--text-sub)';
+        }
+        if (result && text) toast(text, kind === 'ok' ? 'ok' : 'error');
+      }
+      function sideStatus(text, kind) {
+        if (kind === 'busy' || !text) return;
+        toast(text, kind === 'error' ? 'error' : 'ok');
+      }
+      // Disable the clicked button and show a busy label while an async action runs.
+      async function withBusy(label, fn) {
+        const btn = document.activeElement && document.activeElement.tagName === 'BUTTON' ? document.activeElement : null;
+        const old = btn ? btn.textContent : '';
+        if (btn) { if (btn.disabled) return; btn.disabled = true; btn.classList.add('is-busy'); if (label) btn.textContent = label; }
+        try { return await fn(); }
+        finally { if (btn) { btn.disabled = false; btn.classList.remove('is-busy'); if (label) btn.textContent = old; } }
+      }
+      async function api(body) {
+        const res = await fetch('/api/llm-profiles', body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        return data;
+      }
+      function applyModels(serverModels, serverDefault) {
+        const active = state.profiles.find(p => p.id === state.activeId);
+        window.activeLlmProfileName = active ? active.name : '';
+        if (!serverModels.length) return;
+        const groups = [];
+        for (const m of serverModels) if (!groups.some(g => g.id === m.group)) groups.push({ id: m.group, label: m.groupLabel || m.group });
+        const customIndex = id => groups.filter(g => !CATALOG_PROVIDERS.has(g.id)).findIndex(g => g.id === id);
+        const groupBg = id => GROUP_COLORS[Math.max(0, customIndex(id)) % GROUP_COLORS.length];
+        MODELS.splice(0, MODELS.length, ...serverModels.map(m => ({
+          ...m, iconType: m.iconType || 'openai',
+          iconBg: CATALOG_PROVIDERS.has(m.group) ? ModelCatalog.iconBg(m.iconType) : groupBg(m.group)
+        })));
+        MODEL_PROVIDERS.splice(0, MODEL_PROVIDERS.length, ...groups.map(g => {
+          const list = serverModels.filter(m => m.group === g.id);
+          const builtin = CATALOG_PROVIDERS.get(g.id);
+          if (builtin) return { ...builtin };
+          return { id: g.id, name: g.label, provider: active ? active.name : '', iconType: list[0]?.iconType || 'openai', iconBg: groupBg(g.id),
+            subtitle: list.slice(0, 3).map(m => m.name).join(' / ') + (list.length > 3 ? ' …' : ''),
+            badgeColor: 'text-blue-400 bg-blue-500/10 border-blue-500/20' };
+        }));
+        const valid = MODELS.flatMap(m => ModelLevels.variants(m)).some(m => m.id === currentSelectedModel);
+        if (!valid && MODELS[0]) {
+          currentSelectedModel = MODELS.some(m => m.id === serverDefault) ? serverDefault : MODELS[0].id;
+          try { localStorage.setItem('ai_hub_model', currentSelectedModel); } catch (_) {}
+        }
+        if (typeof renderModelSelector === 'function') renderModelSelector();
+      }
+      function selectedId() { return $('llmProfileSelect')?.value || state.activeId; }
+      function render() {
+        const sel = $('llmProfileSelect');
+        if (!sel) return;
+        const keep = sel.value && state.profiles.some(p => p.id === sel.value) ? sel.value : state.activeId;
+        sel.innerHTML = '';
+        for (const p of state.profiles) {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = (p.id === state.activeId ? '● ' : '') + p.name + (p.models.some(m => !m.hidden) ? '' : ' (chưa có model)');
+          sel.appendChild(opt);
+        }
+        sel.value = keep;
+        onSelect(sel.value);
+      }
+      function onSelect(id) {
+        const p = state.profiles.find(x => x.id === id);
+        const info = $('llmProfileInfo');
+        if (info) {
+          const shown = p ? p.models.filter(m => !m.hidden).length : 0;
+          const models = p ? (p.models.length ? shown + '/' + p.models.length + ' model hiện, mặc định ' + (p.defaultModel || p.models[0].id) : 'chưa có model: bấm Sửa → Tải danh sách model') : '';
+          const key = p ? (p.hasKey ? 'key ' + p.keyPreview : 'không có key') : '';
+          info.textContent = p ? ((id === state.activeId ? '● Đang dùng · ' : '') + p.baseUrl + ' · ' + key + ' · ' + models) : '';
+        }
+        if ($('llmProfileEditBtn')) $('llmProfileEditBtn').disabled = !p;
+        if ($('llmProfileDeleteBtn')) $('llmProfileDeleteBtn').disabled = !p || state.profiles.length <= 1;
+        if ($('llmProfileResetBtn')) $('llmProfileResetBtn').classList.toggle('hidden', !(p && p.preset));
+        if ($('llmProfileUseBtn')) $('llmProfileUseBtn').disabled = !p || id === state.activeId || !p.models.some(m => !m.hidden);
+        if ($('llmProfileUseBtn')) $('llmProfileUseBtn').title = !p ? '' : id === state.activeId ? 'Đang dùng cấu hình này' : !p.models.some(m => !m.hidden) ? 'Cấu hình chưa có model hiện' : 'Chuyển sang cấu hình này';
+      }
+      function update(data) {
+        state = { activeId: data.activeId, profiles: data.profiles || [], presets: data.presets || [] };
+        render();
+        applyModels(Array.isArray(data.models) ? data.models : [], data.defaultModel);
+      }
+      function reload() {
+        if (loading) return loading;
+        loading = api().then(update).catch(() => {}).finally(() => { loading = null; });
+        return loading;
+      }
+
+      // ---- model table
+      function readRowsFromDom() {
+        document.querySelectorAll('#llmModelRows tr[data-i]').forEach(tr => {
+          const r = rows[Number(tr.dataset.i)];
+          if (!r) return;
+          tr.querySelectorAll('[data-k]').forEach(el => { r[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; });
+        });
+      }
+      function renderModels() {
+        readRowsFromDom();
+        const q = ($('llmModelFilter')?.value || '').trim().toLowerCase();
+        const body = $('llmModelRows');
+        const cell = (i, k, v, extra = '') => '<td class="p-1"><input data-k="' + k + '" value="' + esc(v) + '" class="w-full min-w-[70px] rounded border p-1" style="background: var(--bg-input); border-color: var(--border); color: var(--text-main);" ' + extra + '></td>';
+        body.innerHTML = rows.map((r, i) => {
+          if (q && !(r.id + ' ' + r.name + ' ' + r.group).toLowerCase().includes(q)) return '';
+          return '<tr data-i="' + i + '" class="border-t" style="border-color: var(--border-subtle);">'
+            + '<td class="p-1 text-center"><input type="checkbox" data-k="visible" aria-label="Hiện trong bộ chọn model" ' + (r.visible !== false ? 'checked' : '') + ' onchange="llmProfilesUI.syncShowAll()"></td>'
+            + '<td class="p-1 text-center"><input type="radio" name="llmDefaultModel" aria-label="Model mặc định" ' + (r.id && r.id === defaultModel ? 'checked' : '') + ' onchange="llmProfilesUI.setDefault(' + i + ')"></td>'
+            + '<td class="p-1 text-center"><input type="checkbox" aria-label="Dùng để tóm tắt phiên" ' + (r.id && summaryModels.has(r.id) ? 'checked' : '') + ' onchange="llmProfilesUI.toggleSummary(' + i + ', this.checked)"></td>'
+            + cell(i, 'id', r.id, 'required placeholder="vd: openai/gpt-4o" spellcheck="false" class="font-mono"')
+            + cell(i, 'name', r.name, 'placeholder="(như ID)"')
+            + cell(i, 'group', r.group, 'list="llmGroupOptions" placeholder="(tên cấu hình)"')
+            + '<td class="p-1"><select data-k="iconType" data-ui-select aria-label="Biểu tượng" class="rounded border p-1" style="background: var(--bg-input); border-color: var(--border); color: var(--text-main);">'
+            + Object.keys(ICON_LABELS).map(k => '<option value="' + k + '"' + ((r.iconType || 'openai') === k ? ' selected' : '') + '>' + ICON_LABELS[k] + '</option>').join('') + '</select></td>'
+            + cell(i, 'contextLimit', r.contextLimit || '', 'type="number" min="1000" step="1000" placeholder="auto"')
+            + cell(i, 'maxOutput', r.maxOutput || '', 'type="number" min="1" placeholder="auto"')
+            + '<td class="p-1"><button type="button" class="rounded px-2 py-1 text-red-400 hover:bg-[var(--bg-hover)]" aria-label="Xoá model" onclick="llmProfilesUI.removeModel(' + i + ')">✕</button></td>'
+            + '</tr>';
+        }).join('');
+        syncShowAll();
+        $('llmModelEmpty').classList.toggle('hidden', rows.length > 0);
+        if (window.UiSelect) UiSelect.enhanceAll(body);
+      }
+      function addModel(model) {
+        readRowsFromDom();
+        rows.push({ id: '', name: '', group: '', iconType: 'openai', contextLimit: '', maxOutput: '', visible: true, ...(model || {}) });
+        if ($('llmModelFilter')) $('llmModelFilter').value = '';
+        renderModels();
+        const inputs = document.querySelectorAll('#llmModelRows input[data-k="id"]');
+        if (!model && inputs.length) inputs[inputs.length - 1].focus();
+      }
+      function toRow(m) {
+        return { id: m.id || '', name: m.name && m.name !== m.id ? m.name : '', group: m.group || '', iconType: m.iconType || 'openai',
+          provider: m.provider || '', tag: m.tag || '', contextLimit: m.contextLimit || '', maxOutput: m.maxOutput || '', visible: m.visible === false ? false : !m.hidden };
+      }
+      function mergeModels(list, replace) {
+        readRowsFromDom();
+        const byId = new Map(rows.filter(r => r.id).map(r => [r.id, r]));
+        if (replace) byId.clear();
+        for (const m of list) {
+          if (!m.id) continue;
+          const prev = byId.get(m.id);
+          // Keep user edits; only fill blanks from fetched metadata.
+          byId.set(m.id, prev ? { ...m, ...Object.fromEntries(Object.entries(prev).filter(([, v]) => v !== '' && v != null)) } : { ...m });
+        }
+        rows = [...byId.values()].map(toRow);
+        if (!rows.some(r => r.id === defaultModel)) defaultModel = rows[0]?.id || '';
+        summaryModels = new Set([...summaryModels].filter(id => rows.some(r => r.id === id)));
+        renderModels();
+      }
+      async function applyBulk(replace) {
+        const list = $('llmModelBulkText').value.split(/\r?\n/).map(line => {
+          const [id, name, group, ctx, out] = line.split('|').map(x => (x || '').trim());
+          return id && !/\s/.test(id) ? { id, name: name || '', group: group || '', contextLimit: ctx || '', maxOutput: out || '' } : null;
+        }).filter(Boolean);
+        if (!list.length) { setStatus('Không có dòng hợp lệ (ID không được chứa khoảng trắng).', true); return; }
+        if (replace && rows.length && await ask('Thay toàn bộ ' + rows.length + ' model hiện có?', [{ label: 'Thay toàn bộ', value: true, danger: true }, { label: 'Huỷ', value: false }]) !== true) return;
+        mergeModels(list, replace);
+        $('llmModelBulkText').value = '';
+        $('llmModelBulk').classList.add('hidden');
+        setStatus('Đã thêm ' + list.length + ' model.', 'ok');
+      }
+
+      function openForm(id, copyFrom) {
+        const p = state.profiles.find(x => x.id === (copyFrom || id));
+        const editing = p && !copyFrom ? p : null;
+        $('llmProfileId').value = editing ? editing.id : '';
+        $('llmProfilePresetId').value = '';
+        const isNew = !p;
+        $('llmProfilePresetRow').classList.toggle('hidden', !isNew || !state.presets.length);
+        if (isNew) {
+          $('llmProfilePreset').innerHTML = '<option value="">(Trống, tự nhập)</option>' + state.presets.map(x => '<option value="' + esc(x.id) + '">' + esc(x.name) + ' · ' + esc(x.baseUrl) + '</option>').join('');
+        }
+        $('llmProfileDialogTitle').textContent = copyFrom ? 'Nhân bản cấu hình' : (editing ? 'Sửa cấu hình' : 'Thêm cấu hình nhà cung cấp AI');
+        $('llmProfileName').value = p ? (copyFrom ? p.name + ' (bản sao)' : p.name) : '';
+        $('llmProfileBaseUrl').value = p ? p.baseUrl : '';
+        $('llmProfileBaseUrl').placeholder = 'https://openrouter.ai/api/v1';
+        $('llmProfileApiKey').value = '';
+        const keepKey = !!(editing && editing.hasKey);
+        $('llmProfileApiKey').placeholder = keepKey ? 'Giữ key đã lưu (' + editing.keyPreview + ')' : 'sk-...';
+        $('llmProfileClearKey').checked = false;
+        $('llmProfileClearKeyLabel').textContent = 'Xoá API key đã lưu';
+        $('llmProfileClearKey').parentElement.classList.toggle('hidden', !keepKey);
+        rows = p ? p.models.map(toRow) : [];
+        defaultModel = p ? (p.defaultModel || '') : '';
+        summaryModels = new Set(p ? p.summaryModels : []);
+        $('llmModelFilter').value = '';
+        $('llmModelBulk').classList.add('hidden');
+        document.querySelectorAll('#llmModelRows tr').forEach(tr => tr.remove());
+        renderModels();
+        setStatus(copyFrom && p && p.hasKey ? 'Bản sao không mang theo API key, hãy nhập lại.' : (editing && !editing.models.length ? 'Nhập API key rồi bấm "Tải danh sách model từ /models", chọn model mặc định và Lưu.' : ''));
+        const dlg = $('llmProfileDialog');
+        if (!dlg.open) dlg.showModal();
+        $('llmProfileName').focus();
+      }
+      function closeForm() { const dlg = $('llmProfileDialog'); if (dlg && dlg.open) dlg.close(); setStatus(''); restoreToastHost(); }
+      $('llmProfileDialog')?.addEventListener('close', () => setTimeout(restoreToastHost, 0));
+      function draft() {
+        readRowsFromDom();
+        const models = rows.map(r => ({ id: String(r.id || '').trim(), name: String(r.name || '').trim(), group: String(r.group || '').trim(), iconType: r.iconType || 'openai',
+          provider: r.provider || '', tag: r.tag || '', contextLimit: Number(r.contextLimit) || 0, maxOutput: Number(r.maxOutput) || 0, hidden: r.visible === false })).filter(r => r.id);
+        return {
+          id: $('llmProfileId').value || undefined,
+          presetId: $('llmProfilePresetId').value || undefined,
+          name: $('llmProfileName').value,
+          baseUrl: $('llmProfileBaseUrl').value,
+          apiKey: $('llmProfileApiKey').value,
+          clearKey: $('llmProfileClearKey').checked,
+          models,
+          defaultModel: models.some(m => m.id === defaultModel && !m.hidden) ? defaultModel : (models.find(m => !m.hidden)?.id || ''),
+          summaryModels: [...summaryModels].filter(id => models.some(m => m.id === id))
+        };
+      }
+      async function save() {
+        const d = draft();
+        const bad = d.models.find(m => /\s/.test(m.id));
+        if (bad) { setStatus('Model ID không được chứa khoảng trắng: ' + bad.id, true); return; }
+        if (new Set(d.models.map(m => m.id)).size !== d.models.length) { setStatus('Có model ID bị trùng.', true); return; }
+        if (d.summaryModels.length > 5) { setStatus('Chọn tối đa 5 model tóm tắt.', true); return; }
+        if (d.models.length && !d.models.some(m => !m.hidden)) { setStatus('Phải để hiện ít nhất 1 model.', true); return; }
+        if (d.models.some(m => m.id === defaultModel && m.hidden)) { setStatus('Model mặc định đang bị ẩn; hãy tích Hiện hoặc chọn model mặc định khác.', true); return; }
+        if (!d.baseUrl.trim()) { setStatus('Base URL không được để trống.', true); return; }
+        if (!d.name.trim()) { setStatus('Tên cấu hình không được để trống.', true); return; }
+        try {
+          setStatus('Đang lưu...', 'busy');
+          const data = await withBusy('', () => api({ action: 'save', profile: d }));
+          update(data);
+          if (data.saved) { $('llmProfileSelect').value = data.saved.id; onSelect(data.saved.id); }
+          closeForm();
+          sideStatus('✓ ' + 'Đã lưu cấu hình' + ' "' + d.name.trim() + '"', 'ok');
+        } catch (e) { setStatus(e.message, true); }
+      }
+      async function runTest(fill) {
+        try {
+          setStatus('Đang kết nối...', 'busy');
+          const d = draft();
+          const data = await withBusy('…', () => api({ action: 'test', profile: { id: d.id, presetId: d.presetId, baseUrl: d.baseUrl.trim(), apiKey: d.apiKey } }));
+          if (fill && data.models.length) {
+            let replace = false;
+            if (rows.length > 0) {
+              setStatus('');
+              const choice = await ask('Tìm thấy ' + data.models.length + ' model. Cập nhật danh sách thế nào?', [{ label: 'Chỉ thêm model mới', value: 'merge', primary: true }, { label: 'Thay toàn bộ', value: 'replace', danger: true }, { label: 'Huỷ', value: null }]);
+              if (!choice) return;
+              replace = choice === 'replace';
+            }
+            mergeModels(data.models, replace);
+            setStatus('Kết nối OK (' + data.latencyMs + ' ms), ' + data.models.length + ' model. Hãy xoá bớt model không dùng, đặt tên/nhóm rồi Lưu.', 'ok');
+          } else {
+            setStatus('Kết nối OK (' + data.latencyMs + ' ms), endpoint trả về ' + data.models.length + ' model.', 'ok');
+          }
+        } catch (e) { setStatus('Lỗi: ' + e.message, true); }
+      }
+      async function activateSelected() {
+        const id = selectedId();
+        try {
+          sideStatus('…', 'busy');
+          update(await withBusy('…', () => api({ action: 'activate', id })));
+          sideStatus('✓ ' + 'Đang dùng: ' + window.activeLlmProfileName, 'ok');
+        } catch (e) { sideStatus(e.message, 'error'); }
+      }
+      async function deleteSelected() {
+        const p = state.profiles.find(x => x.id === selectedId());
+        if (!p) return;
+        if (await ask('Xoá cấu hình "' + p.name + '"?' + (p.preset ? ' Có thể tạo lại từ bản mẫu bằng "+ Thêm".' : ''), [{ label: 'Xoá', value: true, danger: true }, { label: 'Huỷ', value: false }]) !== true) return;
+        try { update(await withBusy('…', () => api({ action: 'delete', id: p.id }))); closeForm(); sideStatus('✓ Đã xoá "' + p.name + '"', 'ok'); }
+        catch (e) { sideStatus(e.message, 'error'); }
+      }
+      async function resetSelected() {
+        const p = state.profiles.find(x => x.id === selectedId());
+        if (!p || !p.preset) return;
+        if (await ask('Khôi phục "' + p.name + '" về bản mẫu? URL, API key và danh sách model lấy lại từ llm-presets.json; mọi chỉnh sửa trên cấu hình này sẽ mất.', [{ label: 'Khôi phục', value: true, danger: true }, { label: 'Huỷ', value: false }]) !== true) return;
+        try { update(await withBusy('…', () => api({ action: 'reset', id: p.id }))); closeForm(); sideStatus('✓ ' + 'Đã khôi phục "' + p.name + '"', 'ok'); }
+        catch (e) { sideStatus(e.message, 'error'); }
+      }
+      function applyPreset(id) {
+        const x = state.presets.find(p => p.id === id);
+        $('llmProfilePresetId').value = x ? x.id : '';
+        if (!x) return;
+        const taken = new Set(state.profiles.map(p => p.name));
+        let name = x.name;
+        for (let n = 2; taken.has(name); n++) name = x.name + ' ' + n;
+        $('llmProfileName').value = name;
+        $('llmProfileBaseUrl').value = x.baseUrl;
+        $('llmProfileApiKey').value = '';
+        $('llmProfileApiKey').placeholder = x.hasKey ? 'Để trống = dùng key của bản mẫu' : 'sk-...';
+        rows = x.models.map(toRow);
+        defaultModel = x.defaultModel || rows[0]?.id || '';
+        summaryModels = new Set(x.summaryModels || []);
+        $('llmModelFilter').value = '';
+        document.querySelectorAll('#llmModelRows tr').forEach(tr => tr.remove());
+        renderModels();
+        setStatus(rows.length ? '' : 'Nhập API key rồi bấm "Tải danh sách model từ /models".');
+      }
+      function visibleFilteredRows() {
+        const q = ($('llmModelFilter')?.value || '').trim().toLowerCase();
+        return rows.filter(r => !q || (r.id + ' ' + r.name + ' ' + r.group).toLowerCase().includes(q));
+      }
+      function syncShowAll() {
+        readRowsFromDom();
+        const box = $('llmModelShowAll');
+        if (!box) return;
+        const list = visibleFilteredRows();
+        const on = list.filter(r => r.visible !== false).length;
+        box.checked = list.length > 0 && on === list.length;
+        box.indeterminate = on > 0 && on < list.length;
+        const count = $('llmModelCount');
+        if (count) count.textContent = rows.filter(r => r.visible !== false).length + '/' + rows.length;
+      }
+      function setAllVisible(on) {
+        document.querySelectorAll('#llmModelRows tr[data-i] input[data-k="visible"]').forEach(el => { el.checked = on; });
+        syncShowAll();
+      }
+      async function loadCatalog() {
+        let replace = false;
+        if (rows.length > 0) {
+          const choice = await ask('Nạp ' + ModelCatalog.models.length + ' model 9Router gốc. Cập nhật danh sách thế nào?', [{ label: 'Chỉ thêm model còn thiếu', value: 'merge', primary: true }, { label: 'Thay toàn bộ', value: 'replace', danger: true }, { label: 'Huỷ', value: null }]);
+          if (!choice) return;
+          replace = choice === 'replace';
+        }
+        mergeModels(ModelCatalog.models, replace);
+        setStatus('Đã nạp danh sách model 9Router gốc. Nhớ bấm Lưu.', 'ok');
+      }
+      reload();
+      return {
+        resetSelected, loadCatalog, applyPreset, setAllVisible, syncShowAll,
+        reload, onSelect, selectedId, openForm, closeForm, save, activateSelected, deleteSelected, renderModels,
+        duplicateSelected: () => openForm(null, selectedId()),
+        fetchModels: () => runTest(true),
+        testDraft: () => runTest(false),
+        addModel: () => addModel(),
+        removeModel(i) { readRowsFromDom(); const r = rows.splice(i, 1)[0]; if (r) summaryModels.delete(r.id); if (r && r.id === defaultModel) defaultModel = rows[0]?.id || ''; renderModels(); },
+        setDefault(i) { readRowsFromDom(); defaultModel = rows[i]?.id || ''; },
+        toggleSummary(i, on) { readRowsFromDom(); const id = rows[i]?.id; if (!id) return; if (on) summaryModels.add(id); else summaryModels.delete(id); },
+        toggleBulk() { $('llmModelBulk').classList.toggle('hidden'); },
+        applyBulk
+      };
     })();
   </script>
 </body>

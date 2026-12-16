@@ -872,16 +872,18 @@ assert.ok(html.includes('± Thay đổi trong phiên'), 'Diff modal tab must cla
 
 // --- Gemini 3.8 Flash adaptive model switch & legacy -high migration ---
 const serverSrc = fs.readFileSync(require('node:path').join(__dirname, 'server.js'), 'utf8');
-assert.ok(html.includes('id: "ag/gemini-3.8-flash", name: "Gemini 3.8 Flash"'), 'Frontend MODELS must use adaptive ag/gemini-3.8-flash');
-assert.ok(serverSrc.includes('id: "ag/gemini-3.8-flash", name: "Gemini 3.8 Flash"'), 'Backend AVAILABLE_MODELS must use adaptive ag/gemini-3.8-flash');
+const sharedCatalog = require('./public/model-catalog.js');
+assert.ok(sharedCatalog.models.some(m => m.id === 'ag/gemini-3.8-flash' && m.name === 'Gemini 3.8 Flash'), 'Shared 9Router catalog must use adaptive ag/gemini-3.8-flash');
+assert.ok(html.includes('const MODELS = ModelCatalog.models') && serverSrc.includes('profileModels(activeLlmProfile())'), 'Frontend and backend share public/model-catalog.js');
 assert.ok(serverSrc.includes('normalizeModelId(data.model)'), 'Backend /api/chat must normalize legacy ag/gemini-3.8-flash-high');
 
-const modelsMatch = html.match(/const MODELS = \[[\s\S]*?\];/);
+const modelsMatch = html.match(/const MODELS = ModelCatalog[^\n]*/);
 const modelHelpersMatch = html.match(/const sessionModelsMap = new Map\(\);[\s\S]*?function applySessionModelSelection\(modelId\) \{[\s\S]*?\n    \}/);
 assert.ok(modelsMatch && modelHelpersMatch, 'Model helpers must exist in index.html');
 const mockStorage = new Map([['ai_hub_session_model:20261102_4', 'ag/gemini-3.8-flash-high']]);
 const modelCtx = {
   ModelLevels: require('./public/model-levels.js'),
+  ModelCatalog: sharedCatalog,
   currentSelectedModel: 'cx/gpt-6.1-sol',
   allSessionsCache: [{ id: '20261102_4', name: 'cai-trang-chu', model: 'ag/gemini-3.8-flash-high' }],
   localStorage: {

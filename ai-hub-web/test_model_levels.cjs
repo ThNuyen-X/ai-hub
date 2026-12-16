@@ -5,8 +5,9 @@ const vm = require('node:vm');
 const ModelLevels = require('./public/model-levels.js');
 const html = fs.readFileSync(__dirname + '/public/index.html', 'utf8');
 const source = fs.readFileSync(__dirname + '/server.js', 'utf8');
-const context = vm.createContext({ ModelLevels });
-vm.runInContext(html.match(/const MODELS = \[[\s\S]*?\];/)[0] + '\nthis.models = MODELS;', context);
+const ModelCatalog = require('./public/model-catalog.js');
+const context = vm.createContext({ ModelLevels, ModelCatalog });
+vm.runInContext(html.match(/const MODELS = ModelCatalog[^\n]*/)[0] + '\nthis.models = MODELS;', context);
 const models = context.models;
 assert.ok(!models.some(m => /3\.1-pro/.test(m.id)));
 assert.ok(models.some(m => m.id === 'ag/gemini-4-carbon-high'));
@@ -32,14 +33,16 @@ for (const model of models.flatMap(ModelLevels.variants)) {
  assert.equal(context.resolve(model.id).id, model.id);
  assert.equal(context.resolve(model.id).name, model.name);
 }
-assert.ok(source.includes('].flatMap(modelLevelVariants);'));
+assert.ok(source.includes('const AVAILABLE_MODELS = profileModels(activeLlmProfile()).flatMap(modelLevelVariants);'));
 assert.ok(!source.includes('if (modelId === "ag/gemini-3.8-flash-high")'));
 assert.ok(html.indexOf('src="/model-levels.js"') < html.indexOf('const MODELS ='));
+assert.ok(html.indexOf('src="/model-catalog.js"') < html.indexOf('const MODELS ='));
 assert.ok(html.includes('aria-label="Reasoning level"'));
 console.log('PASS: supported per-model levels, exact variant metadata, Flash High preserved, shared server catalog');
 
-const backendContext = vm.createContext({ modelLevelVariants: ModelLevels.variants });
-vm.runInContext(source.match(/const AVAILABLE_MODELS = \[[\s\S]*?\]\.flatMap\(modelLevelVariants\);/)[0] + '\nthis.models = AVAILABLE_MODELS;', backendContext);
+// Server catalog = active profile models; with no saved profile it is the shared 9Router catalog.
+const { profileModels } = require('./llm-profiles.cjs');
+const backendContext = { models: profileModels({ models: require('./llm-profiles.cjs').CATALOG_MODELS }).flatMap(ModelLevels.variants) };
 assert.deepEqual(Array.from(backendContext.models, m => m.id), Array.from(models.flatMap(ModelLevels.variants), m => m.id));
 assert.deepEqual(Array.from(backendContext.models, m => m.group), Array.from(models.flatMap(ModelLevels.variants), m => m.group));
 assert.equal(new Set(backendContext.models.map(m => m.id)).size, 107);

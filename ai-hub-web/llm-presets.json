@@ -1,0 +1,15 @@
+{
+  "_comment": "Cau hinh mau, chi dung de tao llm-profiles.json o lan chay dau (sau do sua/them/xoa trong Cai dat sidebar). ${VAR:-mac_dinh} lay tu bien moi truong. models = \"model-catalog\" nghia la lay public/model-catalog.js. Khong ghi API key that vao file nay.",
+  "active": "9router",
+  "profiles": [
+    {
+      "id": "9router",
+      "name": "9Router",
+      "baseUrl": "http://${NINE_ROUTER_IP:-127.0.0.1}:${NINE_ROUTER_PORT:-20128}/v1",
+      "apiKey": "${NINE_ROUTER_KEY}",
+      "models": "model-catalog",
+      "defaultModel": "cx/gpt-6.1-sol",
+      "summaryModels": ["kr/claude-sonnet-5", "cc/claude-sonnet-5", "ag/claude-sonnet-5-5-high", "ag/gemini-4-hydrogen-high"]
+    }
+  ]
+}

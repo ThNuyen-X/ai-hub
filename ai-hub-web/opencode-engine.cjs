@@ -78,11 +78,16 @@ function findFreePort(preferredPort = 4096) {
   });
 }
 
-function buildOpencodeConfig({ baseURL, apiKey, models = [], enableLsp = false, mcp = null } = {}) {
+function buildOpencodeConfig({ baseURL, apiKey, models = [], enableLsp = false, mcp = null, providerName = "AI Hub 9Router" } = {}) {
   const modelMap = {};
   for (const m of models) {
-    const id = String(m || "").trim();
-    if (id) modelMap[id] = { name: id };
+    const id = String((m && typeof m === "object" ? m.id : m) || "").trim();
+    if (!id) continue;
+    const entry = { name: String((m && typeof m === "object" && m.name) || id) };
+    const context = Number(m && m.contextLimit) || 0;
+    const output = Number(m && m.maxOutput) || 0;
+    if (context > 0 || output > 0) entry.limit = { context: context || 128000, output: output || 8192 };
+    modelMap[id] = entry;
   }
   const cfg = {
     "$schema": "https://opencode.ai/config.json",
@@ -97,7 +102,7 @@ function buildOpencodeConfig({ baseURL, apiKey, models = [], enableLsp = false, 
     "provider": {
       "aihub": {
         "npm": "@ai-sdk/openai-compatible",
-        "name": "AI Hub 9Router",
+        "name": String(providerName || "AI Hub"),
         "options": {
           "baseURL": String(baseURL || "http://127.0.0.1:20128/v1").replace(/\/$/, ""),
           "apiKey": String(apiKey || "dummy")
@@ -206,6 +211,8 @@ function createOpencodeEngine({
   let daemonProc = null;
   let daemonPort = null;
   let startPromise = null;
+  let daemonConfigKey = "";
+  let activeTurns = 0;
   const sessionIdMap = new Map(); // aiHubSessionId -> opencodeSessionId
   const browserMcpNames = new Set(["chrome_devtools", "chrome_devtools_personal", "chrome_devtools_sso", "auxiliary_model"]);
   const connectedOptInMcp = new Map(); // "dir|name" -> refCount
@@ -222,9 +229,20 @@ function createOpencodeEngine({
     throw new Error(`opencode serve did not become ready on port ${port}`);
   }
 
+  function currentConfigKey(turnEnv) {
+    const llmCfg = getLlmConfig(turnEnv) || {};
+    const models = (getModels() || []).map(m => (m && typeof m === "object" ? [m.id, m.name, m.contextLimit, m.maxOutput].join("|") : String(m)));
+    return JSON.stringify([llmCfg.baseURL, llmCfg.apiKey, llmCfg.providerName, models]);
+  }
+
   async function ensureDaemon(extraModel, turnEnv) {
     if (daemonProc && !daemonProc.killed && daemonProc.exitCode === null && daemonPort) {
-      return daemonPort;
+      // Endpoint/model catalog changed (LLM profile switch): restart only when no turn is using the daemon.
+      if (activeTurns <= 1 && daemonConfigKey && daemonConfigKey !== currentConfigKey(turnEnv)) {
+        shutdown();
+      } else {
+        return daemonPort;
+      }
     }
     if (startPromise) return startPromise;
     startPromise = (async () => {
@@ -232,10 +250,14 @@ function createOpencodeEngine({
         if (!resolvedBin) throw new Error("opencode binary not found");
         daemonPort = await findFreePort(preferredPort);
         const llmCfg = getLlmConfig(turnEnv) || {};
-        const models = [...new Set([...(getModels() || []), extraModel].filter(Boolean))];
+        daemonConfigKey = currentConfigKey(turnEnv);
+        const baseModels = getModels() || [];
+        const known = new Set(baseModels.map(m => (m && typeof m === "object" ? m.id : m)));
+        const models = extraModel && !known.has(extraModel) ? [...baseModels, extraModel] : baseModels;
         const cfg = buildOpencodeConfig({
           baseURL: turnEnv?.OPENAI_BASE_URL || llmCfg.baseURL,
           apiKey: turnEnv?.OPENAI_API_KEY || llmCfg.apiKey,
+          providerName: llmCfg.providerName,
           models,
           enableLsp,
           mcp: getMcpConfig(turnEnv)
@@ -296,6 +318,7 @@ function createOpencodeEngine({
     const sseAbort = new AbortController();
     const msgAbort = new AbortController();
 
+    activeTurns++;
     const acquiredMcp = [];
     const releaseOptInMcp = () => {
       if (!activePort || acquiredMcp.length === 0) return;
@@ -319,6 +342,7 @@ function createOpencodeEngine({
     const finish = (code = 0) => {
       if (finished) return;
       finished = true;
+      activeTurns = Math.max(0, activeTurns - 1);
       releaseOptInMcp();
       try { sseAbort.abort(); } catch {}
       try { msgAbort.abort(); } catch {}

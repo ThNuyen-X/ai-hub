@@ -23,14 +23,15 @@ assert(html.includes('backToModelMenu()'), 'Must have backToModelMenu() trigger'
 assert(html.includes('closeModelProviderModal()'), 'Must have closeModelProviderModal() trigger');
 
 // 2. Kiem tra du lieu MODELS va MODEL_PROVIDERS trong index.html
-const modelsMatch = html.match(/const MODELS = \[[\s\S]*?\];/);
-const providersMatch = html.match(/const MODEL_PROVIDERS = \[[\s\S]*?\];/);
+const modelsMatch = html.match(/const MODELS = ModelCatalog[^\n]*/);
+const providersMatch = html.match(/const MODEL_PROVIDERS = ModelCatalog[^\n]*/);
 assert(modelsMatch, 'MODELS array must exist in index.html');
 assert(providersMatch, 'MODEL_PROVIDERS array must exist in index.html');
 
 const sandbox = {
   console,
   ModelLevels: require('./public/model-levels.js'),
+  ModelCatalog: require('./public/model-catalog.js'),
   localStorage: {
     data: {},
     getItem(k) { return this.data[k] || null; },
@@ -64,8 +65,9 @@ const claudeIds = [
 ];
 assert.deepStrictEqual(Array.from(claudeModels, m => m.id), claudeIds);
 const serverSource = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-const serverCatalog = serverSource.match(/const AVAILABLE_MODELS = \[[\s\S]*?\];/)[0];
-assert.deepStrictEqual(Array.from(serverCatalog.matchAll(/id: "(cc\/claude-[^"]+)"/g), m => m[1]), claudeIds);
+assert.ok(serverSource.includes('profileModels(activeLlmProfile())'), 'Server catalog follows the active LLM profile');
+const serverCatalog = require('./llm-profiles.cjs').profileModels({ models: require('./llm-profiles.cjs').CATALOG_MODELS });
+assert.deepStrictEqual(serverCatalog.filter(m => m.id.startsWith('cc/claude-')).map(m => m.id), claudeIds);
 const geminiModels = Array.from(MODELS.filter(m => m.group === 'gemini'));
 assert.equal(geminiModels.length, 9, 'Gemini includes all Antigravity models');
 assert.deepStrictEqual(Array.from(geminiModels, m => m.id), [

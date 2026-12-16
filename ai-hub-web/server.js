@@ -151,9 +151,22 @@ process.on("exit", () => {
 
 // Thong tin cau hinh & key duoc nap tu bien moi truong (D:\start-web.bat truyen vao)
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 39999;
-const NINE_ROUTER_IP = process.env.NINE_ROUTER_IP || "127.0.0.1";
-const NINE_ROUTER_PORT = process.env.NINE_ROUTER_PORT || "20128";
-const NINE_ROUTER_KEY = process.env.NINE_ROUTER_KEY || process.env.OPENAI_API_KEY || "";
+// Cau hinh LLM endpoint luu nhieu ban (9Router hoac gateway OpenAI-compatible khac), chon trong Cai dat sidebar.
+// Lan chay dau tao tu llm-presets.json (lay NINE_ROUTER_IP/PORT/KEY cua start-web.bat), sau do la du lieu nguoi dung.
+const { createLlmProfiles, profileModels, findProfileModel, fetchProfileModels } = require("./llm-profiles.cjs");
+const llmProfiles = createLlmProfiles({ filename: process.env.AI_HUB_LLM_PROFILES_FILE || undefined });
+function activeLlmProfile() {
+  try { const p = llmProfiles.getActive(); if (p) return p; }
+  catch (error) { console.error("[LLM PROFILES] " + error.message); }
+  return EMPTY_LLM_PROFILE;
+}
+const EMPTY_LLM_PROFILE = Object.freeze({ id: "", name: "Chưa có cấu hình", baseUrl: "", apiKey: "", models: [], defaultModel: "", summaryModels: [] });
+// Model mac dinh cua cau hinh dang dung (dat trong bang model cua cau hinh).
+function defaultModelId() {
+  const p = activeLlmProfile();
+  return (p.defaultModel && AVAILABLE_MODELS.some(m => m.id === p.defaultModel) ? p.defaultModel : "")
+    || AVAILABLE_MODELS[0]?.id || "";
+}
 // Trang thai cho endpoint /api/session/kiro-handoff: model dang bi gioi han (het han luc) va phien dang tom tat.
 const handoffModelCooldown = new Map();
 const handoffInFlight = new Set();
@@ -177,10 +190,10 @@ const agentEngines = createEngineRegistry({ goosePath: GOOSE_PATH, spawnImpl: sp
 agentEngines.register(createGooseAcpEngine({ goosePath: GOOSE_PATH }));
 agentEngines.register(createOpencodeEngine({
   getModels: () => AVAILABLE_MODELS,
-  getLlmConfig: () => ({
-    baseURL: `http://${NINE_ROUTER_IP}:${NINE_ROUTER_PORT}/v1`,
-    apiKey: NINE_ROUTER_KEY || "dummy"
-  }),
+  getLlmConfig: () => {
+    const profile = activeLlmProfile();
+    return { baseURL: profile.baseUrl, apiKey: profile.apiKey || "dummy", providerName: `AI Hub ${profile.name}` };
+  },
   getMcpConfig: () => {
     const mcp = {};
     if (terminalAvailable()) {
@@ -199,8 +212,8 @@ agentEngines.register(createOpencodeEngine({
 }));
 const WORKSPACES_FILE = path.join(__dirname, "workspaces.json");
 
-if (!NINE_ROUTER_KEY) {
-  console.warn("⚠️  [CANH BAO] Khong tim thay NINE_ROUTER_KEY tu bien moi truong. Vui long khoi chay bang 'start-web.bat' de nap day du API key!");
+if (!activeLlmProfile().apiKey) {
+  console.warn("[CANH BAO] Cau hinh LLM dang dung (" + activeLlmProfile().name + ") chua co API key. Them key trong Cai dat nha cung cap AI hoac chay start-web.bat lan dau de tao cau hinh 9Router.");
 }
 
 // Multi-session State Manager
@@ -489,100 +502,14 @@ function resolveGooseMaxTokens(model, envOverride = process.env.GOOSE_MAX_TOKENS
   return "";
 }
 
-// Cac model co san tren 9Router
-const AVAILABLE_MODELS = [
-      { id: "cx/gpt-6.1-sol", name: "GPT-6.1 Sol", full: "cx/gpt-6.1-sol", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
-      { id: "cx/gpt-6.1-sol[1m]", name: "GPT-6.1 Sol / 1M", full: "cx/gpt-6.1-sol[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai" },
-      { id: "cx/gpt-6.1-terra", name: "GPT-6.1 Terra", full: "cx/gpt-6.1-terra", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
-      { id: "cx/gpt-6.1-terra[1m]", name: "GPT-6.1 Terra / 1M", full: "cx/gpt-6.1-terra[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai" },
-      { id: "cx/gpt-6-astra", name: "GPT-6 Astra", full: "cx/gpt-6-astra", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
-      { id: "cx/gpt-6-astra[1m]", name: "GPT-6 Astra / 1M", full: "cx/gpt-6-astra[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai" },
-      { id: "cx/gpt-6-sol", name: "GPT-6 Sol", full: "cx/gpt-6-sol", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
-      { id: "cx/gpt-6-sol[1m]", name: "GPT-6 Sol / 1M", full: "cx/gpt-6-sol[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai" },
-      { id: "cx/gpt-6-luna", name: "GPT-6 Luna", full: "cx/gpt-6-luna", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
-      { id: "cx/gpt-6-luna[1m]", name: "GPT-6 Luna / 1M", full: "cx/gpt-6-luna[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai" },
-      { id: "cx/gpt-5.6-sol", name: "GPT-5.6 Sol", full: "cx/gpt-5.6-sol", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
-      { id: "cx/gpt-5.6-sol[1m]", name: "GPT-5.6 Sol / 1M", full: "cx/gpt-5.6-sol[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai" },
-      { id: "cx/gpt-5.6-sol-review", name: "GPT-5.6 Sol Review", full: "cx/gpt-5.6-sol-review", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
-      { id: "cx/gpt-5.6-terra", name: "GPT-5.6 Terra", full: "cx/gpt-5.6-terra", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
-      { id: "cx/gpt-5.6-terra[1m]", name: "GPT-5.6 Terra / 1M", full: "cx/gpt-5.6-terra[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai" },
-      { id: "cx/gpt-5.6-terra-review", name: "GPT-5.6 Terra Review", full: "cx/gpt-5.6-terra-review", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
-      { id: "cx/gpt-5.6-luna", name: "GPT-5.6 Luna", full: "cx/gpt-5.6-luna", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
-      { id: "cx/gpt-5.6-luna[1m]", name: "GPT-5.6 Luna / 1M", full: "cx/gpt-5.6-luna[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai" },
-      { id: "cx/gpt-5.6-luna-review", name: "GPT-5.6 Luna Review", full: "cx/gpt-5.6-luna-review", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
-      { id: "cx/gpt-reserve", name: "GPT Reserve", full: "cx/gpt-reserve", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
-      { id: "cx/codex-auto-review", name: "Codex Auto Review", full: "cx/codex-auto-review", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
-      { id: "cc/claude-opus-5-5", name: "Claude Opus 5.5", full: "cc/claude-opus-5-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude" },
-      { id: "cc/claude-opus-5", name: "Claude Opus 5", full: "cc/claude-opus-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude" },
-      { id: "cc/claude-sonnet-5-5", name: "Claude Sonnet 5.5", full: "cc/claude-sonnet-5-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude" },
-      { id: "cc/claude-sonnet-5", name: "Claude Sonnet 5", full: "cc/claude-sonnet-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude" },
-      { id: "cc/claude-haiku-5-5", name: "Claude Haiku 5.5", full: "cc/claude-haiku-5-5", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude" },
-      { id: "cc/claude-haiku-4-5-20251001", name: "Claude Haiku 4.5", full: "cc/claude-haiku-4-5-20251001", group: "claude", provider: "Anthropic", tag: "Live checked 2026-12-04: streaming tool call", iconType: "claude" },
-      { id: "ag/gpt-oss-120b-medium", name: "GPT OSS 120B", full: "ag/gpt-oss-120b-medium", group: "gemini", provider: "Antigravity", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
-      { id: "ag/claude-sonnet-5-5-high", name: "Claude Sonnet 5.5", full: "ag/claude-sonnet-5-5-high", group: "gemini", provider: "Antigravity", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "claude" },
-      { id: "ag/claude-opus-5-5-high", name: "Claude Opus 5.5", full: "ag/claude-opus-5-5-high", group: "gemini", provider: "Antigravity", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "claude" },
-      { id: "ag/gemini-4-neon-high", name: "Gemini 4 Neon", full: "ag/gemini-4-neon-high", group: "gemini", provider: "DeepMind", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "gemini" },
-      { id: "ag/gemini-4-hydrogen-high", name: "Gemini 4 Hydrogen", full: "ag/gemini-4-hydrogen-high", group: "gemini", provider: "DeepMind", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "gemini" },
-      { id: "ag/gemini-3.8-flash", name: "Gemini 3.8 Flash", full: "ag/gemini-3.8-flash", group: "gemini", provider: "Google", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "gemini" },
-      { id: "ag/gemini-2.5-flash", name: "Gemini 2.5 Flash", full: "ag/gemini-2.5-flash", group: "gemini", provider: "Google", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "gemini" },
-      { id: "ag/gemini-4-argon-high", name: "Gemini 4 Argon", full: "ag/gemini-4-argon-high", group: "gemini", provider: "DeepMind", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "argon" },
-      { id: "kr/claude-opus-5.5", name: "Kiro Claude Opus 5.5", full: "kr/claude-opus-5.5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-5", name: "Kiro Claude Opus 5", full: "kr/claude-opus-5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-4.8", name: "Kiro Claude Opus 4.8", full: "kr/claude-opus-4.8", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-4.7", name: "Kiro Claude Opus 4.7", full: "kr/claude-opus-4.7", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-4.5", name: "Kiro Claude Opus 4.5", full: "kr/claude-opus-4.5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-sonnet-5.5", name: "Kiro Claude Sonnet 5.5", full: "kr/claude-sonnet-5.5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-sonnet-5", name: "Kiro Claude Sonnet 5", full: "kr/claude-sonnet-5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-sonnet-4.6", name: "Kiro Claude Sonnet 4.6", full: "kr/claude-sonnet-4.6", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-sonnet-4.5", name: "Kiro Claude Sonnet 4.5", full: "kr/claude-sonnet-4.5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-haiku-4.5", name: "Kiro Claude Haiku 4.5", full: "kr/claude-haiku-4.5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/gpt-5.6-sol", name: "Kiro GPT-5.6 Sol", full: "kr/gpt-5.6-sol", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/gpt-5.6-terra", name: "Kiro GPT-5.6 Terra", full: "kr/gpt-5.6-terra", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/gpt-5.6-luna", name: "Kiro GPT-5.6 Luna", full: "kr/gpt-5.6-luna", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/deepseek-3.2", name: "Kiro DeepSeek 3.2", full: "kr/deepseek-3.2", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/qwen3-coder-next", name: "Kiro Qwen3 Coder Next", full: "kr/qwen3-coder-next", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/glm-5", name: "Kiro GLM-5", full: "kr/glm-5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/MiniMax-M2.5", name: "Kiro MiniMax M2.5", full: "kr/MiniMax-M2.5", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "ag/gemini-4-carbon-high", name: "Gemini 4 Carbon", full: "ag/gemini-4-carbon-high", group: "gemini", provider: "Antigravity", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "gemini" },
-      { id: "cx/gpt-6.2-sol", name: "GPT-6.2 Sol", full: "cx/gpt-6.2-sol", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
-      { id: "cx/gpt-6.2-sol[1m]", name: "GPT-6.2 Sol / 1M", full: "cx/gpt-6.2-sol[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai" },
-      { id: "cx/gpt-6.2-astra", name: "GPT-6.2 Astra", full: "cx/gpt-6.2-astra", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "openai" },
-      { id: "cx/gpt-6.2-astra[1m]", name: "GPT-6.2 Astra / 1M", full: "cx/gpt-6.2-astra[1m]", group: "chatgpt", provider: "OpenAI", tag: "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", iconType: "openai" },
-      { id: "kr/claude-opus-5.5-thinking", name: "Kiro Claude Opus 5.5 / Thinking", full: "kr/claude-opus-5.5-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-5.5-agentic", name: "Kiro Claude Opus 5.5 / Agentic", full: "kr/claude-opus-5.5-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-5.5-thinking-agentic", name: "Kiro Claude Opus 5.5 / Thinking + Agentic", full: "kr/claude-opus-5.5-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-5-thinking", name: "Kiro Claude Opus 5 / Thinking", full: "kr/claude-opus-5-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-5-agentic", name: "Kiro Claude Opus 5 / Agentic", full: "kr/claude-opus-5-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-5-thinking-agentic", name: "Kiro Claude Opus 5 / Thinking + Agentic", full: "kr/claude-opus-5-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-4.8-thinking", name: "Kiro Claude Opus 4.8 / Thinking", full: "kr/claude-opus-4.8-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-4.8-thinking-agentic", name: "Kiro Claude Opus 4.8 / Thinking + Agentic", full: "kr/claude-opus-4.8-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-4.7-thinking", name: "Kiro Claude Opus 4.7 / Thinking", full: "kr/claude-opus-4.7-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-4.7-agentic", name: "Kiro Claude Opus 4.7 / Agentic", full: "kr/claude-opus-4.7-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-sonnet-5-thinking", name: "Kiro Claude Sonnet 5 / Thinking", full: "kr/claude-sonnet-5-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-haiku-4.5-thinking", name: "Kiro Claude Haiku 4.5 / Thinking", full: "kr/claude-haiku-4.5-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-sonnet-4.5-thinking", name: "Kiro Claude Sonnet 4.5 / Thinking", full: "kr/claude-sonnet-4.5-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/gpt-5.6-sol-thinking", name: "Kiro GPT-5.6 Sol / Thinking", full: "kr/gpt-5.6-sol-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/gpt-5.6-luna-thinking", name: "Kiro GPT-5.6 Luna / Thinking", full: "kr/gpt-5.6-luna-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-sonnet-5-agentic", name: "Kiro Claude Sonnet 5 / Agentic", full: "kr/claude-sonnet-5-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-haiku-4.5-agentic", name: "Kiro Claude Haiku 4.5 / Agentic", full: "kr/claude-haiku-4.5-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/gpt-5.6-terra-agentic", name: "Kiro GPT-5.6 Terra / Agentic", full: "kr/gpt-5.6-terra-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/gpt-5.6-sol-agentic", name: "Kiro GPT-5.6 Sol / Agentic", full: "kr/gpt-5.6-sol-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/gpt-5.6-luna-agentic", name: "Kiro GPT-5.6 Luna / Agentic", full: "kr/gpt-5.6-luna-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-haiku-4.5-thinking-agentic", name: "Kiro Claude Haiku 4.5 / Thinking + Agentic", full: "kr/claude-haiku-4.5-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-sonnet-4.5-thinking-agentic", name: "Kiro Claude Sonnet 4.5 / Thinking + Agentic", full: "kr/claude-sonnet-4.5-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/gpt-5.6-terra-thinking-agentic", name: "Kiro GPT-5.6 Terra / Thinking + Agentic", full: "kr/gpt-5.6-terra-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/gpt-5.6-sol-thinking-agentic", name: "Kiro GPT-5.6 Sol / Thinking + Agentic", full: "kr/gpt-5.6-sol-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-4.8-agentic", name: "Kiro Claude Opus 4.8 / Agentic", full: "kr/claude-opus-4.8-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-4.7-thinking-agentic", name: "Kiro Claude Opus 4.7 / Thinking + Agentic", full: "kr/claude-opus-4.7-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-4.5-thinking", name: "Kiro Claude Opus 4.5 / Thinking", full: "kr/claude-opus-4.5-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-opus-4.5-thinking-agentic", name: "Kiro Claude Opus 4.5 / Thinking + Agentic", full: "kr/claude-opus-4.5-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/gpt-5.6-terra-thinking", name: "Kiro GPT-5.6 Terra / Thinking", full: "kr/gpt-5.6-terra-thinking", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-sonnet-4.5-agentic", name: "Kiro Claude Sonnet 4.5 / Agentic", full: "kr/claude-sonnet-4.5-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/claude-sonnet-5-thinking-agentic", name: "Kiro Claude Sonnet 5 / Thinking + Agentic", full: "kr/claude-sonnet-5-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      { id: "kr/gpt-5.6-luna-thinking-agentic", name: "Kiro GPT-5.6 Luna / Thinking + Agentic", full: "kr/gpt-5.6-luna-thinking-agentic", group: "kiro", provider: "Kiro", tag: "Live checked 2026-11-28: streaming + tool round-trip", iconType: "kiro" },
-      {"id":"kr/claude-opus-4.5-agentic","name":"Kiro Claude Opus 4.5 / Agentic","full":"kr/claude-opus-4.5-agentic","group":"kiro","provider":"Kiro","tag":"Live checked 2026-11-28: streaming + tool round-trip","iconType":"kiro"}
-    ].flatMap(modelLevelVariants);
+// Model cua cau hinh LLM dang dung. Danh sach 9Router goc nam o public/model-catalog.js,
+// nguoi dung sua/them/xoa trong "Cai dat nha cung cap AI" (llm-profiles.cjs).
+const AVAILABLE_MODELS = profileModels(activeLlmProfile()).flatMap(modelLevelVariants);
 
+function applyActiveProfileModels() {
+  const next = profileModels(activeLlmProfile()).flatMap(modelLevelVariants);
+  AVAILABLE_MODELS.splice(0, AVAILABLE_MODELS.length, ...next);
+}
 const GOOSE_MODEL_CATALOG_PATH = path.join(
   process.env.APPDATA || path.join(process.env.USERPROFILE || process.cwd(), "AppData", "Roaming"),
   "Block",
@@ -1472,8 +1399,9 @@ function getSystemInfo() {
   };
   return {
     tailscaleIp,
-    vpsHost: `${NINE_ROUTER_IP}:${NINE_ROUTER_PORT}`,
-    endpoint: `http://${NINE_ROUTER_IP}:${NINE_ROUTER_PORT}/v1`,
+    vpsHost: (() => { try { return new URL(activeLlmProfile().baseUrl).host; } catch { return ""; } })(),
+    endpoint: activeLlmProfile().baseUrl,
+    llmProfile: { id: activeLlmProfile().id, name: activeLlmProfile().name },
     models: AVAILABLE_MODELS,
     workspaces: getSavedWorkspaces(),
     platform: process.platform,
@@ -1570,8 +1498,7 @@ function buildSyntheticUnifiedDiff(content, mode, relLabel) {
 }
 
 const llmRetryProxy = createLlmRetryProxy({
-  getTargetHost: () => NINE_ROUTER_IP,
-  getTargetPort: () => Number(NINE_ROUTER_PORT || 20128),
+  getTarget: () => llmProfiles.getTarget(),
   onRetry({ model, attempt, maxRetries, delayMs, statusCode }) {
     const delayLabel = formatDurationShort(delayMs);
     console.warn(`[LLM-PROXY RETRY] status=${statusCode} model=${model || "unknown"} retry=${attempt}/${maxRetries} in ${delayMs}ms (${delayLabel})`);
@@ -1716,6 +1643,48 @@ const server = http.createServer((req, res) => {
   if (req.method === "GET" && pathname === "/api/info") {
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify(getSystemInfo()));
+    return;
+  }
+
+  // API: Cau hinh LLM endpoint (nhieu ban luu, chon ban dang dung)
+  if (pathname === "/api/llm-profiles" && (req.method === "GET" || req.method === "POST")) {
+    const reply = (code, payload) => {
+      res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(JSON.stringify(payload));
+    };
+    const snapshot = () => ({ ok: true, ...llmProfiles.list(), models: profileModels(activeLlmProfile()), defaultModel: defaultModelId() });
+    if (req.method === "GET") { reply(200, snapshot()); return; }
+    let body = "", oversized = false;
+    req.on("data", chunk => { if (oversized) return; body += chunk; if (body.length > 200000) { oversized = true; body = ""; } });
+    req.on("end", async () => {
+      try {
+        if (oversized) throw new Error("Yêu cầu quá lớn");
+        const p = JSON.parse(body || "{}");
+        const action = String(p.action || "");
+        if (action === "test" || action === "fetchModels") {
+          const target = llmProfiles.resolveForTest(p.profile || { id: p.id });
+          const started = Date.now();
+          const models = await fetchProfileModels(target);
+          reply(200, { ok: true, models, latencyMs: Date.now() - started });
+          return;
+        }
+        let changed = false, saved = null;
+        if (action === "save") { saved = llmProfiles.upsert(p.profile); changed = llmProfiles.list().activeId === saved.id; }
+        else if (action === "delete") { const wasActive = llmProfiles.list().activeId === p.id; llmProfiles.remove(String(p.id || "")); changed = wasActive; }
+        else if (action === "activate") { changed = llmProfiles.activate(String(p.id || "")); }
+        else if (action === "reset") { changed = llmProfiles.reset(String(p.id || "")) && llmProfiles.list().activeId === String(p.id || ""); }
+        else throw new Error("Hành động không hợp lệ");
+        if (changed) {
+          applyActiveProfileModels();
+          const active = activeLlmProfile();
+          console.log(`[LLM-PROFILE] Dang dung: ${active.name} -> ${active.baseUrl}`);
+          broadcastHubEvent("llm_profile_changed", { id: active.id, name: active.name });
+        }
+        reply(200, { ...snapshot(), ...(saved ? { saved } : {}) });
+      } catch (err) {
+        reply(400, { ok: false, error: err?.message || String(err) });
+      }
+    });
     return;
   }
 
@@ -1947,20 +1916,24 @@ const server = http.createServer((req, res) => {
       ];
       // Thu lan luot cac model co that tren 9Router; loi 429/5xx/timeout cua mot model thi chuyen model ke tiep.
       // Kiro hay bi 429 toan bo model cung luc, nen fallback sang provider khac thay vi thu them model kr/.
-      const HANDOFF_MODELS = ['kr/claude-sonnet-5', 'cc/claude-sonnet-5', 'ag/claude-sonnet-5-5', 'ag/gemini-4-hydrogen'];
       // Model dang trong thoi gian cho (429/het quota) duoc day xuong cuoi thay vi goi lai ngay.
+      const handoffProfile = activeLlmProfile();
+      // Model tom tat = cot "Tom tat phien" trong bang model cua cau hinh (thu lan luot); thieu thi dung model mac dinh.
+      const handoffCandidates = (handoffProfile.summaryModels || [])
+        .filter(id => (handoffProfile.models || []).some(m => m.id === id))
+        .concat([defaultModelId()]).filter((id, i, a) => id && a.indexOf(id) === i);
       const now = Date.now();
-      const ordered = [...HANDOFF_MODELS].sort((a, b) =>
+      const ordered = [...handoffCandidates].sort((a, b) =>
         ((handoffModelCooldown.get(a) || 0) > now) - ((handoffModelCooldown.get(b) || 0) > now));
       let lastError = '';
       try {
         for (const model of ordered) {
           if (controller.signal.aborted || res.destroyed) return;
           try {
-            const result = await fetch(`http://${NINE_ROUTER_IP}:${NINE_ROUTER_PORT}/v1/chat/completions`, {
+            const result = await fetch(`${handoffProfile.baseUrl}/chat/completions`, {
               method: 'POST', redirect: 'error',
               signal: AbortSignal.any([controller.signal, AbortSignal.timeout(40000)]),
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${NINE_ROUTER_KEY}` },
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${handoffProfile.apiKey}` },
               body: JSON.stringify({ model, stream: false, max_tokens: 1500, messages: payloadMessages })
             });
             if (!result.ok) {
@@ -3097,8 +3070,8 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
   }
 
   function resolveQueuedExecutionModels(rawModel, fallbackModel, rawAux, fallbackAux) {
-    const candidates = [rawModel, fallbackModel, "cx/gpt-6.1-sol", AVAILABLE_MODELS[0]?.id];
-    let resolvedModel = AVAILABLE_MODELS[0]?.id || "cx/gpt-6.1-sol";
+    const candidates = [rawModel, fallbackModel, defaultModelId(), AVAILABLE_MODELS[0]?.id];
+    let resolvedModel = defaultModelId();
     for (const candidate of candidates) {
       const normalized = normalizeModelId(candidate);
       if (normalized && AVAILABLE_MODELS.some(item => item.id === normalized)) {
@@ -3342,7 +3315,7 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
 
   function executeChatRequest(data, res = createNullResponse(), req = null, queued = null) {
       const prompt = data.prompt || "";
-      const model = normalizeModelId(data.model) || "cx/gpt-6.1-sol";
+      const model = normalizeModelId(data.model) || defaultModelId();
       if (model === "ag/claude-sonnet-4-6") {
         res.writeHead(400, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "Claude Sonnet 4.6 is no longer available. Please select Claude Sonnet 5.5." }));
@@ -3554,11 +3527,11 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
       const internalHost = localProxyAddr?.address === "0.0.0.0" ? "127.0.0.2" : "127.0.0.1";
       const llmHostBase = (localProxyAddr && typeof localProxyAddr.port === "number" && localProxyAddr.port > 0)
         ? `http://${internalHost}:${localProxyAddr.port}`
-        : `http://${NINE_ROUTER_IP}:${NINE_ROUTER_PORT}`;
+        : activeLlmProfile().baseUrl.replace(/\/v1$/, "");
 
       const env = {
         ...process.env,
-        OPENAI_API_KEY: NINE_ROUTER_KEY,
+        OPENAI_API_KEY: activeLlmProfile().apiKey || "dummy",
         OPENAI_HOST: llmHostBase,
         OPENAI_BASE_URL: `${llmHostBase}/v1`,
         OPENAI_API_BASE: `${llmHostBase}/v1`,
@@ -3573,12 +3546,16 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
         env.GOOSE_CONTEXT_LIMIT = process.env.AI_HUB_KIRO_CONTEXT_LIMIT || "140000";
       }
 
+      // Gioi han context/output theo khai bao model trong cau hinh dang dung (khi khong ep bang bien moi truong).
+      const profileModel = findProfileModel(activeLlmProfile(), model);
+      if (profileModel?.contextLimit && !process.env.GOOSE_CONTEXT_LIMIT) env.GOOSE_CONTEXT_LIMIT = String(profileModel.contextLimit);
       const gooseMaxTokens = resolveGooseMaxTokens(model);
       if (gooseMaxTokens) {
         env.GOOSE_MAX_TOKENS = gooseMaxTokens;
       } else {
         delete env.GOOSE_MAX_TOKENS;
       }
+      if (profileModel?.maxOutput && !process.env.GOOSE_MAX_TOKENS) env.GOOSE_MAX_TOKENS = String(profileModel.maxOutput);
 
       applyWorkspaceEnvToProcessEnv(env, cwd);
       env.AI_HUB_SCRATCH_DIR = scratch.dir;
@@ -4331,8 +4308,8 @@ server.listen(PORT, process.env.AI_HUB_HOST || "127.0.0.1", () => {
   }).catch(error => console.error("[RESTART RECOVERY] " + error.message));
   console.log(`Local Access     : http://localhost:${PORT}`);
   console.log(`Tailscale Access : http://${sys.tailscaleIp}:${PORT}`);
-  console.log(`Router VPS       : http://${sys.vpsHost}/v1`);
-  console.log(`Key Status       : ${NINE_ROUTER_KEY ? "Da nap tu moi truong [OK]" : "CHUA CO KEY (Kiem tra start-web.bat) [CANH BAO]"}`);
+  console.log(`LLM Profile      : ${activeLlmProfile().name} (${activeLlmProfile().baseUrl || "chua cau hinh"})`);
+  console.log(`Key Status       : ${activeLlmProfile().apiKey ? "Da co API key [OK]" : "CHUA CO KEY (Cai dat nha cung cap AI) [CANH BAO]"}`);
   console.log("========================================================");
   runScratchSweep(5 * 60 * 1000);
 });

@@ -12,7 +12,12 @@ assert.ok(control.includes('isRunning = isRunning && httpOk;'));
 assert.ok(control.includes('finally { refreshing = false; }'));
 assert.equal((control.match(/await WaitForServerReady\(\);/g) || []).length, 2);
 assert.ok(!control.includes('Task.Run(async () => await RestartServer())'));
-assert.ok(helper.includes("stdio: ['ignore', 'inherit', 'inherit']"));
+// Worker output is appended to restart-worker.log by the worker itself (WMI launch has no inherited handles).
+assert.ok(helper.includes("stdio: ['ignore', 'pipe', 'pipe']"));
+assert.ok(helper.includes("child.stdout.on('data', d => logLine(String(d)))"));
+// Worker must escape the calling agent's Job Objects (KILL_ON_JOB_CLOSE), with a detached-spawn fallback.
+assert.ok(helper.includes('Win32_Process -MethodName Create'));
+assert.ok(helper.includes("'--worker', '--port', port, '--source-port', sourcePort"));
 assert.ok(helper.includes("child.once('exit'"));
 assert.ok(worker.includes('Replacement server confirmed HTTP 200.'));
 console.log('Restart worker/control source guards passed (not a production restart smoke test).');

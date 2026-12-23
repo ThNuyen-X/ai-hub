@@ -8,9 +8,19 @@ const assets = {
   '/terminal-assets/fit.js': ['@xterm/addon-fit/lib/addon-fit.js', 'application/javascript'],
   '/terminal-assets/xterm.css': ['@xterm/xterm/css/xterm.css', 'text/css']
 };
-const TERMINAL_INSTRUCTION = '\n\n[EMBEDDED LIVE TERMINAL]: Use hub_terminal shell for builds, tests, deployment, SSH and other long-running commands so the user can attach to the actual PTY in the Terminal drawer. Do not rerun a command merely to show its terminal. Stream child stdout/stderr directly; avoid capture_output=True, quiet flags or file-only redirection unless specifically required. Read-only shell inspections may use the ordinary shell tool. The embedded terminal is view-only; do not start commands requiring interactive input. Prefer this embedded terminal over opening external windows unless the user explicitly requests an external terminal.';
+const TERMINAL_INSTRUCTION = '\n\n[EMBEDDED LIVE TERMINAL]: Use hub_terminal shell for builds, tests, deployment, SSH and other long-running commands so the user can attach to the actual PTY in the Terminal drawer. Do not rerun a command merely to show its terminal. Stream child stdout/stderr directly; avoid capture_output=True, quiet flags or file-only redirection unless specifically required. Read-only shell inspections may use the ordinary shell tool. The embedded terminal is view-only; do not start commands requiring interactive input. Prefer this embedded terminal over opening external windows unless the user explicitly requests an external terminal.\n[BATCHED CODE TOOLS]: hub_terminal also provides read_many (several files/line ranges in one call) and search_context (git grep matches with surrounding lines). Prefer them over chains of single reads or grep-then-read; they are read-only and bounded (they say when output was cut and how to continue). A hidden <ai-hub-project-map> block may describe the workspace layout: use it to skip orientation, but read actual code before editing. A hidden <ai-hub-verify> block reports syntax errors AI Hub found in files you edited last turn: fix them first when relevant.';
+// node-pty 1.1 with useConptyDll never terminates the conout worker thread nor destroys its pipes after the
+// shell exits: every command leaked one worker thread (+MessagePort, pipes, ~10 MB native memory). Release them
+// explicitly once the final output has been flushed.
+function releasePtyResources(child) {
+  const agent = child && child._agent;
+  if (!agent) return;
+  try { agent._conoutSocketWorker?._worker?.terminate(); } catch {}
+  try { agent._inSocket?.destroy(); } catch {}
+  try { agent._outSocket?.destroy(); } catch {}
+}
 function available() { return fs.existsSync(path.join(runtimeRoot, 'node-pty', 'package.json')); }
-function createRuntime({ resolveSession, pty = null } = {}) {
+function createRuntime({ resolveSession, pty = null, onSpawn = null, canStart = () => true } = {}) {
   const terminals = new Map();
   const owners = new Map();
   const register = (ctx, env) => {
@@ -21,6 +31,7 @@ function createRuntime({ resolveSession, pty = null } = {}) {
   function start(owner, args) {
     if (!args || typeof args.command !== 'string' || !args.command.trim() || args.command.length > 32768) throw new Error('Invalid command');
     if (owner.ctx.isFinished) throw new Error('Session turn has finished');
+    if (!canStart()) throw new Error('Machine is low on memory; try again later');
     const running = [...terminals.values()].filter(t => !t.done);
     if (running.length >= 8 || running.filter(t => t.owner === owner).length >= 2) throw new Error('Too many live terminals');
     const seconds = Number(args.timeout_secs ?? 120);
@@ -34,6 +45,8 @@ function createRuntime({ resolveSession, pty = null } = {}) {
     const t = { id: crypto.randomUUID(), owner, command: args.command, child, pid: child.pid, started: Date.now(), done: false,
       output: '', sequence: 0, clients: new Set(), result: new Promise(resolve => { complete = resolve; }) };
     terminals.set(t.id, t);
+    // PTY shells are spawned by the server (not by goose), so they need their own memory-budget hook.
+    if (typeof onSpawn === 'function') { try { onSpawn(owner.ctx, child.pid); } catch {} }
     if (terminals.size > 128) {
       for (const [id, old] of terminals) {
         if (terminals.size <= 128) break;
@@ -60,6 +73,9 @@ function createRuntime({ resolveSession, pty = null } = {}) {
       for (const res of t.clients) res.end();
       t.clients.clear();
       t.dataSubscription?.dispose();
+      t.exitSubscription?.dispose();
+      releasePtyResources(child);
+      t.child = t.dataSubscription = t.exitSubscription = null;
       complete({ terminalId: t.id, exitCode, reason: t.reason || '', output: stripVTControlCharacters(t.output).slice(-65536) });
       }, 100);
     });
@@ -157,4 +173,4 @@ function createRuntime({ resolveSession, pty = null } = {}) {
   sweep.unref?.();
   return { register, handle, terminals, start, stop, close() { clearInterval(sweep); for (const t of terminals.values()) { stop(t, 'Server shutting down'); for (const res of t.clients) res.end(); } owners.clear(); } };
 }
-module.exports = { createRuntime, available, TERMINAL_INSTRUCTION, runtimeRoot };
+module.exports = { createRuntime, available, TERMINAL_INSTRUCTION, runtimeRoot, releasePtyResources };

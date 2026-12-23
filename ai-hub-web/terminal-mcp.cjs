@@ -1,4 +1,5 @@
 const readline = require('node:readline');
+const codeTools = require('./hub-code-tools.cjs');
 async function serve() {
   const base = process.env.AI_HUB_TERMINAL_URL;
   const token = process.env.AI_HUB_TERMINAL_TOKEN;
@@ -28,7 +29,11 @@ async function serve() {
       let result;
       if (req.method === 'initialize') result = { protocolVersion: req.params?.protocolVersion || '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'hub_terminal', version: '1.0.0' } };
       else if (req.method === 'ping') result = {};
-      else if (req.method === 'tools/list') result = { tools: [{ name: 'shell', description: 'Run a command in a real embedded PTY. The user can attach live in the Terminal drawer without rerunning. Use for builds, tests, deployment and SSH. No interactive input; stream child output directly. Returns terminal ID, exit code and bounded output when finished.', inputSchema: { type: 'object', properties: { command: { type: 'string', maxLength: 32768 }, timeout_secs: { type: 'integer', minimum: 1, maximum: 3600, default: 120 } }, required: ['command'], additionalProperties: false } }] };
+      else if (req.method === 'tools/list') result = { tools: [{ name: 'shell', description: 'Run a command in a real embedded PTY. The user can attach live in the Terminal drawer without rerunning. Use for builds, tests, deployment and SSH. No interactive input; stream child output directly. Returns terminal ID, exit code and bounded output when finished.', inputSchema: { type: 'object', properties: { command: { type: 'string', maxLength: 32768 }, timeout_secs: { type: 'integer', minimum: 1, maximum: 3600, default: 120 } }, required: ['command'], additionalProperties: false } }, ...(codeTools.codeToolsEnabled() ? codeTools.TOOL_DEFS : [])] };
+      else if (req.method === 'tools/call' && req.params?.name !== 'shell' && codeTools.codeToolsEnabled() && codeTools.TOOL_DEFS.some(t => t.name === req.params?.name)) {
+        try { result = { content: [{ type: 'text', text: await codeTools.callCodeTool(req.params.name, req.params.arguments || {}) }] }; }
+        catch (error) { result = { isError: true, content: [{ type: 'text', text: error.message }] }; }
+      }
       else if (req.method === 'tools/call') {
         if (req.params?.name !== 'shell') throw new Error('Unknown terminal tool');
         const job = { cancelled: false };

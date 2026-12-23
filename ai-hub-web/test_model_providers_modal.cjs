@@ -19,7 +19,7 @@ assert(html.includes('id="modelProviderModalIcon"'), 'Must have modelProviderMod
 assert(html.includes('id="modelProviderModalList"'), 'Must have modelProviderModalList for provider models');
 assert(html.includes('id="modelProviderTabs"'), 'Must have modelProviderTabs for quick provider switching');
 assert(html.includes('id="modelProviderModalCurrentLabel"'), 'Must have modelProviderModalCurrentLabel');
-assert(html.includes('backToModelMenu()'), 'Must have backToModelMenu() trigger');
+assert(html.includes('backToModelMenu(event)'), 'Must have backToModelMenu() trigger');
 assert(html.includes('closeModelProviderModal()'), 'Must have closeModelProviderModal() trigger');
 
 // 2. Kiem tra du lieu MODELS va MODEL_PROVIDERS trong index.html
@@ -133,8 +133,8 @@ assert(jsSnippetMatch, 'Model selector and provider popup JS functions must exis
 // Fake DOM Elements
 const fakeDom = {
   currentModelIcon: { innerHTML: '' },
-  currentModelName: { innerText: '' },
-  modelListOptions: { innerHTML: '' },
+  currentModelName: { textContent: '' },
+  modelListOptions: { innerHTML: '', dataset: {}, addEventListener() {} },
   modelDropdownMenu: {
     classList: {
       classes: new Set(['hidden-popover']),
@@ -151,11 +151,11 @@ const fakeDom = {
       contains(c) { return this.classes.has(c); }
     }
   },
-  modelProviderModalTitle: { innerText: '' },
-  modelProviderModalSubtitle: { innerText: '' },
+  modelProviderModalTitle: { textContent: '' },
+  modelProviderModalSubtitle: { textContent: '' },
   modelProviderModalIcon: { innerHTML: '', style: {} },
-  modelProviderModalList: { innerHTML: '' },
-  modelProviderTabs: { innerHTML: '' },
+  modelProviderModalList: { innerHTML: '', dataset: {}, addEventListener() {} },
+  modelProviderTabs: { innerHTML: '', dataset: {}, addEventListener() {} },
   modelProviderModalCurrentLabel: { innerHTML: '' }
 };
 
@@ -182,20 +182,20 @@ vm.runInContext(`
 
 // Test 1: renderModelSelector() phai render 3 options (ChatGPT, Claude, Gemini) vao modelListOptions
 sandbox.renderModelSelector();
-assert.equal(fakeDom.currentModelName.innerText, 'GPT-6.1 Sol');
+assert.equal(fakeDom.currentModelName.textContent, 'GPT-6.1 Sol');
 assert(fakeDom.modelListOptions.innerHTML.includes('ChatGPT'), 'Dropdown must show ChatGPT');
-assert(fakeDom.modelListOptions.innerHTML.includes("openModelProviderPopup('claude')"), 'Dropdown must show the Claude provider');
+assert(fakeDom.modelListOptions.innerHTML.includes('data-provider-id="claude"'), 'Dropdown must show the Claude provider');
 assert(fakeDom.modelListOptions.innerHTML.includes('Gemini'), 'Dropdown must show Gemini');
-assert(fakeDom.modelListOptions.innerHTML.includes("openModelProviderPopup('chatgpt')"));
-assert(fakeDom.modelListOptions.innerHTML.includes("openModelProviderPopup('kiro')"));
-assert(fakeDom.modelListOptions.innerHTML.includes("openModelProviderPopup('gemini')"));
+assert(fakeDom.modelListOptions.innerHTML.includes('data-provider-id="chatgpt"'));
+assert(fakeDom.modelListOptions.innerHTML.includes('data-provider-id="kiro"'));
+assert(fakeDom.modelListOptions.innerHTML.includes('data-provider-id="gemini"'));
 
 // Test 2: Bấm vào ChatGPT -> Popup hien thi GPT-6.1 Sol va GPT OSS 120B
 sandbox.openModelProviderPopup('chatgpt');
 assert(!fakeDom.modelProviderModal.classList.contains('hidden'), 'modelProviderModal must be open');
-assert(fakeDom.modelProviderModalTitle.innerText.includes('ChatGPT'), 'Title must mention ChatGPT');
+assert(fakeDom.modelProviderModalTitle.textContent.includes('ChatGPT'), 'Title must mention ChatGPT');
 assert(fakeDom.modelProviderTabs.innerHTML.includes('ChatGPT'), 'Tabs must include ChatGPT');
-assert(fakeDom.modelProviderTabs.innerHTML.includes("openModelProviderPopup('claude')"), 'Tabs must include the Claude provider');
+assert(fakeDom.modelProviderTabs.innerHTML.includes('data-provider-id="claude"'), 'Tabs must include the Claude provider');
 assert(fakeDom.modelProviderTabs.innerHTML.includes('Gemini'), 'Tabs must include Gemini');
 assert(fakeDom.modelProviderModalList.innerHTML.includes('GPT-6.1 Sol'), 'List must include GPT-6.1 Sol');
 assert(!fakeDom.modelProviderModalList.innerHTML.includes('GPT OSS 120B'), 'ChatGPT excludes Antigravity GPT OSS');
@@ -207,21 +207,21 @@ assert(fakeDom.modelProviderModalList.innerHTML.includes('GPT OSS 120B'));
 sandbox.selectModelFromPopup('ag/gpt-oss-120b-medium');
 assert.equal(sandbox.currentSelectedModel, 'ag/gpt-oss-120b-medium');
 assert(fakeDom.modelProviderModal.classList.contains('hidden'), 'Popup must close after selection');
-assert.equal(fakeDom.currentModelName.innerText, 'GPT OSS 120B', 'Active model name in header must update');
+assert.equal(fakeDom.currentModelName.textContent, 'GPT OSS 120B', 'Active model name in header must update');
 
 sandbox.openModelProviderPopup('claude');
-assert.equal(fakeDom.modelProviderModalTitle.innerText.includes('Anthropic'), true);
+assert.equal(fakeDom.modelProviderModalTitle.textContent.includes('Anthropic'), true);
 for (const id of claudeIds) assert(fakeDom.modelProviderModalList.innerHTML.includes(id));
 assert(!fakeDom.modelProviderModalList.innerHTML.includes('ag/claude-'));
 assert(!fakeDom.modelProviderModalList.innerHTML.includes('kr/claude-'));
 sandbox.selectModelFromPopup('cc/claude-sonnet-5-5');
 assert.equal(sandbox.currentSelectedModel, 'cc/claude-sonnet-5-5');
-assert.equal(fakeDom.currentModelName.innerText, 'Claude Sonnet 5.5');
+assert.equal(fakeDom.currentModelName.textContent, 'Claude Sonnet 5.5');
 
 // Antigravity Claude routes remain under Gemini.
 sandbox.openModelProviderPopup('gemini');
 assert(!fakeDom.modelProviderModal.classList.contains('hidden'), 'modelProviderModal must be open for Claude');
-assert(fakeDom.modelProviderModalTitle.innerText.includes('Gemini'), 'Claude is listed under Gemini');
+assert(fakeDom.modelProviderModalTitle.textContent.includes('Gemini'), 'Claude is listed under Gemini');
 assert(fakeDom.modelProviderModalList.innerHTML.includes('Claude Sonnet 5.5'));
 assert(fakeDom.modelProviderModalList.innerHTML.includes('Claude Opus 5.5'));
 assert(!fakeDom.modelProviderModalList.innerHTML.includes('Claude Sonnet 4.6'));
@@ -231,21 +231,20 @@ assert(fakeDom.modelProviderModalList.innerHTML.includes('Gemini 4 Neon'));
 sandbox.selectModelFromPopup('ag/claude-sonnet-5-5-high');
 assert.equal(sandbox.currentSelectedModel, 'ag/claude-sonnet-5-5-high');
 assert(fakeDom.modelProviderModal.classList.contains('hidden'));
-assert.equal(fakeDom.currentModelName.innerText, 'Claude Sonnet 5.5');
+assert.equal(fakeDom.currentModelName.textContent, 'Claude Sonnet 5.5');
 
 // Test 6: Bấm vào Gemini -> Popup hien thi 3.8 Flash, 4 Argon, 3.1 Pro
 sandbox.openModelProviderPopup('gemini');
 assert(!fakeDom.modelProviderModal.classList.contains('hidden'), 'modelProviderModal must be open for Gemini');
-assert(fakeDom.modelProviderModalTitle.innerText.includes('Gemini'), 'Title must mention Gemini');
+assert(fakeDom.modelProviderModalTitle.textContent.includes('Gemini'), 'Title must mention Gemini');
 const familySections = Array.from(fakeDom.modelProviderModalList.innerHTML.matchAll(/<section data-model-family="([^"]+)"[\s\S]*?<\/section>/g));
-assert.deepStrictEqual(familySections.map(match => match[1]), ['chatgpt', 'claude', 'gemini']);
-assert(familySections[0][0].includes('GPT OSS 120B'));
-assert(!familySections[0][0].includes('Claude Sonnet'));
+assert.deepStrictEqual(familySections.map(match => match[1]), ['opus', 'sonnet', 'gpt-other', 'gemini']);
+assert(familySections[0][0].includes('Claude Opus 5.5'));
 assert(familySections[1][0].includes('Claude Sonnet 5.5'));
-assert(familySections[1][0].includes('Claude Opus 5.5'));
-assert(!familySections[1][0].includes('GPT OSS'));
-assert(familySections[2][0].includes('Gemini 4 Neon'));
+assert(familySections[2][0].includes('GPT OSS 120B'));
 assert(!familySections[2][0].includes('Claude Sonnet'));
+assert(familySections[3][0].includes('Gemini 4 Neon'));
+assert(!familySections[3][0].includes('Claude Sonnet'));
 assert(fakeDom.modelProviderModalList.innerHTML.includes('Gemini 4 Hydrogen'));
 assert(fakeDom.modelProviderModalList.innerHTML.includes('ag/gemini-4-hydrogen-high'));
 assert(fakeDom.modelProviderModalList.innerHTML.includes('Gemini 3.8 Flash'));
@@ -266,18 +265,34 @@ assert(fakeDom.modelProviderModalList.innerHTML.includes('ag/gemini-4-neon-xhigh
 // Test 8: Bấm vào Kiro -> Popup hien thi cac model Kiro va chon duoc
 sandbox.openModelProviderPopup('kiro');
 assert(!fakeDom.modelProviderModal.classList.contains('hidden'), 'modelProviderModal must be open for Kiro');
-assert(fakeDom.modelProviderModalTitle.innerText.includes('Kiro'), 'Title must mention Kiro');
+assert(fakeDom.modelProviderModalTitle.textContent.includes('Kiro'), 'Title must mention Kiro');
 assert(fakeDom.modelProviderModalList.innerHTML.includes('kr/claude-opus-5.5'));
 assert(fakeDom.modelProviderModalList.innerHTML.includes('kr/claude-sonnet-5'));
 assert(fakeDom.modelProviderModalList.innerHTML.includes('data-model-family="opus"'));
 assert(fakeDom.modelProviderModalList.innerHTML.includes('data-model-family="sonnet"'));
 const kiroList = fakeDom.modelProviderModalList.innerHTML;
-assert(kiroList.indexOf("selectModelFromPopup('kr/claude-opus-5.5')") < kiroList.indexOf("selectModelFromPopup('kr/claude-opus-5.5-thinking')"));
-assert(kiroList.indexOf("selectModelFromPopup('kr/claude-opus-5.5-thinking')") < kiroList.indexOf("selectModelFromPopup('kr/claude-opus-5.5-agentic')"));
+assert(kiroList.indexOf('data-model-id="kr/claude-opus-5.5"') < kiroList.indexOf('data-model-id="kr/claude-opus-5.5-thinking"'));
+assert(kiroList.indexOf('data-model-id="kr/claude-opus-5.5-thinking"') < kiroList.indexOf('data-model-id="kr/claude-opus-5.5-agentic"'));
 sandbox.selectModelFromPopup('kr/claude-sonnet-5');
 assert.equal(sandbox.currentSelectedModel, 'kr/claude-sonnet-5');
-assert.equal(fakeDom.currentModelName.innerText, 'Kiro Claude Sonnet 5');
+assert.equal(fakeDom.currentModelName.textContent, 'Kiro Claude Sonnet 5');
 
 // Newly discovered providers remain selectable.
 sandbox.selectModelFromPopup('cx/gpt-6.2-sol');
 assert.equal(sandbox.currentSelectedModel, 'cx/gpt-6.2-sol');
+
+// Profile tuy bien: model khong co tien to, ten co ky tu HTML, nhom moi -> van mo duoc popup va chon duoc.
+sandbox.MODELS.splice(0, sandbox.MODELS.length,
+  { id: 'claude-opus-5', name: 'Claude Opus 5', group: 'claude', provider: 'X', tag: '', iconType: 'claude' },
+  { id: 'gpt-6.2-sol', name: 'GPT <6.2>', group: 'custom', groupLabel: 'Custom', provider: 'X', tag: '', iconType: 'openai' });
+sandbox.renderModelSelector();
+assert(fakeDom.modelListOptions.innerHTML.includes('data-provider-id="custom"'), 'Custom group must be listed');
+assert(!fakeDom.modelListOptions.innerHTML.includes('data-provider-id="kiro"'), 'Empty groups are hidden');
+sandbox.openModelProviderPopup('custom');
+assert(!fakeDom.modelProviderModal.classList.contains('hidden'));
+assert(fakeDom.modelProviderModalList.innerHTML.includes('GPT &lt;6.2&gt;'), 'Model names are escaped');
+sandbox.selectModelFromPopup('gpt-6.2-sol');
+assert.equal(sandbox.currentSelectedModel, 'gpt-6.2-sol');
+sandbox.selectModelFromPopup('not-in-profile');
+assert.equal(sandbox.currentSelectedModel, 'gpt-6.2-sol', 'Unknown model ids are rejected');
+console.log('Custom profile picker tests passed');

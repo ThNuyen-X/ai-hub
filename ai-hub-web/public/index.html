@@ -2338,7 +2338,7 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <rect x="3" y="3" width="18" height="18" rx="2.5" stroke-width="2"/>
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v18"/>
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-3-3 3-3"/>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16.5 15l-3-3 3-3"/>
           </svg>
         </button>
 
@@ -2585,7 +2585,7 @@
 
         <!-- Model Selector Dropdown Button -->
         <div class="relative">
-          <button id="modelDropdownBtn" onclick="toggleModelDropdown()"
+          <button id="modelDropdownBtn" onclick="toggleModelDropdown()" aria-haspopup="menu" aria-expanded="false"
                   type="button"
                   class="flex items-center space-x-1 sm:space-x-1.5 px-2 sm:px-3 py-1.5 rounded-lg border text-xs font-medium ease-spring hover:bg-[var(--bg-hover)] shadow-2xs transition-colors"
                   style="background: var(--bg-card); border-color: var(--border); color: var(--text-main);">
@@ -3809,7 +3809,7 @@
       <!-- Header -->
       <div class="px-3.5 py-3 sm:px-5 sm:py-3.5 border-b flex items-center justify-between shrink-0" style="border-color: var(--border-subtle);">
         <div class="flex items-center space-x-2.5 sm:space-x-3 min-w-0">
-          <button onclick="backToModelMenu()" type="button" class="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--text-sub)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)] transition-colors active:scale-95 shrink-0" title="Quay lại danh mục nhà cung cấp (Esc)">
+          <button onclick="backToModelMenu(event)" type="button" class="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--text-sub)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)] transition-colors active:scale-95 shrink-0" title="Quay lại danh mục nhà cung cấp (Esc)">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
           </button>
           <div id="modelProviderModalIcon" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 border shadow-xs" style="border-color: var(--border);"></div>
@@ -3823,6 +3823,12 @@
         </div>
       </div>
 
+      <div class="px-2.5 sm:px-4 pt-2.5 shrink-0" style="background: var(--bg-card);">
+        <input id="modelPickerSearch" type="search" autocomplete="off" spellcheck="false" oninput="onModelPickerSearch(this.value)"
+               placeholder="Tìm model trong mọi nhóm (tên hoặc ID)…" aria-label="Tìm model"
+               class="w-full px-3 py-2 rounded-xl border text-xs outline-none focus:ring-1 focus:ring-blue-500/50"
+               style="background: var(--bg-input, var(--bg-hover)); border-color: var(--border); color: var(--text-main);">
+      </div>
       <!-- Quick Provider Switcher Tabs (Dễ dàng chuyển đổi trực tiếp giữa OpenAI, Claude, Gemini) -->
       <div id="modelProviderTabs" class="px-2.5 sm:px-4 py-2 border-b flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0 w-full min-w-0" style="border-color: var(--border-subtle); background: var(--bg-card);"></div>
 
@@ -9900,248 +9906,348 @@
     }
 
     // MODEL SELECTOR & PROVIDER POPUP
+    // Popup 2 cap (nhom nha cung cap -> model). Moi id/ten deu duoc escape va gan qua data-* + event delegation,
+    // khong noi chuoi vao onclick => an toan voi model cua profile tuy bien (khong co tien to "cx/", co dau nhay...).
     let currentModelProviderGroup = null;
+    let modelPickerQuery = '';
+    const MODEL_FAMILY_ORDER = ['opus', 'sonnet', 'haiku', 'claude-other', 'gpt', 'gpt-other', 'gemini', 'other'];
+
+    function modelShortId(id) {
+      const s = String(id || '');
+      const i = s.lastIndexOf('/');
+      return i >= 0 ? s.slice(i + 1) : s;
+    }
+
+    function modelIconHtml(iconType) {
+      return MODEL_ICONS[iconType] || MODEL_ICONS.openai;
+    }
+
+    function isModelAvailable(modelId) {
+      const id = normalizeModelId(modelId);
+      if (!id) return false;
+      return MODELS.some(m => m.id === id || ModelLevels.variants(m).some(v => v.id === id));
+    }
+
+    function getVisibleProviders() {
+      const list = MODEL_PROVIDERS.filter(p => MODELS.some(m => m.group === p.id));
+      for (const m of MODELS) {
+        if (!m.group || list.some(p => p.id === m.group)) continue;
+        list.push({
+          id: m.group, name: m.groupLabel || m.group, subtitle: '', provider: m.provider || '',
+          iconType: m.iconType || 'openai', iconBg: m.iconBg || ModelCatalog.iconBg(m.iconType),
+          badgeColor: 'text-blue-400 bg-blue-500/10 border-blue-500/20'
+        });
+      }
+      return list;
+    }
+
+    function modelSortKey(m) {
+      const id = modelShortId(m.id).toLowerCase();
+      const version = ((id.match(/\d+(?:[.-]\d+)*/) || ['0'])[0]).replace(/-/g, '.');
+      const suffix = id.includes('thinking-agentic') ? 3 : id.includes('agentic') ? 2 : id.includes('thinking') ? 1 : 0;
+      const route = /-sol(?:\[|$|-)/.test(id) ? 0 : /-astra(?:\[|$|-)/.test(id) ? 1 : /-terra(?:\[|$|-)/.test(id) ? 2 : /-luna(?:\[|$|-)/.test(id) ? 3 : 4;
+      return { version, suffix, route, context: id.includes('[1m]') ? 1 : 0, review: id.includes('review') ? 1 : 0 };
+    }
+
+    function sortModelsForPicker(models) {
+      return models.map(m => ({ m, k: modelSortKey(m) })).sort((a, b) => {
+        const x = a.k, y = b.k;
+        return y.version.localeCompare(x.version, 'en', { numeric: true }) || x.route - y.route || x.review - y.review ||
+          x.context - y.context || x.suffix - y.suffix || String(a.m.name || '').localeCompare(String(b.m.name || ''), 'en', { numeric: true });
+      }).map(e => e.m);
+    }
+
+    // Nhom "ho" model theo ten/id, dung chung cho moi profile thay vi phu thuoc tien to cx/ ag/ kr/.
+    function modelFamilyOf(m) {
+      const s = (modelShortId(m.id) + ' ' + (m.name || '')).toLowerCase();
+      if (s.includes('opus')) return { id: 'opus', name: 'Claude Opus', iconType: 'claude' };
+      if (s.includes('sonnet')) return { id: 'sonnet', name: 'Claude Sonnet', iconType: 'claude' };
+      if (s.includes('haiku')) return { id: 'haiku', name: 'Claude Haiku', iconType: 'claude' };
+      if (/claude|fable/.test(s)) return { id: 'claude-other', name: 'Claude khác', iconType: 'claude' };
+      const gpt = s.match(/gpt-?(\d+(?:\.\d+)?)/);
+      if (gpt) return { id: 'gpt' + gpt[1], name: 'GPT-' + gpt[1], iconType: 'openai', version: gpt[1] };
+      if (/gpt|codex|oss|reserve/.test(s)) return { id: 'gpt-other', name: 'GPT / Codex khác', iconType: 'openai' };
+      if (/gemini|argon/.test(s)) return { id: 'gemini', name: 'Gemini', iconType: 'gemini' };
+      return { id: 'other', name: 'Model khác', iconType: m.iconType || 'openai' };
+    }
+
+    function groupModelsByFamily(models) {
+      const buckets = new Map();
+      for (const m of models) {
+        const f = modelFamilyOf(m);
+        if (!buckets.has(f.id)) buckets.set(f.id, { ...f, models: [] });
+        buckets.get(f.id).models.push(m);
+      }
+      const rank = f => {
+        const base = MODEL_FAMILY_ORDER.indexOf(f.version ? 'gpt' : f.id);
+        return base < 0 ? MODEL_FAMILY_ORDER.length : base;
+      };
+      return [...buckets.values()].sort((a, b) => rank(a) - rank(b) ||
+        String(b.version || '').localeCompare(String(a.version || ''), 'en', { numeric: true }));
+    }
+
+    function renderModelCardHtml(m) {
+      const variants = ModelLevels.variants(m);
+      const activeVariant = variants.find(v => v.id === currentSelectedModel);
+      const isSelected = !!activeVariant;
+      const levelMetaOf = level => (ModelLevels.getLevelMeta ? ModelLevels.getLevelMeta(level)
+        : { label: level, icon: '', desc: '' });
+
+      let levelSectionHtml = '';
+      if (variants.length > 1) {
+        const levelButtons = variants.map(v => {
+          const active = v.id === currentSelectedModel;
+          const meta = levelMetaOf(v.level);
+          return `
+            <button type="button" data-model-id="${escapeHtml(v.id)}" aria-pressed="${active}"
+                    class="flex-1 min-w-[70px] sm:min-w-[80px] min-h-[36px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95 touch-manipulation ${
+                      active
+                        ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-blue-400 shadow-sm shadow-blue-500/30'
+                        : 'bg-[var(--bg-card)] border-[var(--border)] text-[var(--text-sub)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)] hover:border-blue-500/40'
+                    }">
+              <span class="text-xs shrink-0">${escapeHtml(meta.icon || '')}</span>
+              <span class="truncate">${escapeHtml(meta.label || v.level)}</span>
+            </button>`;
+        }).join('');
+        const desc = activeVariant ? levelMetaOf(activeVariant.level).desc : 'Chọn cấp độ suy luận phù hợp với tác vụ';
+        levelSectionHtml = `
+          <div class="mt-2.5 pt-2.5 border-t border-[var(--border-subtle)]/70">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[10.5px] font-semibold text-[var(--text-sub)]">Mức suy luận (Reasoning Effort)</span>
+              <span class="text-[10px] text-blue-400 font-medium">${activeVariant ? escapeHtml(activeVariant.level === 'default' ? 'MẶC ĐỊNH' : String(activeVariant.level).toUpperCase()) : 'Chưa kích hoạt'}</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:flex md:flex-wrap gap-1.5 sm:gap-2" role="group" aria-label="Reasoning level">${levelButtons}</div>
+            ${desc ? `<div class="mt-1.5 text-[10px] text-[var(--text-sub)] opacity-80 truncate">${escapeHtml(desc)}</div>` : ''}
+          </div>`;
+      }
+
+      return `
+        <div class="rounded-xl sm:rounded-2xl border transition-all duration-200 p-3 sm:p-3.5 ${
+          isSelected
+            ? 'border-blue-500/50 bg-blue-500/[0.08] shadow-sm ring-1 ring-blue-500/30'
+            : 'border-[var(--border-subtle)] bg-[var(--bg-card)]/40 hover:border-[var(--border)] hover:bg-[var(--bg-hover)]/60'
+        }">
+          <div role="button" tabindex="0" data-model-id="${escapeHtml(m.id)}" class="flex items-center justify-between gap-3 cursor-pointer" title="${escapeHtml(m.id)}">
+            <div class="flex items-center space-x-3 min-w-0">
+              <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 border shadow-xs"
+                   style="background: ${escapeHtml(m.iconBg || ModelCatalog.iconBg(m.iconType))}; border-color: var(--border);">${modelIconHtml(m.iconType)}</div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-xs sm:text-sm font-bold ${isSelected ? 'text-blue-400' : 'text-[var(--text-main)]'}">${escapeHtml(m.name || m.id)}</span>
+                  ${m.provider ? `<span class="text-[9.5px] px-1.5 py-0.5 rounded bg-[var(--badge-bg)] text-[var(--text-sub)] border border-[var(--border-subtle)]">${escapeHtml(m.provider)}</span>` : ''}
+                  ${isSelected ? '<span class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">Đang chọn</span>' : ''}
+                </div>
+                <div class="text-[11px] text-[var(--text-sub)] mt-0.5 truncate">${escapeHtml(m.tag || m.id)}</div>
+              </div>
+            </div>
+            <span class="shrink-0 ${isSelected
+              ? 'w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-xs font-bold'
+              : 'min-h-[30px] px-3 py-1 rounded-lg text-xs font-semibold text-[var(--text-main)] bg-[var(--bg-hover)] border border-[var(--border)] flex items-center'}">${isSelected ? '✓' : 'Chọn'}</span>
+          </div>
+          ${levelSectionHtml}
+        </div>`;
+    }
 
     function renderModelSelector() {
       renderAuxiliaryModelSelector();
-      const cur = resolveModelMeta(currentSelectedModel);
+      const available = isModelAvailable(currentSelectedModel);
+      const cur = resolveModelMeta(currentSelectedModel) || MODELS[0] || {};
       const iconEl = document.getElementById('currentModelIcon');
       const nameEl = document.getElementById('currentModelName');
-      
-      if (iconEl) iconEl.innerHTML = MODEL_ICONS[cur.iconType] || MODEL_ICONS.openai;
-      if (nameEl) nameEl.innerText = cur.name;
+      if (iconEl) iconEl.innerHTML = modelIconHtml(cur.iconType);
+      if (nameEl) nameEl.textContent = available ? (cur.name || modelShortId(currentSelectedModel)) : (modelShortId(currentSelectedModel) || 'Chọn model');
+      const btn = document.getElementById('modelDropdownBtn');
+      if (btn) btn.classList.toggle('ring-1', !available && !!currentSelectedModel);
+      if (btn) btn.classList.toggle('ring-amber-500/60', !available && !!currentSelectedModel);
 
       const listEl = document.getElementById('modelListOptions');
-      if (listEl) {
-        listEl.innerHTML = MODEL_PROVIDERS.map(p => {
-          const groupModels = MODELS.filter(m => m.group === p.id);
-          const isGroupActive = cur.group === p.id;
-          const activeModelInGroup = isGroupActive ? cur : null;
-          return `
-            <div onclick="openModelProviderPopup('${p.id}')"
-                 class="px-2.5 py-2.5 rounded-xl flex items-center justify-between cursor-pointer ease-spring border transition-all ${
-                   isGroupActive ? 'bg-blue-500/10 border-blue-500/35 shadow-2xs' : 'hover:bg-[var(--bg-hover)] border-transparent'
-                 }">
-              <div class="flex items-center space-x-2.5 min-w-0">
-                <div class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border shadow-2xs"
-                     style="background: ${p.iconBg}; border-color: var(--border);">
-                  ${MODEL_ICONS[p.iconType] || MODEL_ICONS.openai}
-                </div>
-                <div class="min-w-0">
-                  <div class="text-xs font-bold flex items-center gap-1.5 ${isGroupActive ? 'text-blue-400' : 'text-[var(--text-main)]'}">
-                    <span>${p.name}</span>
-                    ${isGroupActive ? `<span class="text-[9px] font-medium px-1.5 py-0.2 rounded-full border ${p.badgeColor}">Đang dùng: ${activeModelInGroup?.name || cur.name}</span>` : ''}
-                  </div>
-                  <div class="text-[10px] text-[var(--text-sub)] truncate">${p.subtitle}</div>
-                </div>
-              </div>
-              <div class="flex items-center space-x-1 shrink-0 ml-2 text-[var(--text-sub)]">
-                <span class="text-xs font-bold opacity-60">›</span>
-              </div>
-            </div>
-          `;
-        }).join('');
+      if (!listEl) return;
+      const providers = getVisibleProviders();
+      const activeGroup = available ? cur.group : null;
+      let html = '';
+      if (currentSelectedModel && !available) {
+        html += `<div class="mx-1 mb-1.5 px-2.5 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-[10.5px] text-amber-400">
+          Model <b>${escapeHtml(modelShortId(currentSelectedModel))}</b> không có trong nhà cung cấp đang dùng. Hãy chọn model khác.</div>`;
+      }
+      if (!providers.length) {
+        html += '<div class="px-2.5 py-3 text-[11px] text-[var(--text-sub)]">Chưa có model nào. Mở Cài đặt nhà cung cấp AI để thêm model.</div>';
+      }
+      html += providers.map(p => {
+        const count = MODELS.filter(m => m.group === p.id).length;
+        const isActive = p.id === activeGroup;
+        return `
+          <button type="button" data-provider-id="${escapeHtml(p.id)}"
+                  class="w-full text-left px-2.5 py-2.5 rounded-xl flex items-center justify-between cursor-pointer ease-spring border transition-all ${
+                    isActive ? 'bg-blue-500/10 border-blue-500/35 shadow-2xs' : 'hover:bg-[var(--bg-hover)] border-transparent'
+                  }">
+            <span class="flex items-center space-x-2.5 min-w-0">
+              <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border shadow-2xs"
+                    style="background: ${escapeHtml(p.iconBg || ModelCatalog.iconBg(p.iconType))}; border-color: var(--border);">${modelIconHtml(p.iconType)}</span>
+              <span class="min-w-0 block">
+                <span class="text-xs font-bold flex items-center gap-1.5 ${isActive ? 'text-blue-400' : 'text-[var(--text-main)]'}">
+                  <span class="truncate">${escapeHtml(p.name || p.id)}</span>
+                  <span class="text-[9px] px-1.5 rounded-full bg-[var(--badge-bg)] text-[var(--text-sub)] shrink-0">${count}</span>
+                </span>
+                <span class="block text-[10px] truncate ${isActive ? 'text-blue-300/90' : 'text-[var(--text-sub)]'}">${escapeHtml(isActive ? 'Đang dùng: ' + (cur.name || '') : (p.subtitle || p.provider || ''))}</span>
+              </span>
+            </span>
+            <span class="text-xs font-bold opacity-60 shrink-0 ml-2 text-[var(--text-sub)]">›</span>
+          </button>`;
+      }).join('');
+      listEl.innerHTML = html;
+      if (!listEl.dataset.bound) {
+        listEl.dataset.bound = '1';
+        listEl.addEventListener('click', e => {
+          const item = e.target.closest('[data-provider-id]');
+          if (item && listEl.contains(item)) openModelProviderPopup(item.dataset.providerId);
+        });
       }
     }
 
-    function openModelProviderPopup(groupId) {
-      if (!groupId) {
-        const curMeta = resolveModelMeta(currentSelectedModel);
-        groupId = curMeta?.group || 'chatgpt';
+    function bindModelProviderModal() {
+      const listEl = document.getElementById('modelProviderModalList');
+      const tabsEl = document.getElementById('modelProviderTabs');
+      if (listEl && !listEl.dataset.bound) {
+        listEl.dataset.bound = '1';
+        const pick = e => {
+          const item = e.target.closest('[data-model-id]');
+          if (!item || !listEl.contains(item)) return;
+          e.preventDefault();
+          selectModelFromPopup(item.dataset.modelId);
+        };
+        listEl.addEventListener('click', pick);
+        listEl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') pick(e); });
       }
-      currentModelProviderGroup = groupId;
-      closeModelDropdown();
-      const provider = MODEL_PROVIDERS.find(p => p.id === groupId) || MODEL_PROVIDERS[0];
-      const modelSortKey = m => {
-        const id = m.id.split('/')[1];
-        const version = id.match(/\d+(?:[.-]\d+)*/)?.[0]?.replace(/-/g, '.') || '0';
-        const suffix = id.includes('thinking-agentic') ? 3 : id.includes('agentic') ? 2 : id.includes('thinking') ? 1 : 0;
-        const route = /-sol(?:\[|$|-)/.test(id) ? 0 : /-astra(?:\[|$|-)/.test(id) ? 1 : /-terra(?:\[|$|-)/.test(id) ? 2 : /-luna(?:\[|$|-)/.test(id) ? 3 : 4;
-        return { version, suffix, route, context: id.includes('[1m]') ? 1 : 0, review: id.includes('review') ? 1 : 0 };
-      };
-      const groupModels = MODELS.filter(m => m.group === provider.id).sort((a, b) => {
-        const x = modelSortKey(a), y = modelSortKey(b);
-        return y.version.localeCompare(x.version, 'en', { numeric: true }) || x.route - y.route || x.review - y.review || x.context - y.context || x.suffix - y.suffix || a.name.localeCompare(b.name, 'en', { numeric: true });
-      });
-      
-      const modal = document.getElementById('modelProviderModal');
+      if (tabsEl && !tabsEl.dataset.bound) {
+        tabsEl.dataset.bound = '1';
+        tabsEl.addEventListener('click', e => {
+          const tab = e.target.closest('[data-provider-id]');
+          if (!tab || !tabsEl.contains(tab)) return;
+          currentModelProviderGroup = tab.dataset.providerId;
+          modelPickerQuery = '';
+          const search = document.getElementById('modelPickerSearch');
+          if (search) search.value = '';
+          renderModelProviderModal();
+        });
+      }
+    }
+
+    function onModelPickerSearch(value) {
+      modelPickerQuery = String(value || '');
+      renderModelProviderModalList();
+    }
+
+    function renderModelProviderModalList() {
+      const listEl = document.getElementById('modelProviderModalList');
+      if (!listEl) return;
+      const q = modelPickerQuery.trim().toLowerCase();
+      const source = q
+        ? MODELS.filter(m => [m.name, m.id, m.tag, m.provider, m.groupLabel].some(v => String(v || '').toLowerCase().includes(q)))
+        : MODELS.filter(m => m.group === currentModelProviderGroup);
+      const models = sortModelsForPicker(source);
+      if (!models.length) {
+        listEl.innerHTML = `<div class="py-8 text-center text-xs text-[var(--text-sub)]">${q ? 'Không tìm thấy model khớp “' + escapeHtml(modelPickerQuery.trim()) + '”.' : 'Nhóm này chưa có model.'}</div>`;
+        return;
+      }
+      const families = groupModelsByFamily(models);
+      if (q || models.length <= 6 || families.length < 2) {
+        listEl.innerHTML = models.map(renderModelCardHtml).join('');
+        return;
+      }
+      listEl.innerHTML = families.map(f => `
+        <section data-model-family="${escapeHtml(f.id)}" class="space-y-2.5" aria-label="${escapeHtml(f.name)}">
+          <h4 class="flex items-center gap-2 px-1 pt-2 text-xs font-bold text-[var(--text-main)]">
+            ${modelIconHtml(f.iconType)}<span>${escapeHtml(f.name)}</span>
+            <span class="text-[10px] font-medium text-[var(--text-sub)]">(${f.models.length})</span>
+          </h4>
+          ${f.models.map(renderModelCardHtml).join('')}
+        </section>`).join('');
+    }
+
+    function renderModelProviderModal() {
+      bindModelProviderModal();
+      const providers = getVisibleProviders();
+      const provider = providers.find(p => p.id === currentModelProviderGroup) || providers[0];
+      if (!provider) return;
+      currentModelProviderGroup = provider.id;
+      const groupCount = MODELS.filter(m => m.group === provider.id).length;
+
       const titleEl = document.getElementById('modelProviderModalTitle');
       const subEl = document.getElementById('modelProviderModalSubtitle');
       const iconEl = document.getElementById('modelProviderModalIcon');
-      const listEl = document.getElementById('modelProviderModalList');
       const tabsEl = document.getElementById('modelProviderTabs');
       const currentLabelEl = document.getElementById('modelProviderModalCurrentLabel');
-      
-      if (titleEl) titleEl.innerText = `Mô hình ${provider.name} (${provider.provider})`;
-      if (subEl) subEl.innerText = `${groupModels.length} mô hình sẵn sàng qua ${(typeof window !== 'undefined' && window.activeLlmProfileName) || 'nhà cung cấp AI'}`;
-      if (iconEl) {
-        iconEl.style.background = provider.iconBg;
-        iconEl.innerHTML = MODEL_ICONS[provider.iconType] || MODEL_ICONS.openai;
-      }
 
+      if (titleEl) titleEl.textContent = 'Mô hình ' + (provider.name || provider.id) + (provider.provider ? ' (' + provider.provider + ')' : '');
+      if (subEl) subEl.textContent = groupCount + ' mô hình sẵn sàng qua ' + ((typeof window !== 'undefined' && window.activeLlmProfileName) || 'nhà cung cấp AI');
+      if (iconEl) {
+        iconEl.style.background = provider.iconBg || ModelCatalog.iconBg(provider.iconType);
+        iconEl.innerHTML = modelIconHtml(provider.iconType);
+      }
       if (tabsEl) {
-        tabsEl.innerHTML = MODEL_PROVIDERS.map(p => {
-          const isActive = p.id === groupId;
+        tabsEl.innerHTML = providers.map(p => {
+          const isActive = p.id === provider.id;
           const count = MODELS.filter(m => m.group === p.id).length;
           return `
-            <button type="button" onclick="openModelProviderPopup('${p.id}')"
+            <button type="button" data-provider-id="${escapeHtml(p.id)}" aria-pressed="${isActive}"
                     class="px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shrink-0 transition-all border ${
-                      isActive 
-                        ? 'bg-blue-600 text-white border-blue-500 shadow-sm shadow-blue-500/25' 
+                      isActive
+                        ? 'bg-blue-600 text-white border-blue-500 shadow-sm shadow-blue-500/25'
                         : 'bg-[var(--bg-card)] text-[var(--text-sub)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)] border-[var(--border-subtle)]'
                     }">
-              <span class="w-3.5 h-3.5 rounded flex items-center justify-center shrink-0" style="background: ${p.iconBg}">
-                ${MODEL_ICONS[p.iconType] || ''}
-              </span>
-              <span>${p.name}</span>
-              <span class="text-[9.5px] px-1 py-0.2 rounded-full ${isActive ? 'bg-white/20 text-white' : 'bg-[var(--badge-bg)] text-[var(--text-sub)]'} ">${count}</span>
-            </button>
-          `;
+              <span class="w-3.5 h-3.5 rounded flex items-center justify-center shrink-0">${modelIconHtml(p.iconType)}</span>
+              <span>${escapeHtml(p.name || p.id)}</span>
+              <span class="text-[9.5px] px-1 rounded-full ${isActive ? 'bg-white/20 text-white' : 'bg-[var(--badge-bg)] text-[var(--text-sub)]'}">${count}</span>
+            </button>`;
         }).join('');
       }
-
       if (currentLabelEl) {
-        const curMeta = resolveModelMeta(currentSelectedModel);
-        currentLabelEl.innerHTML = `Đang kích hoạt: <span class="font-bold text-[var(--text-main)]">${escapeHtml(curMeta?.name || currentSelectedModel)}</span>`;
+        const available = isModelAvailable(currentSelectedModel);
+        const curMeta = available ? resolveModelMeta(currentSelectedModel) : null;
+        currentLabelEl.innerHTML = 'Đang kích hoạt: <span class="font-bold text-[var(--text-main)]">' +
+          escapeHtml(curMeta?.name || modelShortId(currentSelectedModel) || '—') + '</span>' +
+          (available ? '' : ' <span class="text-amber-400">(không có trong nhà cung cấp hiện tại)</span>');
       }
-      
-      if (listEl) {
-        const renderModelCard = m => {
-          const variants = ModelLevels.variants(m);
-          const activeVariant = variants.find(v => v.id === currentSelectedModel);
-          const isSelected = !!activeVariant;
+      renderModelProviderModalList();
+    }
 
-          let levelSectionHtml = '';
-          if (variants.length > 1) {
-            const activeLevelKey = activeVariant ? activeVariant.level : null;
-            const levelButtons = variants.map(v => {
-              const active = v.id === currentSelectedModel;
-              const meta = (typeof ModelLevels !== 'undefined' && ModelLevels.getLevelMeta) 
-                ? ModelLevels.getLevelMeta(v.level) 
-                : { label: v.level === 'default' ? 'Mặc định' : v.level[0].toUpperCase() + v.level.slice(1), icon: '⚡' };
-              return `
-                <button type="button"
-                        aria-pressed="${active}"
-                        onclick="event.stopPropagation(); selectModelFromPopup('${v.id}')"
-                        class="flex-1 min-w-[70px] sm:min-w-[80px] min-h-[36px] sm:min-h-[38px] px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-95 touch-manipulation ${
-                          active
-                            ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-blue-400 font-bold shadow-sm shadow-blue-500/30 ring-1 ring-blue-300/40'
-                            : 'bg-[var(--bg-card)] border-[var(--border)] text-[var(--text-sub)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)] hover:border-blue-500/40'
-                        }">
-                  <span class="text-xs shrink-0">${meta.icon}</span>
-                  <span class="truncate">${meta.label}</span>
-                  ${active ? '<span class="w-1.5 h-1.5 rounded-full bg-white ml-0.5 shrink-0"></span>' : ''}
-                </button>
-              `;
-            }).join('');
-
-            const currentDesc = activeVariant 
-              ? ((typeof ModelLevels !== 'undefined' && ModelLevels.getLevelMeta) ? ModelLevels.getLevelMeta(activeVariant.level).desc : '')
-              : 'Chọn cấp độ suy luận phù hợp với tác vụ';
-
-            levelSectionHtml = `
-              <div class="mt-2.5 pt-2.5 border-t border-[var(--border-subtle)]/70">
-                <div class="flex items-center justify-between mb-1.5">
-                  <span class="text-[10.5px] font-semibold text-[var(--text-sub)] flex items-center gap-1.5">
-                    <svg class="w-3.5 h-3.5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                    <span>Mức suy luận (Reasoning Effort):</span>
-                  </span>
-                  <span class="text-[10px] text-blue-400 font-medium">${activeLevelKey ? (activeLevelKey === 'default' ? 'MẶC ĐỊNH' : activeLevelKey.toUpperCase()) : 'Chưa kích hoạt'}</span>
-                </div>
-                <div class="grid grid-cols-2 sm:grid-cols-3 md:flex md:flex-wrap gap-1.5 sm:gap-2" role="group" aria-label="Reasoning level" onclick="event.stopPropagation()">
-                  ${levelButtons}
-                </div>
-                ${currentDesc ? `
-                  <div class="mt-1.5 text-[10px] text-[var(--text-sub)] opacity-80 flex items-center gap-1">
-                    <span class="w-1 h-1 rounded-full bg-blue-400 shrink-0"></span>
-                    <span class="truncate">${currentDesc}</span>
-                  </div>
-                ` : ''}
-              </div>
-            `;
-          }
-
-          return `
-            <div class="rounded-xl sm:rounded-2xl border transition-all duration-200 p-3 sm:p-3.5 ${
-              isSelected 
-                ? 'border-blue-500/50 bg-blue-500/[0.08] shadow-sm ring-1 ring-blue-500/30' 
-                : 'border-[var(--border-subtle)] bg-[var(--bg-card)]/40 hover:border-[var(--border)] hover:bg-[var(--bg-hover)]/60'
-            }">
-              <div class="flex items-start sm:items-center justify-between gap-3 cursor-pointer" onclick="selectModelFromPopup('${m.id}')">
-                <div class="flex items-start sm:items-center space-x-3 min-w-0">
-                  <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 border shadow-xs"
-                       style="background: ${m.iconBg}; border-color: var(--border);">
-                    ${MODEL_ICONS[m.iconType] || MODEL_ICONS.openai}
-                  </div>
-                  <div class="min-w-0">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="text-xs sm:text-sm font-bold ${isSelected ? 'text-blue-400' : 'text-[var(--text-main)]'}">${m.name}</span>
-                      <span class="text-[9.5px] px-1.5 py-0.2 rounded bg-[var(--badge-bg)] text-[var(--text-sub)] border border-[var(--border-subtle)]">${m.provider}</span>
-                      ${isSelected ? `<span class="text-[9px] font-semibold px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">Đang chọn${activeVariant && activeVariant.level && activeVariant.level !== 'default' ? ': ' + activeVariant.level.toUpperCase() : ''}</span>` : ''}
-                    </div>
-                    <div class="text-[11px] text-[var(--text-sub)] mt-0.5 line-clamp-1">${m.tag}</div>
-                  </div>
-                </div>
-                <div class="shrink-0 flex items-center">
-                  ${isSelected
-                    ? `<span class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center text-xs sm:text-sm font-bold shadow-xs" title="Đang sử dụng">✓</span>`
-                    : `<button onclick="event.stopPropagation(); selectModelFromPopup('${m.id}')" type="button" class="min-h-[30px] sm:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold text-[var(--text-main)] bg-[var(--bg-hover)] hover:bg-blue-600 hover:text-white border border-[var(--border)] transition-all active:scale-95 shadow-xs">Chọn</button>`
-                  }
-                </div>
-              </div>
-              ${levelSectionHtml}
-            </div>
-          `;
-        };
-        const kiroFamily = m => {
-          const id = m.id.toLowerCase();
-          return id.includes('claude-opus') ? 'opus' : id.includes('claude-sonnet') ? 'sonnet' : id.includes('claude-haiku') ? 'haiku' : id.includes('/gpt-') ? 'gpt' : 'other';
-        };
-        const families = provider.id === 'kiro' ? [
-          { id: 'opus', name: 'Claude Opus', iconType: 'claude' },
-          { id: 'sonnet', name: 'Claude Sonnet', iconType: 'claude' },
-          { id: 'haiku', name: 'Claude Haiku', iconType: 'claude' },
-          { id: 'gpt', name: 'ChatGPT', iconType: 'openai' },
-          { id: 'other', name: 'DeepSeek / Qwen / GLM / MiniMax', iconType: 'kiro' }
-        ].map(f => ({ ...f, matches: m => kiroFamily(m) === f.id })) : provider.id === 'chatgpt' ? [
-          { id: 'gpt62', name: 'GPT-6.2', iconType: 'openai', matches: m => m.id.startsWith('cx/gpt-6.2-') },
-          { id: 'gpt61', name: 'GPT-6.1', iconType: 'openai', matches: m => m.id.startsWith('cx/gpt-6.1-') },
-          { id: 'gpt6', name: 'GPT-6', iconType: 'openai', matches: m => m.id.startsWith('cx/gpt-6-') },
-          { id: 'gpt56', name: 'GPT-5.6', iconType: 'openai', matches: m => m.id.startsWith('cx/gpt-5.6-') },
-          { id: 'other', name: 'Reserve / Auto Review', iconType: 'openai', matches: m => !/^cx\/gpt-(?:6\.2|6\.1|6|5\.6)-/.test(m.id) }
-        ] : provider.id === 'gemini' ? [
-            { id: 'chatgpt', name: 'ChatGPT', iconType: 'openai', matches: m => m.id.startsWith('ag/gpt-') },
-            { id: 'claude', name: 'Claude', iconType: 'claude', matches: m => m.id.startsWith('ag/claude-') },
-            { id: 'gemini', name: 'Gemini', iconType: 'gemini', matches: m => !m.id.startsWith('ag/gpt-') && !m.id.startsWith('ag/claude-') }
-          ] : null;
-        if (families) {
-          listEl.innerHTML = families.map(family => {
-            const models = groupModels.filter(family.matches);
-            if (!models.length) return '';
-            return `
-              <section data-model-family="${family.id}" aria-labelledby="model-family-${family.id}" class="space-y-2.5">
-                <h4 id="model-family-${family.id}" class="flex items-center gap-2 px-1 pt-2 text-xs font-bold text-[var(--text-main)]">
-                  ${MODEL_ICONS[family.iconType] || ''}
-                  <span>${family.name}</span>
-                  <span class="text-[10px] font-medium text-[var(--text-sub)]">(${models.length})</span>
-                </h4>
-                ${models.map(renderModelCard).join('')}
-              </section>
-            `;
-          }).join('');
-        } else {
-          listEl.innerHTML = groupModels.map(renderModelCard).join('');
+    function openModelProviderPopup(groupId) {
+      try {
+        const providers = getVisibleProviders();
+        if (!providers.length) {
+          showToast('Chưa có model nào. Mở Cài đặt nhà cung cấp AI để thêm model.', 'warning', 3500);
+          return;
         }
-      }
-
-      if (modal) {
-        modal.classList.remove('hidden');
+        if (!groupId || !providers.some(p => p.id === groupId)) {
+          const cur = isModelAvailable(currentSelectedModel) ? resolveModelMeta(currentSelectedModel) : null;
+          groupId = cur && providers.some(p => p.id === cur.group) ? cur.group : providers[0].id;
+        }
+        currentModelProviderGroup = groupId;
+        modelPickerQuery = '';
+        const search = document.getElementById('modelPickerSearch');
+        if (search) search.value = '';
+        closeModelDropdown();
+        renderModelProviderModal();
+        const modal = document.getElementById('modelProviderModal');
+        if (modal) modal.classList.remove('hidden');
+        if (search && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+          requestAnimationFrame(() => search.focus({ preventScroll: true }));
+        }
+      } catch (err) {
+        console.error('[model-picker]', err);
+        showToast('Không mở được danh sách model: ' + (err && err.message ? err.message : err), 'error', 4000);
       }
     }
 
     function selectModelFromPopup(modelId) {
+      if (!modelId) return;
       selectModel(modelId);
       closeModelProviderModal();
+    }
+
+    function isModelProviderModalOpen() {
+      const modal = document.getElementById('modelProviderModal');
+      return !!modal && !modal.classList.contains('hidden');
     }
 
     function closeModelProviderModal() {
@@ -10149,9 +10255,11 @@
       if (modal) modal.classList.add('hidden');
     }
 
-    function backToModelMenu() {
+    function backToModelMenu(event) {
+      // Chan bubble len document-click (neu khong, dropdown vua mo se bi dong ngay).
+      if (event) event.stopPropagation();
       closeModelProviderModal();
-      toggleModelDropdown();
+      openModelDropdown();
     }
 
     const dismissedKiroBannerSessions = new Set();
@@ -10243,6 +10351,10 @@
 
     function selectModel(modelId) {
       modelId = normalizeModelId(modelId);
+      if (!isModelAvailable(modelId)) {
+        showToast('Model không có trong nhà cung cấp đang dùng: ' + modelId, 'error', 3500);
+        return;
+      }
       currentSelectedModel = modelId;
       localStorage.setItem('ai_hub_model', modelId);
       if (currentSessionId) {
@@ -10258,19 +10370,21 @@
       soundEffects.playBop();
     }
 
-    function toggleModelDropdown() {
-      renderAuxiliaryModelSelector();
+    function openModelDropdown() {
       const menu = document.getElementById('modelDropdownMenu');
-      if (menu) {
-        if (menu.classList.contains('hidden-popover')) {
-          closeMobileActionMenu();
-          menu.classList.remove('hidden-popover');
-          menu.classList.add('visible-popover');
-        } else {
-          menu.classList.remove('visible-popover');
-          menu.classList.add('hidden-popover');
-        }
-      }
+      if (!menu) return;
+      closeMobileActionMenu();
+      try { renderModelSelector(); } catch (err) { console.error('[model-picker]', err); }
+      menu.classList.remove('hidden-popover');
+      menu.classList.add('visible-popover');
+      document.getElementById('modelDropdownBtn')?.setAttribute('aria-expanded', 'true');
+    }
+
+    function toggleModelDropdown() {
+      const menu = document.getElementById('modelDropdownMenu');
+      if (!menu) return;
+      if (menu.classList.contains('hidden-popover')) openModelDropdown();
+      else closeModelDropdown();
     }
 
     function closeModelDropdown() {
@@ -10279,6 +10393,7 @@
         menu.classList.remove('visible-popover');
         menu.classList.add('hidden-popover');
       }
+      document.getElementById('modelDropdownBtn')?.setAttribute('aria-expanded', 'false');
     }
 
     // MOBILE ACTION COMBOBOX CONTROLLER
@@ -10369,6 +10484,7 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (isModelProviderModalOpen()) { closeModelProviderModal(); return; }
         closeMobileActionMenu();
         closeModelDropdown();
       }
@@ -10409,7 +10525,7 @@
           <svg class="w-4 h-4 text-blue-500 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <rect x="3" y="3" width="18" height="18" rx="2.5" stroke-width="2"/>
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v18"/>
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 9l3 3-3 3"/>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.5 9l3 3-3 3"/>
           </svg>
         `;
       } else {
@@ -10419,10 +10535,20 @@
           <svg class="w-4 h-4 text-[var(--text-main)] transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <rect x="3" y="3" width="18" height="18" rx="2.5" stroke-width="2"/>
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v18"/>
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 15l-3-3 3-3"/>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16.5 15l-3-3 3-3"/>
           </svg>
         `;
       }
+    }
+
+    // Close the off-canvas sidebar on mobile and keep the header toggle icon in sync.
+    function closeMobileSidebar() {
+      if (window.innerWidth >= 1024) return;
+      const sidebar = document.getElementById('sidebar');
+      const backdrop = document.getElementById('sidebarBackdrop');
+      if (sidebar) sidebar.classList.add('-translate-x-full');
+      if (backdrop) backdrop.classList.add('hidden');
+      updateSidebarToggleUI();
     }
 
     function toggleSidebar(forceState) {
@@ -11354,12 +11480,8 @@
       lastRunningToolCard = null;
       closeFullConversationModal();
       soundEffects.playClick();
-      if (window.innerWidth < 1024) {
-        const sidebar = document.getElementById('sidebar');
-        const backdrop = document.getElementById('sidebarBackdrop');
-        if (sidebar) sidebar.classList.add('-translate-x-full');
-        if (backdrop) backdrop.classList.add('hidden');
-      }
+      // Background restores (initial load/popstate) pass updateUrl=false: keep a sidebar the user just opened.
+      if (updateUrl !== false) closeMobileSidebar();
             // Auto fallback workspace for mobile / new sessions (skip on homepage)
       if (!currentWorkspace && !(opts && opts.noWorkspaceFallback)) {
         try {
@@ -12422,6 +12544,14 @@
           console.log('[HubEvents] Global SSE connected');
         };
 
+        hubSource.addEventListener('memory_pressure', (e) => {
+          try {
+            const info = JSON.parse(e.data);
+            if (info.active) showToast('Máy sắp hết bộ nhớ (còn ' + info.commitFreeMB + ' MB). AI Hub tạm không nhận lượt mới và sẽ dừng lệnh nặng nhất nếu cần.', 'error');
+            else showToast('Bộ nhớ máy đã ổn định trở lại.', 'success');
+          } catch {}
+        });
+
         hubSource.addEventListener('session_turn_started', async (e) => {
           try {
             const data = JSON.parse(e.data);
@@ -12466,6 +12596,14 @@
           } catch (_) {}
         });
 
+        hubSource.addEventListener('session_verify_failed', (e) => {
+          try {
+            const data = JSON.parse(e.data || '{}');
+            const list = (data.failures || []).map(f => String(f.path || '').split(/[\\/]/).pop()).join(', ');
+            if (list && typeof showToast === 'function') showToast('Kiểm tra cú pháp sau lượt phát hiện lỗi: ' + list + ' — agent sẽ được báo ở lượt kế tiếp.', 'warning');
+            if (typeof appendTerminalLog === 'function') for (const f of (data.failures || [])) appendTerminalLog('error', '[Tự kiểm chứng] ' + f.path + ': ' + f.error);
+          } catch {}
+        });
         hubSource.addEventListener('session_turn_completed', (e) => {
           try {
             const data = JSON.parse(e.data || '{}');
@@ -13669,7 +13807,7 @@
 
     function normalizePromptForCompare(text) {
       return String(text || '')
-        .replace(/<(turn-context|ai-hub-instructions|cross-engine-handoff|ai-hub-lessons)\b[^>]*>[\s\S]*?<\/\1>\s*/gi, '')
+        .replace(/<(turn-context|ai-hub-instructions|cross-engine-handoff|ai-hub-lessons|ai-hub-project-map|ai-hub-verify)\b[^>]*>[\s\S]*?<\/\1>\s*/gi, '')
         .replace(/^\[Yêu cầu:[^\]]*\]\s*/i, '')
         .trim();
     }
@@ -14086,22 +14224,13 @@
           currentSessionId = matchedCurrent.id;
           updateSessionUrl(currentSessionId, true);
         }
-        if (window.innerWidth < 1024) {
-          const sidebar = document.getElementById('sidebar');
-          const backdrop = document.getElementById('sidebarBackdrop');
-          if (sidebar) sidebar.classList.add('-translate-x-full');
-          if (backdrop) backdrop.classList.add('hidden');
-        }
+        if (updateUrl !== false) closeMobileSidebar();
         return;
       }
       detachActiveStream();
       soundEffects.playClick();
-      if (window.innerWidth < 1024) {
-        const sidebar = document.getElementById('sidebar');
-        const backdrop = document.getElementById('sidebarBackdrop');
-        if (sidebar) sidebar.classList.add('-translate-x-full');
-        if (backdrop) backdrop.classList.add('hidden');
-      }
+      // Background refreshes (initial restore, hub events, tab focus) pass updateUrl=false.
+      if (updateUrl !== false) closeMobileSidebar();
       const viewVersion = ++sessionViewVersion;
       resetSessionHistoryPaging();
       allowAutoReconnect = false;
@@ -14734,6 +14863,8 @@
         }
         // Remove all streaming blinking cursors
         row.querySelectorAll('.streaming-cursor').forEach(el => el.remove());
+        // A finished response can never have a tool still running.
+        if (typeof finalizeRunningToolCards === 'function') finalizeRunningToolCards({ row });
         if (!progressEl || progressEl._finished) return;
         progressEl._finished = true;
         progressEl.remove();
@@ -15583,6 +15714,36 @@
       }
     }
 
+    // Parallel tool calls each get a card; results are matched by call id (FIFO fallback)
+    // so earlier cards never stay stuck on "Đang chạy...".
+    function trackRunningToolCard(container, card, callId) {
+      if (!container || !card) return;
+      if (card._cardData) card._cardData.callId = callId || '';
+      (container._runningToolCards || (container._runningToolCards = [])).push(card);
+    }
+
+    function takeRunningToolCard(container, callId) {
+      const list = container?._runningToolCards;
+      if (!list || !list.length) return null;
+      let idx = callId ? list.findIndex(c => c._cardData?.callId === callId) : -1;
+      // Unknown/missing id: only fall back to a card that itself has no id (or FIFO when the result has
+      // no id). Never hand a result to a card that is waiting for a different call id.
+      if (idx < 0) idx = callId ? list.findIndex(c => !c._cardData?.callId) : 0;
+      return idx < 0 ? null : list.splice(idx, 1)[0];
+    }
+
+    function finalizeRunningToolCards(container) {
+      const list = container?._runningToolCards || [];
+      container && (container._runningToolCards = []);
+      for (const card of list) updateToolCardResult(card, card._cardData?.output || null, false);
+      // Safety net: any badge in this response still showing the running pill.
+      const root = container?.row || container?.contentBody;
+      root?.querySelectorAll?.('[id^="badge_"] .tool-status-pill.animate-pulse, [id^="badge_"] .workspace-running-spinner').forEach(pill => {
+        const card = pill.closest('[id^="card_"]');
+        if (card) updateToolCardResult(card, card._cardData?.output || null, false);
+      });
+    }
+
     function updateToolCardResult(card, outputText, isError = false) {
       if (!card) return;
       const cardId = card._cardData?.cardId || card.id;
@@ -15706,6 +15867,79 @@
     function escapeJs(str) {
       if (typeof str !== 'string') return String(str || '');
       return escapeHtml(String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n'));
+    }
+
+    function updateSubagentProgress(container, data) {
+      const items = Array.isArray(data && data.items) ? data.items : [];
+      if (!items.length || !container) return;
+      let card = container.subagentProgressCard;
+      if (!card || !card.isConnected) {
+        card = document.createElement('div');
+        card.className = 'subagent-progress my-2.5 rounded-xl border text-xs overflow-hidden';
+        card.setAttribute('role', 'status');
+        card.setAttribute('aria-live', 'polite');
+        card.style.cssText = 'border-color: var(--border-subtle); background: var(--bg-card); color: var(--text-main); overflow-wrap: anywhere;';
+        const body = container.row?.querySelector('.ai-content-body');
+        if (!body) return;
+        body.appendChild(card);
+        container.subagentProgressCard = card;
+      }
+      const running = items.filter(i => i.status === 'running').length;
+      const ago = ts => {
+        if (!ts) return '';
+        const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+        return s < 60 ? s + 's trước' : Math.round(s / 60) + ' phút trước';
+      };
+      const dur = (a, b) => {
+        if (!a || !b) return '';
+        const m = Math.max(0, Math.round((b - a) / 60000));
+        return m < 60 ? m + ' phút' : Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0');
+      };
+      const labels = { running: 'Đang chạy', completed: 'Hoàn tất', failed: 'Lỗi', cancelled: 'Đã hủy', stopped: 'Đã dừng', error: 'Lỗi' };
+      card.replaceChildren();
+      const head = document.createElement('div');
+      head.className = 'flex items-center justify-between gap-2 px-3 py-2 border-b';
+      head.style.borderColor = 'var(--border-subtle)';
+      const title = document.createElement('strong');
+      title.className = 'text-xs font-semibold';
+      title.textContent = '⚡ Subagent: ' + (running ? running + '/' + items.length + ' đang chạy' : 'tất cả ' + items.length + ' đã kết thúc');
+      const hint = document.createElement('span');
+      hint.className = 'text-[10px] text-[var(--text-sub)]';
+      hint.textContent = 'Cập nhật ' + new Date(data.at || Date.now()).toLocaleTimeString('vi-VN');
+      head.append(title, hint);
+      card.appendChild(head);
+      for (const it of items) {
+        const row = document.createElement('div');
+        row.className = 'px-3 py-2 border-b last:border-b-0';
+        row.style.borderColor = 'var(--border-subtle)';
+        const top = document.createElement('div');
+        top.className = 'flex items-center gap-1.5 min-w-0';
+        const dot = document.createElement('span');
+        dot.className = it.status === 'running' ? 'w-2 h-2 rounded-full bg-sky-400 animate-pulse shrink-0' : (it.status === 'completed' ? 'w-2 h-2 rounded-full bg-emerald-500 shrink-0' : 'w-2 h-2 rounded-full bg-red-400 shrink-0');
+        const name = document.createElement('span');
+        name.className = 'font-semibold shrink-0';
+        name.textContent = it.id;
+        const meta = document.createElement('span');
+        meta.className = 'text-[10.5px] text-[var(--text-sub)] truncate';
+        meta.textContent = (labels[it.status] || it.status) + ' · ' + (it.steps || 0) + ' bước · ' + (it.status === 'running' ? 'hoạt động ' + ago(it.updatedAt) : 'chạy ' + dur(it.startedAt, it.updatedAt));
+        top.append(dot, name, meta);
+        row.appendChild(top);
+        if (it.task) {
+          const task = document.createElement('div');
+          task.className = 'mt-0.5 pl-3.5 text-[11px] text-[var(--text-sub)] line-clamp-1';
+          task.title = it.task;
+          task.textContent = 'Nhiệm vụ: ' + it.task;
+          row.appendChild(task);
+        }
+        if (it.action && it.status === 'running') {
+          const act = document.createElement('div');
+          act.className = 'mt-0.5 pl-3.5 text-[11px] font-mono line-clamp-2';
+          act.title = it.action;
+          act.textContent = '↳ ' + it.action;
+          row.appendChild(act);
+        }
+        card.appendChild(row);
+      }
     }
 
     function updateAuxiliaryWorkStatus(container, data) {
@@ -15916,17 +16150,25 @@
           aiContainer.updateProgress(data.text);
           appendTerminalLog('info', data.text);
         }
+      } else if (type === 'subagent_progress') {
+        updateSubagentProgress(aiContainer, data);
+        const runningSubs = (data.items || []).filter(i => i.status === 'running').length;
+        if (runningSubs > 0) aiContainer.updateProgress('Đang chờ ' + runningSubs + ' subagent hoàn tất...');
       } else if (type === 'auxiliary_progress') {
         updateAuxiliaryWorkStatus(aiContainer, data);
       } else if (type === 'tool_call') {
         if (/chrome_devtools/.test(data.tool || data.name || '')) updateBrowserActivity(aiContainer, data.tool || data.name, data.args || {}, 'working', data.id || '');
         if (/auxiliary_model/.test(data.tool || data.name || '')) updateAuxiliaryWorkStatus(aiContainer, { phase: 'waiting', model: getAuxiliaryModel(), task: data.args?.task, mode: data.args?.mode || 'analyze' });
         lastRunningToolCard = appendToolCard(aiContainer, data.tool || data.name, data.args, true);
+        trackRunningToolCard(aiContainer, lastRunningToolCard, data.id);
         aiContainer.updateProgress('Đang thực thi: ' + (data.tool || data.name));
       } else if (type === 'tool_result') {
         const browserCard = aiContainer.row?.querySelector('.browser-activity');
         if (browserCard?.dataset.state === 'working' && (!data.id || !browserCard.dataset.callId || data.id === browserCard.dataset.callId)) updateBrowserActivity(aiContainer, '', {}, data.isError ? 'failed' : 'completed');
-        updateToolCardResult(lastRunningToolCard, data.output, data.isError);
+        // lastRunningToolCard is global (shared across session views): only use it when it belongs to this response.
+        const legacyCard = !aiContainer._runningToolCards && lastRunningToolCard && aiContainer.row?.contains(lastRunningToolCard) ? lastRunningToolCard : null;
+        const resultCard = takeRunningToolCard(aiContainer, data.id) || legacyCard;
+        if (resultCard) updateToolCardResult(resultCard, data.output, data.isError);
         if (aiContainer.auxiliaryWorkActive) updateAuxiliaryWorkStatus(aiContainer, { phase: data.isError ? 'failed' : 'completed' });
         aiContainer.updateProgress('Đang xử lý kết quả & tiếp tục...');
       } else if (type === 'session_file_diffs') {
@@ -15970,11 +16212,17 @@
         if (Array.isArray(data.sessionFileChanges) && data.sessionFileChanges.length > 0) {
           applySessionFileChangesBatch(data.sessionFileChanges);
         }
+        if (data.turnStatsText && aiContainer.contentBody && !aiContainer.contentBody.querySelector('.turn-stats-line')) {
+          const stats = document.createElement('div');
+          stats.className = 'turn-stats-line';
+          stats.style.cssText = 'font-size:11px;opacity:.55;margin-top:6px;font-variant-numeric:tabular-nums;color:var(--text-sub)';
+          stats.title = 'Số bước gọi model · số lần gọi tool · ngữ cảnh lớn nhất · tổng token vào/ra · thời gian chờ model · tổng thời gian lượt';
+          stats.textContent = data.turnStatsText;
+          aiContainer.contentBody.appendChild(stats);
+        }
         lastStreamedTurnSessionId = currentSessionId;
         lastTurnCompletedAt = Date.now();
-        if (lastRunningToolCard) {
-          updateToolCardResult(lastRunningToolCard, lastRunningToolCard._cardData?.output || null, false);
-        }
+        finalizeRunningToolCards(aiContainer);
         if (!aiContainer.completedAt) aiContainer.completedAt = Date.now();
         aiContainer.finishProgress('Tác vụ đã hoàn thành');
         if (!aiContainer._chimePlayed) {
@@ -16019,9 +16267,7 @@
             closeActiveThoughtIfNeeded(aiContainer);
             flushAiTextRender(aiContainer);
             if (aiContainer.viewVersion === sessionViewVersion) {
-              if (lastRunningToolCard) {
-                updateToolCardResult(lastRunningToolCard, lastRunningToolCard._cardData?.output || null, false);
-              }
+              finalizeRunningToolCards(aiContainer);
               if (!aiContainer.completedAt) aiContainer.completedAt = Date.now();
               aiContainer.finishProgress('Đã dừng tác vụ');
             }
@@ -16059,7 +16305,7 @@
         }
 
         const eventNames = [
-          'message', 'text', 'thinking', 'stdout', 'status', 'tool_call', 'tool_result', 'auxiliary_progress',
+          'message', 'text', 'thinking', 'stdout', 'status', 'tool_call', 'tool_result', 'auxiliary_progress', 'subagent_progress',
           'stderr', 'raw_log', 'session_info', 'session_title', 'session_file_diffs', 'session_queue_updated', 'complete', 'finish', 'done', 'error'
         ];
         function scheduleRecovery() {
@@ -16172,9 +16418,10 @@
             if (text) appendAiThinking(aiContainer, text, item.signature || '');
           } else if (item.type === 'toolRequest') {
             const result = item.id && runningItem.toolResponsesMap?.get(item.id);
-            appendToolCard(aiContainer, item.toolCall?.value?.name || item.name || 'tool',
+            const restoredCard = appendToolCard(aiContainer, item.toolCall?.value?.name || item.name || 'tool',
               item.toolCall?.value?.arguments || item.arguments || {}, !result,
               result?.output || null, result?.isError || false);
+            if (!result && typeof trackRunningToolCard === 'function') trackRunningToolCard(aiContainer, restoredCard, item.id);
           }
         }
         if (aiContainer.historyItem) aiContainer.historyItem.rawContent = [...runningItem.rawContent];

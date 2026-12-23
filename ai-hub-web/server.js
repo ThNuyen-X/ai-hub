@@ -12,7 +12,27 @@ const sessionQueue = createSessionQueue({
     : null
 });
 const { createRuntime: createTerminalRuntime, available: terminalAvailable, TERMINAL_INSTRUCTION } = require("./terminal-runtime.cjs");
-const terminalRuntime = createTerminalRuntime({ resolveSession: id => getRunningSession(id, true) });
+const { createMemoryGuard, describeLimitEvent } = require("./memory-guard.cjs");
+const memoryGuard = createMemoryGuard({
+  // Only guard real child processes: sandboxed tests inject a fake child_process whose PIDs must never
+  // be assigned to a Job Object. The helper itself starts lazily on the first attach.
+  enabled: typeof require("node:child_process").ChildProcess === "function" && process.env.AI_HUB_MEMORY_GUARD !== "0",
+  log: msg => console.log(msg),
+  onLimit: (ctx, info) => {
+    if (!ctx || ctx.isFinished) return;
+    try { broadcastToSession(ctx, "stderr", { text: describeLimitEvent(info) }); } catch {}
+  },
+  onPressure: info => {
+    console.warn(`[MEM GUARD] machine commit ${info.active ? "LOW" : "recovered"}: ${info.commitFreeMB}/${info.commitTotalMB} MB free`);
+    const { jobs, ...machine } = info;
+    try { broadcastHubEvent("memory_pressure", machine); } catch {}
+  }
+});
+const terminalRuntime = createTerminalRuntime({
+  resolveSession: id => getRunningSession(id, true),
+  canStart: () => !memoryGuard.isUnderPressure(),
+  onSpawn: (ctx, pid) => { memoryGuard.attach(ctx, pid).catch(() => {}); }
+});
 const { findLogPaths, readCommandLog } = require('./terminal-log.cjs');
 const { readHistoryPage, historyOutput } = require("./session-history.cjs");
 const { resolveScratchRoot, createTurnScratch, cleanupTurnScratch, sweepStaleScratch, scratchInstruction, scratchPolicyInstruction } = require('./session-scratch.cjs');
@@ -48,6 +68,9 @@ const { isTechnicalSessionName, sessionTitle, titleFromContent } = require("./se
 const { cleanWorkspacePath, workspaceKey } = require("./workspace-path.cjs");
 const { MAX_WORKSPACE_SESSIONS, makeWorkspaceSessionRoom } = require("./workspace-session-limit.cjs");
 const { buildSystemInstruction, buildTurnLessonsBlock } = require("./system-instruction.cjs");
+const turnMetrics = require("./turn-metrics.cjs");
+const projectMap = require("./project-map.cjs");
+const postTurnCheck = require("./post-turn-check.cjs");
 const { validateModel: validateAuxiliaryModel, coordinationInstruction } = require("./auxiliary-model.cjs");
 const auxiliarySettings = require("./auxiliary-settings.cjs").createSettings();
 const hubPrefs = require("./hub-prefs.cjs").createPrefs();
@@ -90,7 +113,8 @@ const { installRuntimeDiagnostics } = require("./runtime-diagnostics.cjs");
 const runtimeDiagnostics = installRuntimeDiagnostics(LOG_DIR, process, {
   extra: () => ({
     activeSessions: typeof activeSessions !== "undefined" ? activeSessions.size : 0,
-    terminals: typeof terminalRuntime !== "undefined" ? terminalRuntime.terminals.size : 0
+    terminals: typeof terminalRuntime !== "undefined" ? terminalRuntime.terminals.size : 0,
+    memGuard: typeof memoryGuard !== "undefined" ? memoryGuard.status() : null
   })
 });
 // Gzip text assets for remote (Tailscale/mobile) clients. Compressed bytes are cached per file
@@ -772,7 +796,7 @@ function extractUserPromptTextFromContentJson(contentJson) {
     else if (c.text && typeof c.text.value === "string") userTexts.push(c.text.value);
   }
   return String(userTexts.join("\n") || "")
-    .replace(/<(turn-context|ai-hub-lessons)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<(turn-context|ai-hub-lessons|ai-hub-project-map|ai-hub-verify)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
     .replace(/^\[Yêu cầu:[^\]]*\]\s*/i, "")
     .trim();
 }
@@ -1216,7 +1240,8 @@ function getSessionsList() {
     }
   }
   try {
-    const out = execSync(`"${GOOSE_PATH}" session list`, { encoding: "utf8", timeout: 4000, windowsHide: true });
+    // Rare fallback (DB unreadable): served from a TTL cache refreshed by a non-blocking execFile.
+    const out = gooseSessionListCached();
     const lines = out.split("\n").filter(l => l.trim() && !l.includes("Available sessions:"));
     return lines.map(line => {
       const parts = line.split(" - ");
@@ -1363,19 +1388,38 @@ function getSessionDetail(sessionId, skipCliFallback = false, historyOptions = n
   }
 }
 
+let _gooseSessionListOut = "";
+let _gooseSessionListAt = 0;
+let _gooseSessionListBusy = false;
+function gooseSessionListCached() {
+  if (typeof execFile === "function" && !_gooseSessionListBusy && Date.now() - _gooseSessionListAt > 15000) {
+    _gooseSessionListBusy = true;
+    execFile(GOOSE_PATH, ["session", "list"], { encoding: "utf8", timeout: 6000, windowsHide: true }, (err, stdout) => {
+      _gooseSessionListBusy = false;
+      _gooseSessionListAt = Date.now();
+      if (!err) _gooseSessionListOut = String(stdout || "");
+    });
+  }
+  return _gooseSessionListOut;
+}
+
 let _cachedTailscaleIp = null;
 let _cachedTailscaleIpAt = 0;
+let _tailscaleIpBusy = false;
+function refreshTailscaleIp() {
+  if (_tailscaleIpBusy || typeof execFile !== "function") return;
+  _tailscaleIpBusy = true;
+  execFile("tailscale", ["ip", "-4"], { encoding: "utf8", timeout: 3000, windowsHide: true }, (err, stdout) => {
+    _tailscaleIpBusy = false;
+    _cachedTailscaleIpAt = Date.now();
+    const ip = !err ? String(stdout || "").trim().split(/\r?\n/)[0] : "";
+    if (ip) _cachedTailscaleIp = ip;
+  });
+}
 function getSystemInfo() {
-  const now = Date.now();
-  if (!_cachedTailscaleIp || (now - _cachedTailscaleIpAt) > 60000) {
-    let ip = process.env.AI_HUB_TAILSCALE_IP || "127.0.0.1";
-    try {
-      ip = execSync("tailscale ip -4", { encoding: "utf8", timeout: 2000, windowsHide: true }).trim() || ip;
-    } catch {}
-    _cachedTailscaleIp = ip;
-    _cachedTailscaleIpAt = now;
-  }
-  const tailscaleIp = _cachedTailscaleIp;
+  // Never block the event loop on the tailscale CLI: serve the cached value and refresh in the background.
+  if (!_cachedTailscaleIp || (Date.now() - _cachedTailscaleIpAt) > 60000) refreshTailscaleIp();
+  const tailscaleIp = _cachedTailscaleIp || process.env.AI_HUB_TAILSCALE_IP || "127.0.0.1";
   for (const ctx of activeSessions.values()) {
     if (ctx && !ctx.isFinished && !ctx.resolvedDbId) {
       try {
@@ -1531,6 +1575,11 @@ const llmRetryProxy = createLlmRetryProxy({
 
 const zaloSource = require('./zalo-source.cjs');
 const server = http.createServer((req, res) => {
+  if (req.method === "GET" && req.url === "/api/health") {
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ ok: true, pid: process.pid }));
+    return;
+  }
   if (zaloSource.handle(req, res)) return;
   if (req.url && (req.url === "/v1" || req.url.startsWith("/v1/"))) {
     llmRetryProxy.handleProxyRequest(req, res);
@@ -1627,6 +1676,8 @@ const server = http.createServer((req, res) => {
       return;
     }
     try {
+      const expectedPid = req.headers["x-ai-hub-expected-pid"];
+      if (expectedPid && expectedPid !== String(process.pid)) throw new Error("Restart target changed.");
       if (Date.now() < restartScheduledUntil) throw new Error("A restart is already scheduled.");
       const sessions = restartRecovery.checkpoint(activeSessions.values(), findStoredSession);
       restartScheduledUntil = Date.now() + 120000;
@@ -1891,7 +1942,7 @@ const server = http.createServer((req, res) => {
       if (msg.role === 'user' && msg.metadata?.userVisible === false) continue;
       const text = msg.content.filter(block => block?.type === 'text')
         .map(block => typeof block.text === 'string' ? block.text : '').join('\n')
-        .replace(/<(turn-context|ai-hub-lessons)\b[^>]*>[\s\S]*?<\/\1>/gi, '').trim()
+        .replace(/<(turn-context|ai-hub-lessons|ai-hub-project-map|ai-hub-verify)\b[^>]*>[\s\S]*?<\/\1>/gi, '').trim()
         .slice(-Math.min(2400, remaining));
       if (!text) continue;
       messages.push({ role: msg.role, text });
@@ -3216,6 +3267,9 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
   }
 
   function runQueuedPromptImmediately(sessionId, queueId, overridePayload = {}) {
+    if (memoryGuard.isUnderPressure()) {
+      return { ok: false, status: 503, error: "Machine is low on memory; try again later." };
+    }
     const runningCtx = getRunningSession(sessionId);
     let canonicalId = getCanonicalQueueSessionId(sessionId, runningCtx);
     let aliases = getSessionQueueAliases(sessionId, runningCtx);
@@ -3314,6 +3368,12 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
   }
 
   function executeChatRequest(data, res = createNullResponse(), req = null, queued = null) {
+    if (memoryGuard.isUnderPressure()) {
+      const m = memoryGuard.status().machine || {};
+      res.writeHead(503, { "Content-Type": "application/json; charset=utf-8", "Retry-After": "30" });
+      res.end(JSON.stringify({ error: `Máy đang thiếu bộ nhớ (còn ${m.commitFreeMB ?? "?"}/${m.commitTotalMB ?? "?"} MB commit). Tạm không nhận lượt mới để tránh treo AI Hub; hãy đóng bớt ứng dụng/phiên nặng rồi thử lại.` }));
+      return;
+    }
       const prompt = data.prompt || "";
       const model = normalizeModelId(data.model) || defaultModelId();
       if (model === "ag/claude-sonnet-4-6") {
@@ -3573,6 +3633,7 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
         env.AI_HUB_TERMINAL_URL = `http://${internalHost}:${localProxyAddr.port}`;
         env.AI_HUB_TERMINAL_TOKEN = terminalRuntime.register(sessionCtx, env);
       }
+      env.AI_HUB_WORKSPACE = cwd;
       const hasBrowserBinary = browserAvailable();
       const baseSystemInstruction = buildSystemInstruction(cwd, model) + scratchPolicyInstruction() + coordinationInstruction(auxiliaryModel)
         + (liveTerminalEnabled ? TERMINAL_INSTRUCTION : "");
@@ -3662,7 +3723,8 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
           args: [path.join(__dirname, "terminal-mcp.cjs")],
           env: [
             { name: "AI_HUB_TERMINAL_URL", value: String(env.AI_HUB_TERMINAL_URL || "") },
-            { name: "AI_HUB_TERMINAL_TOKEN", value: String(env.AI_HUB_TERMINAL_TOKEN || "") }
+            { name: "AI_HUB_TERMINAL_TOKEN", value: String(env.AI_HUB_TERMINAL_TOKEN || "") },
+            { name: "AI_HUB_WORKSPACE", value: String(cwd || "") }
           ]
         });
       }
@@ -3683,6 +3745,8 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
       });
       sessionCtx.process = child;
       sessionCtx.info.pid = child.pid;
+      // Budget the whole agent tree (goose + every shell/python/node it spawns) via a Windows Job Object.
+      if (child.pid) memoryGuard.attach(sessionCtx, child.pid).catch(() => {});
       sessionCtx.info.engine = activeEngine.id;
       activeProcess = child;
 
@@ -3715,9 +3779,30 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
         if (nextBase > lastActivityAt) lastActivityAt = nextBase;
         stallWarned = false;
       };
+      // Foreground subagents (delegate) run inside goose without emitting stdout on the parent stream;
+      // treat recent writes to any descendant sub_agent session as activity so they are not stall-killed.
+      let lastSubagentCheckAt = 0;
+      const latestSubagentActivityMs = () => {
+        const now = Date.now();
+        if (now - lastSubagentCheckAt < 30000) return 0;
+        lastSubagentCheckAt = now;
+        let db;
+        try {
+          db = new DatabaseSync(path.join(process.env.APPDATA || "", "Block", "goose", "data", "sessions", "sessions.db"), { readOnly: true });
+          const row = db.prepare("WITH RECURSIVE kids(id) AS (SELECT id FROM sessions WHERE parent_session_id = ? UNION SELECT s.id FROM sessions s JOIN kids k ON s.parent_session_id = k.id) SELECT MAX(updated_at) AS t FROM sessions WHERE id IN (SELECT id FROM kids)").get(sessionCtx.info?.sessionId || sessionId);
+          const raw = row && row.t ? String(row.t) : "";
+          const t = raw ? Date.parse(raw.replace(" ", "T") + (/(Z|[+-]\d\d:?\d\d)$/i.test(raw) ? "" : "Z")) : 0;
+          return Number.isFinite(t) ? t : 0;
+        } catch { return 0; } finally { if (db) db.close(); }
+      };
       const stallTimer = setInterval(() => {
         if (sessionCtx.process !== child || sessionCtx.isFinished) { clearInterval(stallTimer); return; }
+        if (typeof sessionCtx.pollSubagents === "function" && Date.now() - lastActivityAt >= 20000) sessionCtx.pollSubagents();
         if (pendingTools > 0) return;
+        if (Date.now() - lastActivityAt >= STALL_WARN_MS) {
+          const subAt = latestSubagentActivityMs();
+          if (subAt > lastActivityAt) { lastActivityAt = Math.min(subAt, Date.now()); stallWarned = false; }
+        }
         const idle = Date.now() - lastActivityAt;
         if (idle >= STALL_KILL_MS) {
           clearInterval(stallTimer);
@@ -3733,6 +3818,56 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
       if (stallTimer && typeof stallTimer.unref === "function") stallTimer.unref();
       child.on("close", () => clearInterval(stallTimer));
       child.on("error", () => clearInterval(stallTimer));
+
+      // Live progress of goose delegate subagents (child sessions); the parent stream is silent while they run.
+      const turnStartedAtIso = new Date(Date.now() - 60000).toISOString().replace("T", " ").slice(0, 19);
+      let lastSubagentSignature = "";
+      const describeSubagentBlock = (raw) => {
+        try {
+          const parts = [];
+          for (const b of JSON.parse(raw || "[]")) {
+            if (b.type === "toolRequest") {
+              const v = b.toolCall?.value || {};
+              const a = v.arguments || {};
+              const detail = a.command || a.path || a.summary || a.instructions || a.function || "";
+              parts.push((v.name || "tool") + (detail ? ": " + String(detail) : ""));
+            } else if (b.type === "text" && b.text && !/^<turn-context>/.test(b.text.trim())) {
+              parts.push(String(b.text));
+            }
+          }
+          return parts.join(" | ").replace(/\s+/g, " ").trim().slice(0, 240);
+        } catch { return ""; }
+      };
+      const pollSubagents = () => {
+        if (sessionCtx.process !== child || sessionCtx.isFinished) return;
+        const parentId = sessionCtx.info?.sessionId || sessionId;
+        if (!parentId) return;
+        let db;
+        try {
+          db = new DatabaseSync(path.join(process.env.APPDATA || "", "Block", "goose", "data", "sessions", "sessions.db"), { readOnly: true });
+          const kids = db.prepare("SELECT id, created_at, updated_at FROM sessions WHERE parent_session_id = ? AND session_type = 'sub_agent' AND updated_at >= ? ORDER BY created_at LIMIT 12").all(parentId, turnStartedAtIso);
+          if (!kids.length) return;
+          const doneRows = db.prepare("SELECT content_json FROM messages WHERE session_id = ? AND role = 'user' AND created_timestamp >= ? AND content_json LIKE '%Subagent %' ").all(parentId, Math.floor(Date.parse(turnStartedAtIso.replace(" ", "T") + "Z") / 1000) - 7200);
+          const doneText = doneRows.map(r => r.content_json).join("\n");
+          const firstMsg = db.prepare("SELECT content_json FROM messages WHERE session_id = ? ORDER BY id LIMIT 1");
+          const lastMsgs = db.prepare("SELECT role, content_json FROM messages WHERE session_id = ? ORDER BY id DESC LIMIT 3");
+          const countMsg = db.prepare("SELECT count(*) AS n FROM messages WHERE session_id = ?");
+          const items = kids.map(k => {
+            const m = /^\s*(completed|failed|cancelled|stopped|error)\b/i.exec(doneText.includes("Subagent " + k.id + " ") ? doneText.split("Subagent " + k.id + " ").pop() : "");
+            let task = "";
+            try { const f = JSON.parse(firstMsg.get(k.id)?.content_json || "[]").find(b => b.type === "text"); task = String(f?.text || "").replace(/<[^>]+>[\s\S]*?<\/[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200); } catch {}
+            let action = "";
+            for (const r of lastMsgs.all(k.id)) { if (r.role === "assistant") { action = describeSubagentBlock(r.content_json); if (action) break; } }
+            const parseTs = v => { const t = Date.parse(String(v || "").replace(" ", "T") + "Z"); return Number.isFinite(t) ? t : 0; };
+            return { id: k.id, status: m ? m[1].toLowerCase() : "running", task, action, steps: countMsg.get(k.id)?.n || 0, startedAt: parseTs(k.created_at), updatedAt: parseTs(k.updated_at) };
+          });
+          const signature = JSON.stringify(items.map(i => [i.id, i.status, i.action, i.steps]));
+          if (signature === lastSubagentSignature) return;
+          lastSubagentSignature = signature;
+          broadcastToSession(sessionCtx, "subagent_progress", { parentId, items, at: Date.now() });
+        } catch {} finally { if (db) db.close(); }
+      };
+      sessionCtx.pollSubagents = pollSubagents;
 
       const MAX_THINKING_ONLY_RETRIES = 1;
       const THINKING_ONLY_RETRY_DELAY_MS = Math.max(0, Number(process.env.AI_HUB_THINKING_ONLY_RETRY_DELAY_MS ?? 1500));
@@ -4147,7 +4282,23 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
           if (sessionCtx.resolvedDbId) recentlyCompletedSessions.delete(sessionCtx.resolvedDbId);
         }, 15000);
 
-        broadcastToSession(sessionCtx, "finish", { exitCode: code, sessionId: finalSessionId, session_id: finalSessionId, sessionFileChanges: finalFileChanges });
+        let turnStats = null;
+        try {
+          turnStats = turnMetrics.collectTurnMetrics(finalSessionId, sessionCtx.turnStartedAtMs || sessionCtx.info?.startTime, { wallMs: Date.now() - (sessionCtx.turnStartedAtMs || sessionCtx.info?.startTime || Date.now()) });
+          if (turnStats) console.log(`[TURN METRICS] ${finalSessionId} ${turnMetrics.formatTurnMetrics(turnStats)}`);
+        } catch {}
+        broadcastToSession(sessionCtx, "finish", { exitCode: code, sessionId: finalSessionId, session_id: finalSessionId, sessionFileChanges: finalFileChanges, turnStats, turnStatsText: turnMetrics.formatTurnMetrics(turnStats) });
+        if (finalFileChanges.length > 0) { try { projectMap.invalidate(cwd); } catch {} }
+        if (postTurnCheck.enabled() && finalFileChanges.length > 0 && !sessionCtx.stoppedByUser) {
+          const verifyKeys = [finalSessionId, sessionCtx.tempName, sessionCtx.sessionId].filter(Boolean);
+          postTurnCheck.checkFiles(finalFileChanges).then(({ checked, failures }) => {
+            postTurnCheck.remember(verifyKeys, failures);
+            if (failures.length) {
+              console.warn(`[POST-TURN CHECK] ${finalSessionId}: ${failures.length}/${checked} file lỗi cú pháp`);
+              broadcastHubEvent("session_verify_failed", { sessionId: finalSessionId, tempName: sessionCtx.tempName || null, failures });
+            }
+          }).catch(err => console.warn("[POST-TURN CHECK] " + err.message));
+        }
 
         for (const c of sessionCtx.clients) {
           try { c.end(); } catch {}
@@ -4227,7 +4378,11 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
 
       // Relevant lessons go into the user turn (hidden block), not --system: a per-turn system prompt would
       // invalidate the provider's prompt cache for the whole conversation on every turn.
-      launchGooseTurn(buildTurnLessonsBlock(cwd, prompt, { sessionKey: sessionId }) + prompt, false);
+      // Hidden agent-only blocks: verification failures from the previous turn, and the project map once per new session.
+      const verifyBlock = postTurnCheck.enabled() ? postTurnCheck.takeVerifyBlock([sessionId, sessionCtx.tempName]) : "";
+      const mapBlock = !resume ? projectMap.buildProjectMapBlock(cwd) : "";
+      sessionCtx.turnStartedAtMs = Date.now();
+      launchGooseTurn(verifyBlock + mapBlock + buildTurnLessonsBlock(cwd, prompt, { sessionKey: sessionId }) + prompt, false);
       return sessionCtx;
   }
 
@@ -4292,6 +4447,13 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
 
 server.listen(PORT, process.env.AI_HUB_HOST || "127.0.0.1", () => {
   const sys = getSystemInfo();
+  // Warm project maps for known workspaces in the background (async git/fs, never blocks requests).
+  setTimeout(() => {
+    try {
+      const list = JSON.parse(fs.readFileSync(path.join(__dirname, "workspaces.json"), "utf8"));
+      (Array.isArray(list) ? list : []).slice(0, 12).reduce((p, ws) => p.then(() => { const dir = typeof ws === "string" ? ws : ws?.path; projectMap.watchWorkspace(dir); return projectMap.warm(dir); }), Promise.resolve());
+    } catch {}
+  }, 5000).unref?.();
   console.log("========================================================");
   console.log("       AI AGENT HUB - PRO SERVER DANG CHAY");
   console.log("========================================================");
@@ -4312,4 +4474,10 @@ server.listen(PORT, process.env.AI_HUB_HOST || "127.0.0.1", () => {
   console.log(`Key Status       : ${activeLlmProfile().apiKey ? "Da co API key [OK]" : "CHUA CO KEY (Cai dat nha cung cap AI) [CANH BAO]"}`);
   console.log("========================================================");
   runScratchSweep(5 * 60 * 1000);
+  if (typeof require("node:child_process").ChildProcess === "function" && typeof process.memoryUsage === "function") {
+    memoryGuard.start().catch(() => {});
+  }
+  if (process.env.AI_HUB_WATCHDOG !== "0" && typeof require("node:child_process").ChildProcess === "function") {
+    try { require("./hub-watchdog.cjs").startWatchdog({ pid: process.pid, port: PORT }); } catch (e) { console.error("[WATCHDOG] " + e.message); }
+  }
 });

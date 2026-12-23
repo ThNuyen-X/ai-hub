@@ -32,6 +32,7 @@ function buildSystemInstruction(cwd, model = "", opts = {}) {
     "  + Tìm kiếm (Windows): Máy KHÔNG cài `rg`; ưu tiên `git grep -n -I \"<mẫu>\" -- <dir>` (hoặc `--no-index`) / `analyze`. CẤM `Select-String -Path \"...\\**\\*\"` và `Get-ChildItem -Filter a,b`; tránh truyền tiếng Việt có dấu trực tiếp qua `powershell -Command`. File <400 dòng đọc trọn 1 lượt; giới hạn dò tìm 3-6 lượt gọi tool rồi chuyển sang sửa & kiểm chứng.\n" +
     "  + Khối lớn: Không đọc toàn file >500 dòng khi chỉ sửa đoạn nhỏ; CẤM `ReadAllText | Select-String`. Khi đồng bộ khối lớn/lặp lại (SVG/HTML/JSON), dùng script ngắn trích xuất và ghép trực tiếp trên đĩa. Lọc gọn log diff/build; lưu ý CRLF trên Windows.\n" +
     "  + Backend/Frontend/Test: Tránh `execSync`/N+1 trong API; SQLite `{ readOnly: true }` đóng trong `finally`; TTL cache; coalesce fetch & dọn EventSource/timer; luôn chạy `node --check`/test sau khi sửa.\n" +
+    "- TỐC ĐỘ (mỗi lượt gọi model tốn ~3s cố định + thời gian sinh output; ngữ cảnh dài gần như không làm chậm): GỌI SONG SONG các tool độc lập trong CÙNG một lượt (đọc nhiều file, tìm nhiều mẫu, kiểm tra nhiều thứ); sửa file có sẵn bằng `edit` theo đoạn, chỉ `write` toàn file khi tạo mới hoặc thay >50%; gộp các bước kiểm chứng phụ thuộc vào 1 lệnh. Không vì tốc độ mà bỏ đọc code trước khi sửa, bỏ kiểm chứng hay bỏ hỏi xác nhận.\n" +
     "- SUBAGENT (DELEGATE): Ưu tiên làm trực tiếp; CẤM tuần tự hóa hoặc tạo subagent cho tác vụ nhỏ; chỉ dùng khi quét hàng trăm file hoặc chạy nhánh nghiên cứu song song.";
 
   const parts = [baseRules];
@@ -43,7 +44,8 @@ function buildSystemInstruction(cwd, model = "", opts = {}) {
     "[WORKSPACE HYGIENE & GITIGNORE POLICY]:\n" +
     "- Do NOT create unsolicited `.md`/`.txt`/`.json`/`.log`/`.html` report/plan/note files in the project workspace; reply in chat and put temp scripts/files in `AI_HUB_SCRATCH_DIR`.\n" +
     "- Save preview screenshots in `D:\\ai-hub\\ai-hub-data\\previews\\` (via `/api/file-raw?path=...`). Keep `.goose*` out of Git commits.\n" +
-    "- On Windows `cmd.exe`, never inline nested quotes with `>`/`=>`/`|`/`&` in `node -e`/`powershell -Command`/`python -c` (creates stray junk files); write a script in `AI_HUB_SCRATCH_DIR` or use `powershell -EncodedCommand`."
+    "- On Windows `cmd.exe`, never inline nested quotes with `>`/`=>`/`|`/`&` in `node -e`/`powershell -Command`/`python -c` (creates stray junk files); write a script in `AI_HUB_SCRATCH_DIR` or use `powershell -EncodedCommand`.\n" +
+    "- [MEMORY SAFETY] Never embed binaries/archives >1 MB (base64 or literals) into generated source, `compile()`/`exec` payloads or command-line arguments; upload/copy the file separately and reference it by path. Stream large files instead of reading them whole. Agent processes run under a per-session RAM limit; if a command is stopped by [MEMORY GUARD], change the approach instead of retrying."
   );
   const workspaceTerminalHelper = path.join(__dirname, "workspace-terminal.cjs");
   parts.push(
@@ -108,7 +110,7 @@ function lessonFilesFor(cwd) {
 
 function cleanQuery(query) {
   return String(query || "")
-    .replace(/<(turn-context|ai-hub-instructions|cross-engine-handoff|ai-hub-lessons)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<(turn-context|ai-hub-instructions|cross-engine-handoff|ai-hub-lessons|ai-hub-project-map|ai-hub-verify)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
     .slice(0, 4000);
 }
 

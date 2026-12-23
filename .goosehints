@@ -11,7 +11,7 @@
 - **Đa phiên (Multi-session)**: Luôn bảo toàn trạng thái `activeSessions` khi chuyển đổi qua lại giữa các phiên; không gửi lại prompt gây nhân đôi tin nhắn khi phiên đang chạy.
 - **Chỉ báo tiến trình (`.live-progress-container`)**: Phải đặt **dưới** `.ai-content-body` và hiển thị đúng trạng thái từng pha (`Đang suy luận...`, `Đang thực thi: ...`, `Đang xử lý kết quả & tiếp tục...`, `Đang phản hồi...`).
 - **Kiểm thử hồi quy**: Sau khi sửa `server.js` hoặc `public/index.html`, bắt buộc chạy tại `D:\ai-hub\ai-hub-web`:
-  - `cd /d D:\ai-hub\ai-hub-web & node --check server.js & for %f in (test_*.cjs) do @node "%f"`
+  - `cd /d D:\ai-hub\ai-hub-web & node --check server.js && node run-tests.cjs` (chạy song song ~25s, chỉ in test lỗi; `--serial` để chạy tuần tự, thêm tên để lọc: `node run-tests.cjs session_queue`)
 
 ## 3. Kiểm Chứng Không Đồng Nghĩa Với Tạo Test Mới
 - Ưu tiên kiểm tra cú pháp, build và chạy test có sẵn; không mặc định tạo thêm file test sau mỗi thay đổi.

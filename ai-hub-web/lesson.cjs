@@ -96,7 +96,7 @@ function recentPrompts(ws, limit) {
       if (norm(r.wd) !== norm(ws) && !(isHubWorkspace(ws) && isHubWorkspace(r.wd || "."))) continue;
       let txt = "";
       try { for (const p of JSON.parse(r.c)) if (p && p.type === "text") txt += p.text + " "; } catch {}
-      txt = txt.replace(/<(turn-context|ai-hub-instructions|cross-engine-handoff|ai-hub-lessons)\b[^>]*>[\s\S]*?<\/\1>/gi, " ").replace(/\s+/g, " ").trim();
+      txt = txt.replace(/<(turn-context|ai-hub-instructions|cross-engine-handoff|ai-hub-lessons|ai-hub-project-map|ai-hub-verify)\b[^>]*>[\s\S]*?<\/\1>/gi, " ").replace(/\s+/g, " ").trim();
       if (txt.length < 8 || /^(#\s*Conversation Summary|Your context was|Continue the interrupted)/i.test(txt)) continue;
       const k = txt.slice(0, 80);
       if (seen.has(k)) continue;

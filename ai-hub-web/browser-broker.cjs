@@ -13,9 +13,11 @@ function getDoraemonFeedback(name, args) {
     return null;
   }
 }
+const { CAPTURE_TOOLS, markArgs, releaseArgs, selectedPageId } = require('./browser-tab-marker.cjs');
+const { withBackgroundPainting } = require('./browser-screenshot.cjs');
 const mode = process.argv.includes('--sso') ? 'sso' : (process.argv.includes('--personal') ? 'personal' : 'dev');
 // A new pipe namespace prevents proxies from reusing an eager-start daemon.
-const basePipe = '\\\\.\\pipe\\ai-hub-browser-lazy-v2-' + crypto.createHash('sha256').update(__dirname + (process.env.USERNAME || '')).digest('hex').slice(0, 20);
+const basePipe = '\\\\.\\pipe\\ai-hub-browser-lazy-v10-' + crypto.createHash('sha256').update(__dirname + (process.env.USERNAME || '')).digest('hex').slice(0, 20);
 const pipeFor = target => basePipe + (target === 'sso' ? '-sso' : '') + (target === 'personal' ? '-personal' : (target === 'dev' ? '-downloads-v2-dev' : ''));
 const { openDownloadPage, closeDownloadPage, setTaskDownloadDirectory, withTaskDownloadBehavior } = require('./browser-download.cjs');
 const downloadTools = [
@@ -177,6 +179,32 @@ class BrowserHub {
       // Non-blocking: visual animation failure never interrupts real tool execution
     }
   }
+  // Decoration only: failures and slow pages never affect the real action.
+  async evaluateQuietly(args) {
+    if (!this.child) return;
+    await Promise.race([
+      this.request('tools/call', { name: 'evaluate_script', arguments: args }).catch(() => {}),
+      new Promise(resolve => setTimeout(resolve, 700))
+    ]);
+  }
+  async markTab(owner, pageId) {
+    if (!owner?.id || owner.closed || typeof pageId !== 'number') return;
+    owner.marked.add(pageId);
+    await this.evaluateQuietly(markArgs(pageId, owner));
+  }
+  // Navigation wipes the marker and captures hide it, so restore it after each action.
+  async afterAction(owner, tool, pageId, result) {
+    if (!owner?.marked) return;
+    if (tool === 'close_page') { owner.marked.delete(pageId); return; }
+    await this.markTab(owner, tool === 'new_page' ? selectedPageId(result) : pageId);
+  }
+  releaseTabs(owner) {
+    if (!owner?.marked?.size) return;
+    this.queue = this.queue.then(async () => {
+      for (const pageId of owner.marked) await this.evaluateQuietly(releaseArgs(pageId, owner));
+      owner.marked.clear();
+    }).catch(() => {});
+  }
   async handle(message, owner) {
     if (message.method === 'initialize') {
       const result = await this.initialize(message.params);
@@ -220,8 +248,14 @@ class BrowserHub {
         if (mode === 'dev' && !this.customStart) {
           await require('./browser-dev.cjs').ensureDevChrome();
         }
+        const pageId = message.params?.arguments?.pageId;
+        if (owner?.marked && !owner.marked.has(pageId) && !CAPTURE_TOOLS.has(tool) && tool !== 'close_page') await this.markTab(owner, pageId);
         await this.triggerDoraemon(message.params).catch(() => {});
         let callParams = message.params;
+        // Work in the background unless the caller explicitly asked for a foreground tab.
+        if (tool === 'new_page' && callParams.arguments?.background === undefined) {
+          callParams = { ...callParams, arguments: { ...callParams.arguments, background: true } };
+        }
         if (callParams && this.emptyParamTools.has(callParams.name) && callParams.arguments && typeof callParams.arguments === 'object' && Object.prototype.hasOwnProperty.call(callParams.arguments, 'reason')) {
           const rest = { ...callParams.arguments };
           delete rest.reason;
@@ -229,18 +263,28 @@ class BrowserHub {
         }
         validateBrowserOutputPaths(callParams);
         if (mode === 'dev' && !this.customStart && DOWNLOAD_TRIGGER_TOOLS.has(callParams?.name)) {
-          return withTaskDownloadBehavior(
+          const result = await withTaskDownloadBehavior(
             () => this.request(message.method, callParams),
             { downloadPath: owner?.customDownloadPath }
           );
+          if (tool === 'new_page' && !result?.isError) await require('./browser-dev.cjs').closePlaceholder();
+          await this.afterAction(owner, tool, pageId, result);
+          return result;
         }
-        return this.request(message.method, callParams);
+        const capture = () => this.request(message.method, callParams);
+        const result = mode === 'dev' && !this.customStart && tool === 'take_screenshot'
+          ? await withBackgroundPainting(source => this.evaluateQuietly({ pageId, function: source, args: [], waitForStableDom: false }), capture)
+          : await capture();
+        await this.afterAction(owner, tool, pageId, result);
+        return result;
       }
       const res = await this.request(message.method, message.params);
       if (message.method === 'tools/list' && res && Array.isArray(res.tools)) {
         if (mode === 'dev' && owner) res.tools.push(...downloadTools);
         for (const t of res.tools) {
           const props = t?.inputSchema?.properties;
+          if (t?.name === 'new_page' && props?.background) props.background.description = 'Defaults to true: the tab opens without interrupting the user. Set false only when the user explicitly asks to be shown the tab.';
+          if (t?.name === 'select_page' && props?.bringToFront) props.bringToFront.description = 'Leave unset. Set true only when the user explicitly asks to be shown the tab; it interrupts their work.';
           if (t?.name && (!props || typeof props !== 'object' || Object.keys(props).length === 0)) {
             this.emptyParamTools.add(t.name);
           }
@@ -255,9 +299,10 @@ class BrowserHub {
 function runDaemon(target = mode) {
   const hub = new BrowserHub();
   const server = net.createServer(socket => {
-    const owner = { closed: false, download: null };
+    const owner = { id: crypto.randomUUID(), marked: new Set(), closed: false, download: null };
     socket.on('close', () => {
       owner.closed = true;
+      hub.releaseTabs(owner);
       closeDownloadPage(owner).catch(() => {});
     });
     socket.on('error', () => {});

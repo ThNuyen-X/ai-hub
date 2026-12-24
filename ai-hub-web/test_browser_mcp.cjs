@@ -39,6 +39,21 @@ const { BROWSER_INSTRUCTION, browserAvailable } = require('./browser-mcp.cjs');
   assert.equal(starts, 1);
   await assert.rejects(hub.handle({ method: 'unsupported' }), /Unsupported/);
 
+  // Tabs open in the background by default; the controlled tab is marked and released.
+  const calls = [];
+  const markHub = new BrowserHub(() => ({}));
+  markHub.child = {}; markHub.ready = Promise.resolve();
+  markHub.request = async (method, params) => { calls.push(params); return { content: [{ type: 'text', text: '## Pages\n1: a\n4: b [selected]' }] }; };
+  const owner = { id: 'o1', marked: new Set(), closed: false };
+  await markHub.handle({ method: 'tools/call', params: { name: 'new_page', arguments: { url: 'b' } } }, owner);
+  assert.equal(calls.find(c => c.name === 'new_page').arguments.background, true);
+  assert.deepEqual([...owner.marked], [4]);
+  await markHub.handle({ method: 'tools/call', params: { name: 'new_page', arguments: { url: 'b', background: false } } }, owner);
+  assert.equal(calls.filter(c => c.name === 'new_page')[1].arguments.background, false, 'explicit foreground is respected');
+  calls.length = 0; owner.closed = true;
+  markHub.releaseTabs(owner); await markHub.queue;
+  assert.equal(calls.length, 1); assert.equal(calls[0].arguments.pageId, 4); assert.match(calls[0].arguments.function, /"release":true/);
+
   const dev = require('./browser-dev.cjs');
   const originalEnsure = dev.ensureDevChrome;
   let browserStarts = 0;

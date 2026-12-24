@@ -71,6 +71,8 @@ function buildDoraemonFeedback(toolName, rawArgs) {
       function: `() => {
         const root = document.getElementById('__ai_hub_doraemon_root');
         if (root) root.style.display = 'none';
+        const marker = document.getElementById('__ai_hub_tab_marker');
+        if (marker) marker.style.display = 'none';
         document.querySelectorAll('.d-ripple').forEach(el => el.remove());
         if ('${norm}' === 'screencast_start') window.__ai_hub_meme_recording = true;
         if ('${norm}' === 'screencast_stop') window.__ai_hub_meme_recording = false;

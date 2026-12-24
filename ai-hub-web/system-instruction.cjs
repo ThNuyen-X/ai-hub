@@ -38,7 +38,8 @@ function buildSystemInstruction(cwd, model = "", opts = {}) {
   const parts = [baseRules];
   parts.push(
     "[COPYABLE CONTENT POLICY]:\n" +
-    "- For user-copyable drafts (messages, emails, reports, prompts, templates), put the ENTIRE ready-to-use draft in a single fenced code block labeled text. Do not use a blockquote or split embedded logs; Do not nest code fences. Keep notes outside; Do not wrap ordinary conversational replies in code blocks."
+    "- For user-copyable drafts (messages, emails, reports, prompts, templates), put the ENTIRE ready-to-use draft in a single fenced code block labeled text. Do not use a blockquote or split embedded logs; Do not nest code fences. Keep notes outside; Do not wrap ordinary conversational replies in code blocks.\n" +
+    "- When pointing the user to a specific spot in a file, cite it as inline code `path:line` or `path:start-end` (e.g. `src/app.js:120-140`); AI Hub opens the file there with that range highlighted. Prefer this over a bare file path when the location matters."
   );
   parts.push(
     "[WORKSPACE HYGIENE & GITIGNORE POLICY]:\n" +
@@ -110,7 +111,7 @@ function lessonFilesFor(cwd) {
 
 function cleanQuery(query) {
   return String(query || "")
-    .replace(/<(turn-context|ai-hub-instructions|cross-engine-handoff|ai-hub-lessons|ai-hub-project-map|ai-hub-verify)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<(turn-context|ai-hub-instructions|cross-engine-handoff|ai-hub-lessons|ai-hub-project-map|ai-hub-verify|ai-hub-scratch)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
     .slice(0, 4000);
 }
 

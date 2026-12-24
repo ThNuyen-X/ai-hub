@@ -57,6 +57,12 @@ const ptc = require("./post-turn-check.cjs");
   assert.equal(res.checked, 3);
   assert.deepEqual(res.failures.map(f => path.basename(f.path)).sort(), ["bad.cjs", "bad.json"]);
   assert.match(res.failures.find(f => f.path.endsWith("bad.cjs")).error, /^line 1: SyntaxError/);
+  // A file deleted while being checked (turn scratch cleaned at turn end) is not a syntax error.
+  const vanished = path.join(ws, "vanish.cjs");
+  fs.writeFileSync(vanished, "const = 1;\n");
+  const racing = ptc.checkFiles([{ path: vanished, status: "added" }]);
+  fs.rmSync(vanished);
+  assert.deepEqual((await racing).failures, []);
   ptc.remember(["sid", "tmp"], res.failures);
   assert.match(ptc.takeVerifyBlock(["tmp"]), /^<ai-hub-verify>[\s\S]*bad\.cjs/);
   assert.equal(ptc.takeVerifyBlock(["sid"]), "", "verify block is delivered once");

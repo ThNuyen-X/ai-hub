@@ -45,7 +45,7 @@ const { profileModels } = require('./llm-profiles.cjs');
 const backendContext = { models: profileModels({ models: require('./llm-profiles.cjs').CATALOG_MODELS }).flatMap(ModelLevels.variants) };
 assert.deepEqual(Array.from(backendContext.models, m => m.id), Array.from(models.flatMap(ModelLevels.variants), m => m.id));
 assert.deepEqual(Array.from(backendContext.models, m => m.group), Array.from(models.flatMap(ModelLevels.variants), m => m.group));
-assert.equal(new Set(backendContext.models.map(m => m.id)).size, 107);
+assert.equal(new Set(backendContext.models.map(m => m.id)).size, 111);
 assert.equal(ModelLevels.normalize('ag/claude-opus-5-5'), 'ag/claude-opus-5-5-high');
 assert.equal(ModelLevels.normalize('ag/gemini-3.8-flash-high'), 'ag/gemini-3.8-flash-high');
 assert.ok(source.includes('!AVAILABLE_MODELS.some(item => item.id === model)'));
@@ -88,6 +88,8 @@ try {
     },
     anthropic: {
       models: {
+        'claude-opus-5-6': { id: 'claude-opus-5-6', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 1000000, output: 128000 } },
+        'claude-sonnet-5-6': { id: 'claude-sonnet-5-6', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 1000000, output: 128000 } },
         'claude-sonnet-5-5': { id: 'claude-sonnet-5-5', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 1000000, output: 128000 } },
         'claude-opus-5-5': { id: 'claude-opus-5-5', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 1000000, output: 128000 } },
         'claude-sonnet-5': { id: 'claude-sonnet-5', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 1000000, output: 128000 } },
@@ -111,6 +113,7 @@ try {
         'gpt-6-luna': { id: 'gpt-6-luna', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 272000, output: 128000 } },
         'gpt-6.2-sol': { id: 'gpt-6.2-sol', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 272000, output: 128000 } },
         'gpt-6.2-astra': { id: 'gpt-6.2-astra', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 272000, output: 128000 } },
+        'gpt-6.3-astra': { id: 'gpt-6.3-astra', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 1050000, output: 128000 } },
         'gpt-5.6-sol': { id: 'gpt-5.6-sol', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 272000, output: 128000 } },
         'gpt-5.6-terra': { id: 'gpt-5.6-terra', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 272000, output: 128000 } },
         'gpt-5.6-luna': { id: 'gpt-5.6-luna', modalities: { input: ['text', 'image'], output: ['text'] }, limit: { context: 272000, output: 128000 } },

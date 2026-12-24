@@ -52,7 +52,11 @@ async function checkFiles(files) {
   const results = await Promise.all(targets.map(async p => {
     try { await fsp.access(p); } catch { return null; }
     const error = path.extname(p).toLowerCase() === ".json" ? await jsonCheck(p) : await nodeCheck(p);
-    return error ? { path: p, error } : null;
+    if (!error) return null;
+    // The file vanished mid-check (turn scratch dir cleaned right after the turn): not a syntax error.
+    try { await fsp.access(p); } catch { return null; }
+    if (/Cannot find module/i.test(error) && error.includes(p)) return null;
+    return { path: p, error };
   }));
   return { checked: targets.length, failures: results.filter(Boolean) };
 }

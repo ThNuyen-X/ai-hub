@@ -1452,6 +1452,54 @@
     [data-theme="warm"] #filePreviewContent.hljs {
       padding: 0;
     }
+    /* Full-file view: line-number gutter + highlighted target range (file.js:120-140). */
+    #filePreviewPre:not(.hidden) {
+      display: flex;
+      position: relative;
+      width: max-content;
+      min-width: 100%;
+    }
+    #filePreviewPre > #filePreviewContent,
+    #filePreviewPre > .fp-gutter {
+      white-space: pre !important;
+      line-height: inherit;
+      font-size: inherit;
+    }
+    #filePreviewPre > #filePreviewContent {
+      padding: 0 !important;
+      overflow: visible !important;
+      position: relative;
+      z-index: 1;
+    }
+    #filePreviewPre .fp-gutter {
+      flex: none;
+      padding-right: 12px;
+      margin-right: 12px;
+      text-align: right;
+      white-space: pre;
+      color: var(--text-muted);
+      opacity: 0.7;
+      border-right: 1px solid var(--border-subtle);
+      -webkit-user-select: none;
+      user-select: none;
+      position: relative;
+      z-index: 1;
+    }
+    #filePreviewPre .fp-line-mark {
+      position: absolute;
+      left: 0;
+      right: 0;
+      background: rgba(250, 204, 21, 0.18);
+      border-left: 3px solid #f59e0b;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .diff-viewer-table tr.diff-row-target td {
+      box-shadow: inset 0 0 0 9999px rgba(250, 204, 21, 0.16);
+    }
+    .diff-viewer-table tr.diff-row-target td:first-child {
+      border-left: 3px solid #f59e0b;
+    }
     /* Ink-based syntax palette stays readable on warm paper and muted diff rows. */
     [data-theme="warm"] #filePreviewBody .hljs-keyword,
     [data-theme="warm"] #filePreviewBody .hljs-selector-tag { color: #823c70; }
@@ -3942,7 +3990,7 @@
         </div>
 
         <!-- Full Content View -->
-        <pre id="filePreviewPre" class="p-4 m-0"><code id="filePreviewContent" class="hljs"></code></pre>
+        <pre id="filePreviewPre" class="p-4 m-0"><span id="filePreviewGutter" class="fp-gutter" aria-hidden="true"></span><code id="filePreviewContent" class="hljs"></code><span id="filePreviewLineMark" class="fp-line-mark hidden" aria-hidden="true"></span></pre>
         <div id="filePreviewImageContainer" class="hidden flex flex-col items-center justify-center p-4 min-h-[220px]">
           <div id="filePreviewImageLoading" class="hidden flex items-center gap-2 text-xs font-sans py-6" style="color: var(--text-sub);">
             <span class="hub-inline-spinner text-blue-400"></span>
@@ -7076,7 +7124,9 @@
 
     function isLocalFilePath(str) {
       if (!str || typeof str !== 'string') return false;
-      const s = str.trim().replace(/^["'`]|["'`]$/g, '').trim();
+      // Ignore an optional line suffix (file.js:120, file.js:120-140, file.js#L12) when classifying the path.
+      const s = str.trim().replace(/^["'`]|["'`]$/g, '').trim()
+        .replace(/(.{2,}?)(?:#L\d+(?:-L?\d+)?|:L?\d+(?:[-–]L?\d+|:\d+)?)$/, '$1');
       if (!s || s.length > 260 || /[\r\n\0<>|?*]/.test(s)) return false;
       if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//i.test(s) || s.startsWith('mailto:') || s.startsWith('node:')) return false;
       if (/^(?:application|text|image|audio|video|multipart|font)\/[\w.+\-]+$/i.test(s)) return false;
@@ -7121,8 +7171,25 @@
       return `<code class="px-1.5 py-0.5 rounded text-[12px] font-mono" style="background:var(--bg-hover);color:var(--text-main);">${escapeHtml(text)}</code>`;
     }
 
+    // "file.js:120", "file.js:120-140", "file.js:L120-L140", "file.js#L120-L140", "file.js:120:5" -> { path, start, end }
+    function splitPathLineRef(str) {
+      const s = String(str || '').trim().replace(/^["'`]|["'`]$/g, '').trim();
+      const m = s.match(/(?:#L(\d+)(?:-L?(\d+))?|:L?(\d+)(?:[-–]L?(\d+)|:\d+)?)$/);
+      if (!m || m.index < 2) return { path: s, start: 0, end: 0 };
+      const start = parseInt(m[1] || m[3], 10) || 0;
+      let end = parseInt(m[2] || m[4], 10) || start;
+      if (end < start) end = start;
+      return { path: s.slice(0, m.index), start, end: Math.min(end, start + 2000) };
+    }
+    function formatLineRef(ref) {
+      if (!ref || !ref.start) return '';
+      return ref.end > ref.start ? `${ref.start}-${ref.end}` : String(ref.start);
+    }
+
     function renderPathBadgeHtml(rawPath, displayText, fromPlainText = false) {
-      const p = (rawPath || '').replace(/^["'`]|["'`]$/g, '').trim();
+      const lineRef = splitPathLineRef(rawPath);
+      const p = lineRef.path;
+      const lineAttr = lineRef.start ? ` data-line="${formatLineRef(lineRef)}"` : '';
       const recorded = getRecordedFileChange(p);
       const cacheKey = buildPathCacheKey(p);
       const cached = localPathExistenceCache.get(cacheKey);
@@ -7148,7 +7215,8 @@
         ? `<button type="button" class="path-btn" onclick="openLocalPath('${safePath}', event)" title="Mở trên PC">🖥️ PC</button>`
         : '';
       const viewBtnLabel = recorded ? '± Diff' : '👁️ Xem';
-      return `<span class="local-path-badge"${unverifiedAttr}${plainAttr} data-path="${escapeHtml(p)}" onclick="handlePathClick('${safePath}', event)" title="Nhấn để xem thay đổi (+/-) hoặc nội dung (${escapeHtml(p)})"><span class="path-icon">${icon}</span><span class="path-text">${display}</span>${diffPill}<span class="path-actions">${openBtnHtml}${!isDir ? `<button type="button" class="path-btn" onclick="previewLocalFile('${safePath}', event)" title="Xem thay đổi (+/-) & nội dung">${viewBtnLabel}</button>` : ''}</span></span>`;
+      const lineTitle = lineRef.start ? ` — tô sáng dòng ${formatLineRef(lineRef)}` : '';
+      return `<span class="local-path-badge"${unverifiedAttr}${plainAttr}${lineAttr} data-path="${escapeHtml(p)}" onclick="handlePathClick('${safePath}', event)" title="Nhấn để xem thay đổi (+/-) hoặc nội dung (${escapeHtml(p)})${lineTitle}"><span class="path-icon">${icon}</span><span class="path-text">${display}</span>${diffPill}<span class="path-actions">${openBtnHtml}${!isDir ? `<button type="button" class="path-btn" onclick="previewLocalFile('${safePath}', event)" title="Xem thay đổi (+/-) & nội dung">${viewBtnLabel}</button>` : ''}</span></span>`;
     }
 
     function downgradeInvalidBadgeElement(badge) {
@@ -7454,7 +7522,7 @@
         const nodes = [];
         while (walker.nextNode()) nodes.push(walker.currentNode);
 
-        const regex = /(https?:\/\/[^\s<>"')]+)|([a-zA-Z]:[\\\/][\w\s\.\-\\/]+?(?=[,;:!?"'()\[\]{}]?(?:\s|$)))/g;
+        const regex = /(https?:\/\/[^\s<>"')]+)|([a-zA-Z]:[\\\/][\w\s\.\-\\/]+?(?:(?::L?\d+(?:[-–]L?\d+)?)|#L\d+(?:-L?\d+)?)?(?=[,;:!?"'()\[\]{}]?(?:\s|$)))/g;
 
         for (const node of nodes) {
           const text = node.nodeValue;
@@ -7579,6 +7647,7 @@
       } else if (currentPreviewActiveTab === 'full') {
         const preEl = document.getElementById('filePreviewPre');
         if (preEl) preEl.classList.remove('hidden');
+        if (typeof positionFilePreviewLineMark === 'function') requestAnimationFrame(() => positionFilePreviewLineMark(true));
       } else { // 'preview'
         const type = (currentPreviewData && currentPreviewData.previewType) || (currentPreviewIsImage ? 'image' : 'code');
         if (type === 'image') {
@@ -8068,9 +8137,11 @@
       if (tableEl) tableEl.classList.remove('hidden');
 
       const language = diffText.length <= 200000 ? getPreviewSyntaxLanguage(currentPreviewedPath) : '';
+      const target = currentPreviewLineRef;
       let html = '';
       for (const r of parsed.rows) {
-        const rowClass = r.type === 'add' ? 'diff-row-add' : r.type === 'del' ? 'diff-row-del' : r.type === 'hunk' ? 'diff-row-hunk' : 'diff-row-ctx';
+        let rowClass = r.type === 'add' ? 'diff-row-add' : r.type === 'del' ? 'diff-row-del' : r.type === 'hunk' ? 'diff-row-hunk' : 'diff-row-ctx';
+        if (target && target.start && r.type !== 'del' && r.type !== 'hunk' && r.newNo >= target.start && r.newNo <= target.end) rowClass += ' diff-row-target';
         if (r.type === 'hunk') {
           html += `<tr class="${rowClass}"><td class="diff-ln">...</td><td class="diff-ln">...</td><td class="diff-sign">@@</td><td class="diff-code">${escapeHtml(r.text)}</td></tr>`;
         } else {
@@ -8096,11 +8167,75 @@
     }
 
     let currentPreviewRequestVersion = 0;
+    let currentPreviewLineRef = null;
+
+    // Line reference from the clicked badge (data-line="120-140") or a "file.js:120" style path.
+    function resolvePreviewLineRef(rawPath, e) {
+      let attr = '';
+      try {
+        const el = e && e.target && typeof e.target.closest === 'function' ? e.target.closest('[data-line]') : null;
+        attr = (el && el.getAttribute('data-line')) || (e && e.currentTarget && e.currentTarget.getAttribute && e.currentTarget.getAttribute('data-line')) || '';
+      } catch (_) {}
+      const fromPath = splitPathLineRef(rawPath);
+      if (attr) {
+        const m = String(attr).match(/^(\d+)(?:-(\d+))?$/);
+        if (m) {
+          const start = parseInt(m[1], 10);
+          const end = Math.max(start, parseInt(m[2] || m[1], 10));
+          return { path: fromPath.path, start, end };
+        }
+      }
+      return fromPath;
+    }
+
+    // Line-number gutter for the full-file view; the target range gets a highlight band and is scrolled into view.
+    function renderFilePreviewGutter() {
+      const gutter = document.getElementById('filePreviewGutter');
+      const codeEl = document.getElementById('filePreviewContent');
+      if (!gutter || !codeEl) return;
+      const text = codeEl.textContent || '';
+      let count = text ? text.split('\n').length : 0;
+      if (count > 1 && text.endsWith('\n')) count--;
+      const nums = new Array(count);
+      for (let i = 0; i < count; i++) nums[i] = i + 1;
+      gutter.textContent = nums.join('\n');
+      gutter.dataset.lines = String(count);
+    }
+
+    function positionFilePreviewLineMark(scroll = true) {
+      const mark = document.getElementById('filePreviewLineMark');
+      const pre = document.getElementById('filePreviewPre');
+      const codeEl = document.getElementById('filePreviewContent');
+      const body = document.getElementById('filePreviewBody');
+      const gutter = document.getElementById('filePreviewGutter');
+      if (!mark || !pre || !codeEl) return;
+      const ref = currentPreviewLineRef;
+      const count = parseInt(gutter && gutter.dataset.lines, 10) || 0;
+      if (!ref || !ref.start || !count || pre.classList.contains('hidden') || !codeEl.offsetHeight) {
+        mark.classList.add('hidden');
+        return;
+      }
+      const start = Math.min(ref.start, count);
+      const end = Math.min(Math.max(ref.end, start), count);
+      const lineHeight = codeEl.offsetHeight / count;
+      mark.style.top = (codeEl.offsetTop + (start - 1) * lineHeight) + 'px';
+      mark.style.height = Math.max(lineHeight, (end - start + 1) * lineHeight) + 'px';
+      mark.classList.remove('hidden');
+      if (scroll && body) {
+        const markRect = mark.getBoundingClientRect();
+        const bodyRect = body.getBoundingClientRect();
+        body.scrollTop += markRect.top - bodyRect.top - Math.min(120, body.clientHeight / 4);
+        body.scrollLeft = 0;
+      }
+    }
 
     function setFilePreviewLoadingState(isLoading) {
       const loadingEl = document.getElementById('filePreviewLoadingState');
       if (loadingEl) loadingEl.classList.toggle('hidden', !isLoading);
       if (isLoading) {
+        const gutter = document.getElementById('filePreviewGutter');
+        if (gutter) { gutter.textContent = ''; gutter.dataset.lines = '0'; }
+        document.getElementById('filePreviewLineMark')?.classList.add('hidden');
         hideAllPreviewContainers();
       }
     }
@@ -8158,6 +8293,9 @@
     window.previewLocalFile = async function(rawPath, e, preferredMode = 'auto', cardMutationKey = '') {
       if (e) e.stopPropagation();
       rawPath = resolvePathFromClickEvent(rawPath, e);
+      const lineRef = resolvePreviewLineRef(rawPath, e);
+      rawPath = lineRef.path || rawPath;
+      currentPreviewLineRef = lineRef.start ? lineRef : null;
       const reqVersion = ++currentPreviewRequestVersion;
 
       const modal = document.getElementById('filePreviewModal');
@@ -8476,13 +8614,24 @@
           fullBtn.disabled = false;
         }
 
-        const shouldShowDiff = preferredMode === 'diff' || preferredMode === 'step-diff' ||
-          (preferredMode === 'auto' && !isBinaryOfficeOrMedia && (renderedDiff.hasRows || effectiveStatus === 'deleted'));
-
-        const shouldShowPreview = !shouldShowDiff && (isBinaryOfficeOrMedia || ['image', 'markdown', 'html', 'csv', 'doc-legacy'].includes(previewType));
+        renderFilePreviewGutter();
+        const hasLineTarget = Boolean(currentPreviewLineRef && currentPreviewHasFull && !isBinaryOfficeOrMedia && previewType !== 'image');
+        const diffHasTarget = hasLineTarget && Boolean(document.querySelector('#filePreviewDiffTableBody tr.diff-row-target'));
+        // A line reference means "show me this spot": open the full file unless the diff itself contains that range.
+        const shouldShowDiff = hasLineTarget && preferredMode === 'auto'
+          ? diffHasTarget
+          : (preferredMode === 'diff' || preferredMode === 'step-diff' ||
+            (preferredMode === 'auto' && !isBinaryOfficeOrMedia && (renderedDiff.hasRows || effectiveStatus === 'deleted')));
+        const shouldShowPreview = !hasLineTarget && !shouldShowDiff && (isBinaryOfficeOrMedia || ['image', 'markdown', 'html', 'csv', 'doc-legacy'].includes(previewType));
 
         switchFilePreviewTab(shouldShowDiff ? 'diff' : (shouldShowPreview ? 'preview' : 'full'));
         if (modal) modal.classList.remove('hidden');
+        if (diffHasTarget && shouldShowDiff) {
+          requestAnimationFrame(() => {
+            const row = document.querySelector('#filePreviewDiffTableBody tr.diff-row-target');
+            if (row) row.scrollIntoView({ block: 'center' });
+          });
+        }
       } catch (err) {
         if (reqVersion !== currentPreviewRequestVersion) return;
         setFilePreviewLoadingState(false);
@@ -13807,7 +13956,7 @@
 
     function normalizePromptForCompare(text) {
       return String(text || '')
-        .replace(/<(turn-context|ai-hub-instructions|cross-engine-handoff|ai-hub-lessons|ai-hub-project-map|ai-hub-verify)\b[^>]*>[\s\S]*?<\/\1>\s*/gi, '')
+        .replace(/<(turn-context|ai-hub-instructions|cross-engine-handoff|ai-hub-lessons|ai-hub-project-map|ai-hub-verify|ai-hub-scratch)\b[^>]*>[\s\S]*?<\/\1>\s*/gi, '')
         .replace(/^\[Yêu cầu:[^\]]*\]\s*/i, '')
         .trim();
     }

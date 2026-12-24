@@ -35,7 +35,7 @@ const terminalRuntime = createTerminalRuntime({
 });
 const { findLogPaths, readCommandLog } = require('./terminal-log.cjs');
 const { readHistoryPage, historyOutput } = require("./session-history.cjs");
-const { resolveScratchRoot, createTurnScratch, cleanupTurnScratch, sweepStaleScratch, scratchInstruction, scratchPolicyInstruction } = require('./session-scratch.cjs');
+const { resolveScratchRoot, createTurnScratch, cleanupTurnScratch, sweepStaleScratch, scratchInstruction, scratchPolicyInstruction, scratchTurnBlock } = require('./session-scratch.cjs');
 
 function cleanupScratchWithRetry(scratch) {
   if (!scratch) return;
@@ -57,6 +57,7 @@ function runScratchSweep(maxAgeMs = 30 * 60 * 1000) {
   const root = resolveScratchRoot(process.env);
   return sweepStaleScratch(root, { activeDirs, maxAgeMs }).then(res => {
     if (res.removed > 0) console.log(`[SCRATCH SWEEP] Removed ${res.removed} stale scratch turn(s) in ${root}`);
+    if (res.strays > 0) console.log(`[SCRATCH SWEEP] Removed ${res.strays} stray file(s)/dir(s) written outside turn directories in ${root}`);
     return res;
   }).catch(err => console.warn('[SCRATCH SWEEP] ' + err.message));
 }
@@ -796,7 +797,7 @@ function extractUserPromptTextFromContentJson(contentJson) {
     else if (c.text && typeof c.text.value === "string") userTexts.push(c.text.value);
   }
   return String(userTexts.join("\n") || "")
-    .replace(/<(turn-context|ai-hub-lessons|ai-hub-project-map|ai-hub-verify)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<(turn-context|ai-hub-lessons|ai-hub-project-map|ai-hub-verify|ai-hub-scratch)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
     .replace(/^\[Yêu cầu:[^\]]*\]\s*/i, "")
     .trim();
 }
@@ -1942,7 +1943,7 @@ const server = http.createServer((req, res) => {
       if (msg.role === 'user' && msg.metadata?.userVisible === false) continue;
       const text = msg.content.filter(block => block?.type === 'text')
         .map(block => typeof block.text === 'string' ? block.text : '').join('\n')
-        .replace(/<(turn-context|ai-hub-lessons|ai-hub-project-map|ai-hub-verify)\b[^>]*>[\s\S]*?<\/\1>/gi, '').trim()
+        .replace(/<(turn-context|ai-hub-lessons|ai-hub-project-map|ai-hub-verify|ai-hub-scratch)\b[^>]*>[\s\S]*?<\/\1>/gi, '').trim()
         .slice(-Math.min(2400, remaining));
       if (!text) continue;
       messages.push({ role: msg.role, text });
@@ -3601,6 +3602,9 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
         GOOSE_CLI_MIN_PRIORITY: "0.8",
         GOOSE_SHOW_FULL_OUTPUT: "false"
       };
+      // Prevent AI Hub's listening port/host from leaking into child shells or dev servers.
+      delete env.PORT;
+      delete env.AI_HUB_HOST;
       // Kiro has no prompt caching (cachedTokens=0): compact earlier to avoid 200K+ TPM bursts & 429s.
       if (isKiroModel(model) && !process.env.GOOSE_CONTEXT_LIMIT) {
         env.GOOSE_CONTEXT_LIMIT = process.env.AI_HUB_KIRO_CONTEXT_LIMIT || "140000";
@@ -4109,7 +4113,13 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
         sessionId = newId;
         sessionCtx.resolvedDbId = newId;
         if (sessionCtx.info) sessionCtx.info.sessionId = newId;
-        activeSessions.set(newId, sessionCtx);
+        // A stopped/finished turn must never re-register itself: when its process exits after
+        // "run now"/rewind/stop, a newer live ctx already owns this id. Overwriting it hid the live
+        // turn and let the next request spawn a second goose on the same session (corrupted history).
+        const ownerCtx = activeSessions.get(newId);
+        if (!sessionCtx.isFinished && (!ownerCtx || ownerCtx === sessionCtx || ownerCtx.isFinished)) {
+          activeSessions.set(newId, sessionCtx);
+        }
         if (sessionCtx.sessionId && sessionCtx.sessionId !== newId) {
           recordResolvedSessionAlias(sessionCtx.sessionId, newId);
           sessionThreads.replaceSegmentId(sessionCtx.sessionId, newId);
@@ -4382,7 +4392,7 @@ function getMergedSessionDetail(sessionId, skipCliFallback = false, historyOptio
       const verifyBlock = postTurnCheck.enabled() ? postTurnCheck.takeVerifyBlock([sessionId, sessionCtx.tempName]) : "";
       const mapBlock = !resume ? projectMap.buildProjectMapBlock(cwd) : "";
       sessionCtx.turnStartedAtMs = Date.now();
-      launchGooseTurn(verifyBlock + mapBlock + buildTurnLessonsBlock(cwd, prompt, { sessionKey: sessionId }) + prompt, false);
+      launchGooseTurn(verifyBlock + mapBlock + scratchTurnBlock(scratch.dir) + buildTurnLessonsBlock(cwd, prompt, { sessionKey: sessionId }) + prompt, false);
       return sessionCtx;
   }
 

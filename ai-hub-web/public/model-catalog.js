@@ -25,6 +25,8 @@
     { "id": "cx/gpt-5.6-luna-review", "name": "GPT-5.6 Luna Review", "full": "cx/gpt-5.6-luna-review", "group": "chatgpt", "provider": "OpenAI", "tag": "Live checked 2026-11-28: streaming + tool round-trip", "iconType": "openai" },
     { "id": "cx/gpt-reserve", "name": "GPT Reserve", "full": "cx/gpt-reserve", "group": "chatgpt", "provider": "OpenAI", "tag": "Live checked 2026-11-28: streaming + tool round-trip", "iconType": "openai" },
     { "id": "cx/codex-auto-review", "name": "Codex Auto Review", "full": "cx/codex-auto-review", "group": "chatgpt", "provider": "OpenAI", "tag": "Live checked 2026-11-28: streaming + tool round-trip", "iconType": "openai" },
+    { "id": "cc/claude-opus-5-6", "name": "Claude Opus 5.6", "full": "cc/claude-opus-5-6", "group": "claude", "provider": "Anthropic", "tag": "Live checked 2026-12-24: streaming tool call (not listed in 9Router /v1/models)", "iconType": "claude" },
+    { "id": "cc/claude-sonnet-5-6", "name": "Claude Sonnet 5.6", "full": "cc/claude-sonnet-5-6", "group": "claude", "provider": "Anthropic", "tag": "Live checked 2026-12-24: streaming tool call (not listed in 9Router /v1/models)", "iconType": "claude" },
     { "id": "cc/claude-opus-5-5", "name": "Claude Opus 5.5", "full": "cc/claude-opus-5-5", "group": "claude", "provider": "Anthropic", "tag": "Live checked 2026-12-04: streaming tool call", "iconType": "claude" },
     { "id": "cc/claude-opus-5", "name": "Claude Opus 5", "full": "cc/claude-opus-5", "group": "claude", "provider": "Anthropic", "tag": "Live checked 2026-12-04: streaming tool call", "iconType": "claude" },
     { "id": "cc/claude-sonnet-5-5", "name": "Claude Sonnet 5.5", "full": "cc/claude-sonnet-5-5", "group": "claude", "provider": "Anthropic", "tag": "Live checked 2026-12-04: streaming tool call", "iconType": "claude" },
@@ -61,6 +63,8 @@
     { "id": "cx/gpt-6.2-sol[1m]", "name": "GPT-6.2 Sol / 1M", "full": "cx/gpt-6.2-sol[1m]", "group": "chatgpt", "provider": "OpenAI", "tag": "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", "iconType": "openai" },
     { "id": "cx/gpt-6.2-astra", "name": "GPT-6.2 Astra", "full": "cx/gpt-6.2-astra", "group": "chatgpt", "provider": "OpenAI", "tag": "Live checked 2026-11-28: streaming + tool round-trip", "iconType": "openai" },
     { "id": "cx/gpt-6.2-astra[1m]", "name": "GPT-6.2 Astra / 1M", "full": "cx/gpt-6.2-astra[1m]", "group": "chatgpt", "provider": "OpenAI", "tag": "Live checked 2026-11-28: streaming + tool round-trip; 1M route, short context tested", "iconType": "openai" },
+    { "id": "cx/gpt-6.3-astra", "name": "GPT-6.3 Astra", "full": "cx/gpt-6.3-astra", "group": "chatgpt", "provider": "OpenAI", "tag": "Live checked 2026-12-24: streaming + tool round-trip", "iconType": "openai" },
+    { "id": "cx/gpt-6.3-astra[1m]", "name": "GPT-6.3 Astra / 1M", "full": "cx/gpt-6.3-astra[1m]", "group": "chatgpt", "provider": "OpenAI", "tag": "Live checked 2026-12-24: streaming + tool round-trip; 1M route, short context tested", "iconType": "openai" },
     { "id": "kr/claude-opus-5.5-thinking", "name": "Kiro Claude Opus 5.5 / Thinking", "full": "kr/claude-opus-5.5-thinking", "group": "kiro", "provider": "Kiro", "tag": "Live checked 2026-11-28: streaming + tool round-trip", "iconType": "kiro" },
     { "id": "kr/claude-opus-5.5-agentic", "name": "Kiro Claude Opus 5.5 / Agentic", "full": "kr/claude-opus-5.5-agentic", "group": "kiro", "provider": "Kiro", "tag": "Live checked 2026-11-28: streaming + tool round-trip", "iconType": "kiro" },
     { "id": "kr/claude-opus-5.5-thinking-agentic", "name": "Kiro Claude Opus 5.5 / Thinking + Agentic", "full": "kr/claude-opus-5.5-thinking-agentic", "group": "kiro", "provider": "Kiro", "tag": "Live checked 2026-11-28: streaming + tool round-trip", "iconType": "kiro" },
@@ -96,7 +100,7 @@
     { "id": "kr/claude-opus-4.5-agentic", "name": "Kiro Claude Opus 4.5 / Agentic", "full": "kr/claude-opus-4.5-agentic", "group": "kiro", "provider": "Kiro", "tag": "Live checked 2026-11-28: streaming + tool round-trip", "iconType": "kiro" }
   ];
   const providers = [
-    { "id": "chatgpt", "name": "ChatGPT", "subtitle": "GPT-6.2 / GPT-6.1 / GPT-6 / GPT-5.6 / Review", "provider": "OpenAI", "iconType": "openai", "iconBg": "rgba(16, 185, 129, 0.12)", "badgeColor": "text-emerald-400 bg-emerald-500/10 border-emerald-500/20" },
+    { "id": "chatgpt", "name": "ChatGPT", "subtitle": "GPT-6.3 / GPT-6.2 / GPT-6.1 / GPT-6 / GPT-5.6 / Review", "provider": "OpenAI", "iconType": "openai", "iconBg": "rgba(16, 185, 129, 0.12)", "badgeColor": "text-emerald-400 bg-emerald-500/10 border-emerald-500/20" },
     { "id": "claude", "name": "Claude", "subtitle": "Opus / Sonnet / Haiku", "provider": "Anthropic", "iconType": "claude", "iconBg": "rgba(217, 119, 6, 0.12)", "badgeColor": "text-amber-400 bg-amber-500/10 border-amber-500/20" },
     { "id": "gemini", "name": "Gemini", "subtitle": "Gemini / Claude Sonnet & Opus / GPT OSS", "provider": "Google Antigravity", "iconType": "gemini", "iconBg": "rgba(66, 133, 244, 0.12)", "badgeColor": "text-blue-400 bg-blue-500/10 border-blue-500/20" },
     { "id": "kiro", "name": "Kiro", "subtitle": "Claude / GPT-5.6 / DeepSeek / Qwen / GLM-5 / MiniMax", "provider": "AWS Kiro", "iconType": "kiro", "iconBg": "rgba(139, 92, 246, 0.12)", "badgeColor": "text-violet-400 bg-violet-500/10 border-violet-500/20" }

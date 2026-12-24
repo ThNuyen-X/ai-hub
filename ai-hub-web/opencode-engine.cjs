@@ -263,14 +263,18 @@ function createOpencodeEngine({
           mcp: getMcpConfig(turnEnv)
         });
         const useShell = process.platform === "win32" && /\.cmd$/i.test(resolvedBin);
+        const daemonEnv = {
+          ...process.env,
+          OPENCODE_CONFIG_CONTENT: JSON.stringify(cfg)
+        };
+        // Prevent AI Hub's listening port/host from leaking into child shells or dev servers.
+        delete daemonEnv.PORT;
+        delete daemonEnv.AI_HUB_HOST;
         daemonProc = spawnImpl(
           resolvedBin,
           ["serve", "--hostname", "127.0.0.1", "--port", String(daemonPort)],
           {
-            env: {
-              ...process.env,
-              OPENCODE_CONFIG_CONTENT: JSON.stringify(cfg)
-            },
+            env: daemonEnv,
             windowsHide: true,
             shell: useShell,
             stdio: ["ignore", "pipe", "pipe"]

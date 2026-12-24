@@ -54,12 +54,13 @@ assert.deepStrictEqual(providerIds, ['chatgpt', 'claude', 'gemini', 'kiro']);
 
 // Kiem tra model ChatGPT
 const chatgptModels = Array.from(MODELS.filter(m => m.group === 'chatgpt'));
-assert.equal(chatgptModels.length, 25, 'ChatGPT group must have all verified GPT routes');
-assert.deepStrictEqual(Array.from(chatgptModels, m => m.id), ["cx/gpt-6.1-sol","cx/gpt-6.1-sol[1m]","cx/gpt-6.1-terra","cx/gpt-6.1-terra[1m]","cx/gpt-6-astra","cx/gpt-6-astra[1m]","cx/gpt-6-sol","cx/gpt-6-sol[1m]","cx/gpt-6-luna","cx/gpt-6-luna[1m]","cx/gpt-5.6-sol","cx/gpt-5.6-sol[1m]","cx/gpt-5.6-sol-review","cx/gpt-5.6-terra","cx/gpt-5.6-terra[1m]","cx/gpt-5.6-terra-review","cx/gpt-5.6-luna","cx/gpt-5.6-luna[1m]","cx/gpt-5.6-luna-review","cx/gpt-reserve","cx/codex-auto-review","cx/gpt-6.2-sol","cx/gpt-6.2-sol[1m]","cx/gpt-6.2-astra","cx/gpt-6.2-astra[1m]"]);
+assert.equal(chatgptModels.length, 27, 'ChatGPT group must have all verified GPT routes');
+assert.deepStrictEqual(Array.from(chatgptModels, m => m.id), ["cx/gpt-6.1-sol","cx/gpt-6.1-sol[1m]","cx/gpt-6.1-terra","cx/gpt-6.1-terra[1m]","cx/gpt-6-astra","cx/gpt-6-astra[1m]","cx/gpt-6-sol","cx/gpt-6-sol[1m]","cx/gpt-6-luna","cx/gpt-6-luna[1m]","cx/gpt-5.6-sol","cx/gpt-5.6-sol[1m]","cx/gpt-5.6-sol-review","cx/gpt-5.6-terra","cx/gpt-5.6-terra[1m]","cx/gpt-5.6-terra-review","cx/gpt-5.6-luna","cx/gpt-5.6-luna[1m]","cx/gpt-5.6-luna-review","cx/gpt-reserve","cx/codex-auto-review","cx/gpt-6.2-sol","cx/gpt-6.2-sol[1m]","cx/gpt-6.2-astra","cx/gpt-6.2-astra[1m]","cx/gpt-6.3-astra","cx/gpt-6.3-astra[1m]"]);
 
 // Models are grouped by route, not model brand.
 const claudeModels = Array.from(MODELS.filter(m => m.group === 'claude'));
 const claudeIds = [
+  'cc/claude-opus-5-6', 'cc/claude-sonnet-5-6',
   'cc/claude-opus-5-5', 'cc/claude-opus-5', 'cc/claude-sonnet-5-5', 'cc/claude-sonnet-5',
   'cc/claude-haiku-5-5', 'cc/claude-haiku-4-5-20251001'
 ];

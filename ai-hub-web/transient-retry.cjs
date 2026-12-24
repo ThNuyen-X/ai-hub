@@ -10,7 +10,7 @@ const DEFAULT_KIRO_VERY_HEAVY_BYTES = 350 * 1024;
 const DEFAULT_KIRO_VERY_HEAVY_INTERVAL_MS = 6500;
 const DEFAULT_KIRO_MAX_CONCURRENCY = 1;
 
-const PERMANENT_ERROR_RE = /(?:invalid_api_key|incorrect api key|authentication_error|permission_denied|context_length_exceeded|maximum context length|model_not_found|does not exist|unsupported_parameter)/i;
+const PERMANENT_ERROR_RE = /(?:invalid_api_key|incorrect api key|authentication_error|permission_denied|context_length_exceeded|maximum context length|model_not_found|does not exist|unsupported_parameter|invalid_request_error|unexpected `?tool_use_id`?)/i;
 
 const TRANSIENT_ERROR_RE = /(?:429|502|503|504|529|Service Unavailable|Bad Gateway|Gateway Timeout|Too many requests|too_many_requests|rate_limit_exceeded|rate[-_ ]limit|overloaded|overloaded_error|(?:reset|retry)\s+after\s+(?:\d+(?:\.\d+)?\s*[hms]\s*)+|Please retry if you think this is a transient or recoverable error|ECONNRESET|ETIMEDOUT|socket hang up)/i;
 
